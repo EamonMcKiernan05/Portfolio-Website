@@ -320,6 +320,121 @@ async def _run(pairs, port: int, base: str, outdir: pathlib.Path) -> list[dict]:
     return results
 
 
+CHROME = "/usr/bin/google-chrome"
+
+
+def _free_port() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+async def _stills(pairs, port: int, base: str) -> list[dict]:
+    pages = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json"))
+    ws_url = next(p["webSocketDebuggerUrl"] for p in pages if p["type"] == "page")
+    THUMBS.mkdir(parents=True, exist_ok=True)
+    out = []
+    async with websockets.connect(ws_url, max_size=1 << 28) as ws:
+        seq = [0]
+        pending: dict[int, asyncio.Future] = {}
+
+        async def reader():
+            async for raw in ws:
+                msg = json.loads(raw)
+                if "id" in msg:
+                    fut = pending.pop(msg["id"], None)
+                    if fut and not fut.done():
+                        fut.set_result(msg.get("result", {}))
+
+        async def call(method, **p):
+            seq[0] += 1
+            mid = seq[0]
+            fut = asyncio.get_event_loop().create_future()
+            pending[mid] = fut
+            await ws.send(json.dumps({"id": mid, "method": method, "params": p}))
+            return await fut
+
+        async def js(expr):
+            r = await call("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True)
+            return r.get("result", {}).get("value")
+
+        task = asyncio.create_task(reader())
+        await call("Page.enable")
+        await call("Emulation.setDeviceMetricsOverride", width=1920, height=1080,
+                   deviceScaleFactor=1, mobile=False)
+        for slug, rel in pairs:
+            url = base + urllib.parse.quote(rel)
+            try:
+                await call("Page.navigate", url=url)
+                t0 = time.time()
+                while time.time() - t0 < 120:
+                    st = await js(LOADER)
+                    if st == "gone" or (isinstance(st, str) and st.split("|")[1:2] == ["0"]):
+                        break
+                    await asyncio.sleep(1.5)
+                # let the scene settle, then turn cinematic on only when we can prove it is off
+                cstate = {}
+                for _ in range(8):
+                    raw = await js(FIND) or "none"
+                    try:
+                        cstate = json.loads(raw)
+                    except Exception:
+                        cstate = {}
+                    if cstate:
+                        break
+                    await asyncio.sleep(1.5)
+                if cstate.get("found") and cstate.get("known") and not cstate.get("on"):
+                    await js(TOGGLE)
+                await asyncio.sleep(3)
+                shot = await call("Page.captureScreenshot", format="jpeg", quality=90)
+                data = base64.b64decode(shot["data"])
+                Image.open(io.BytesIO(data)).convert("RGB").save(THUMBS / f"{slug}.jpg", quality=88)
+                out.append(dict(slug=slug, thumb=True, cinematic=bool(cstate.get("on")),
+                                bytes=len(data)))
+                log(f"{slug}: still {len(data)/1e3:.0f} KB, cinematic={bool(cstate.get('on'))}")
+            except Exception as exc:
+                log(f"{slug}: still FAILED {exc}")
+                out.append(dict(slug=slug, thumb=False, error=str(exc)))
+        task.cancel()
+    return out
+
+
+def still_builds(pairs: list[tuple[str, str]], *, serve_port: int = 8097) -> list[dict]:
+    """No-video mode: one headless screenshot per build on this machine, written as its thumb."""
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    prof = SCRATCH / "chrome-stills"
+    shutil.rmtree(prof, ignore_errors=True)
+    port = _free_port()
+    chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--hide-scrollbars",
+                               "--use-angle=gl", "--window-size=1920,1080",
+                               "--disable-background-timer-throttling",
+                               "--disable-renderer-backgrounding",
+                               f"--remote-debugging-port={port}", f"--user-data-dir={prof}",
+                               "about:blank"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        t0 = time.time()
+        while time.time() - t0 < 60:
+            try:
+                json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version"))
+                break
+            except Exception:
+                time.sleep(1)
+        else:
+            raise RuntimeError("local headless Chrome never answered CDP")
+        base = f"http://127.0.0.1:{serve_port}/demos/model-testing/"
+        return asyncio.run(_stills(pairs, port, base))
+    finally:
+        chrome.terminate()
+        try:
+            chrome.wait(timeout=10)
+        except Exception:
+            chrome.kill()
+        shutil.rmtree(prof, ignore_errors=True)
+
+
 def record_builds(pairs: list[tuple[str, str]], *, port: int = 9223,
                   outdir: pathlib.Path = LOCAL_VIDEOS, copy_to_desktop: bool = True,
                   serve_port: int = 8098) -> list[dict]:

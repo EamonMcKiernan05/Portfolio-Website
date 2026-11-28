@@ -362,7 +362,19 @@ def main() -> int:
         ingest.mirror(rec, prs[rec["prompt"]])
 
     videos = []
-    if not args.no_video:
+    if args.no_video:
+        # owner (28 Nov 2026): the cron stops recording clips. Each build still gets its still,
+        # so cards keep a preview without a 60 s take.
+        if recs:
+            serve_port = RECORD_PORT
+            srv = serve_repo(serve_port)
+            try:
+                videos = record.still_builds([(r["slug"], r["rel"]) for r in recs],
+                                             serve_port=serve_port)
+            finally:
+                srv.shutdown()
+        ingest.rebuild()
+    else:
         # A fixed port, opened for the LAN in ufw: the box captures over the network and can
         # only reach ports that are allowed through. 8099 is another profile's keyproxy.
         serve_port = RECORD_PORT
