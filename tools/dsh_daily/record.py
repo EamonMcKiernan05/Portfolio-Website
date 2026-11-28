@@ -369,14 +369,11 @@ async def _stills(pairs, port: int, base: str) -> list[dict]:
             try:
                 await call("Page.navigate", url=url)
                 t0 = time.time()
-                while time.time() - t0 < 120:
-                    st = await js(LOADER)
-                    if st == "gone" or (isinstance(st, str) and st.split("|")[1:2] == ["0"]):
-                        break
-                    await asyncio.sleep(1.5)
-                # let the scene settle, then turn cinematic on only when we can prove it is off
+                # builds open on a title card and fade a fog out over ~20 s, so sample across a
+                # minute of wall clock and keep the most detailed frame rather than the first one
+                await asyncio.sleep(8)
                 cstate = {}
-                for _ in range(8):
+                for _ in range(4):
                     raw = await js(FIND) or "none"
                     try:
                         cstate = json.loads(raw)
@@ -384,16 +381,25 @@ async def _stills(pairs, port: int, base: str) -> list[dict]:
                         cstate = {}
                     if cstate:
                         break
-                    await asyncio.sleep(1.5)
+                    await asyncio.sleep(2)
                 if cstate.get("found") and cstate.get("known") and not cstate.get("on"):
                     await js(TOGGLE)
-                await asyncio.sleep(3)
-                shot = await call("Page.captureScreenshot", format="jpeg", quality=90)
-                data = base64.b64decode(shot["data"])
+                best = None
+                for mark in (15, 25, 40, 60):
+                    wait = mark - (time.time() - t0)
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+                    shot = await call("Page.captureScreenshot", format="jpeg", quality=90)
+                    data = base64.b64decode(shot["data"])
+                    score = ImageStat.Stat(Image.open(io.BytesIO(data)).convert("L")).stddev[0]
+                    if best is None or score > best[1]:
+                        best = (data, score)
+                data, score = best
                 Image.open(io.BytesIO(data)).convert("RGB").save(THUMBS / f"{slug}.jpg", quality=88)
                 out.append(dict(slug=slug, thumb=True, cinematic=bool(cstate.get("on")),
                                 bytes=len(data)))
-                log(f"{slug}: still {len(data)/1e3:.0f} KB, cinematic={bool(cstate.get('on'))}")
+                log(f"{slug}: still {len(data)/1e3:.0f} KB detail {score:.1f} "
+                    f"cinematic={bool(cstate.get('on'))}")
             except Exception as exc:
                 log(f"{slug}: still FAILED {exc}")
                 out.append(dict(slug=slug, thumb=False, error=str(exc)))

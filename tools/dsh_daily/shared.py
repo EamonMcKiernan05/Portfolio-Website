@@ -21,6 +21,10 @@ FOLD_INTO = {                                     # one brief stored under two p
     # HungerG's first turn said "read ...\breadfruit-cay.template.html", so its card got its own
     # prompt key and never joined the shared build even though it is the same #006 brief
     "hungerg-breadfruit-cay": "breadfruit-cay",
+    # the herons brief landed under three prompt keys (herons / herons-fen / herons-of-the-hollow-fen),
+    # so the five versions never grouped into one shared build
+    "ling-3-2-air-maya-l-herons": "herons-of-the-hollow-fen",
+    "glm-5-4-herons-fen": "herons-of-the-hollow-fen",
 }
 STAGE = pathlib.Path.home() / ".hermes/profiles/dev/cache/scratch/dsh_daily/shared"
 REMOTE_DIR = "C:/Users/Eamon/dsh"
