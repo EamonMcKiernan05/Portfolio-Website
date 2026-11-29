@@ -530,7 +530,7 @@ BUILDS = [
     dict(rel='Qwen 4 Max/tinyworld.html', slug='qwen-4-max-tinyworld', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
          variant='', title='tinyworld', prompt='coffee-shop-tiny-world', session='3f7f316b-1629-416a-a94a-735c2e29b6a8',
          followups=3, date='29 Nov 2026', build_min=26, kb=698,
-         blurb='0 minutes first pass, then 3 follow-ups — 26 minutes of working time.'),
+         blurb='Under a minute first pass, then 3 follow-ups — 26 minutes of working time.'),
     ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -865,6 +865,8 @@ def buildtime(b):
 def stat_label(m):
     if m is None:
         return "—"
+    if m == 0:
+        return "under a minute"      # a one-question first turn is real work, not a zero
     return f"{m // 60} h {m % 60:02d} m" if m >= 60 else f"{m} min"
 
 
