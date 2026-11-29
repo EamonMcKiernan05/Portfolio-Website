@@ -516,7 +516,7 @@ BUILDS = [
          followups=0, date='29 Nov 2026', build_min=33, kb=728,
          blurb='One pass, 33 minutes.'),
     dict(rel='DeepSeek-V4.1-Flash-1017/coffee-tree-island.html', slug='deepseek-v4-1-flash-coffee-tree-island', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
-         variant='', title='THE PAGODA', prompt='the-pagoda', session='07742d3c-f5de-4a4b-b4a6-3df69a68e38a',
+         variant='', title='The Coffee Tree', prompt='coffee-shop-tiny-world', session='07742d3c-f5de-4a4b-b4a6-3df69a68e38a',
          followups=2, date='29 Nov 2026', build_min=68, kb=895,
          blurb='53 minutes first pass, then 2 follow-ups — 1 h 8 m of working time.'),
     dict(rel='GLM-5.4/coffee-shop-tiny-world.html', slug='glm-5-4-coffee-shop-tiny-world', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
