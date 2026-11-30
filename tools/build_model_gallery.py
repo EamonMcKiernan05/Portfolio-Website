@@ -976,9 +976,18 @@ def index_page():
         if not items:
             continue
         n += 1
-        # one grid per model. The harness is printed on every card, so a separate harness block
-        # would only re-order the cards and push a model's pagoda out of the lead position.
-        body = "    " + grid(items)
+        # a model that ran under two harnesses gets a block per harness (Qwen 4 Preview: DeepSeek
+        # Harness, then Qwen Code) — owner asked for that layout back on 30 Nov 2026
+        labels = {b.get("harness", "") for b in items}
+        split = len([x for x in labels if x]) >= 2
+        if split:
+            order = []
+            for b in items:
+                if b["harness"] not in order:
+                    order.append(b["harness"])
+            body = "\n".join(harness_block(h, [b for b in items if b["harness"] == h]) for h in order)
+        else:
+            body = "    " + grid(items)
         sections.append(f"""  <details class="gal-sec-m">
     <summary><span class="gal-sec-n">{n:02d}</span><span class="gal-sec-t">{html.escape(GROUP_LABEL.get(g, g))}</span><span class="gal-sec-rule"></span><span class="gal-sec-c">{len(items)} build{'s' if len(items) != 1 else ''}</span></summary>
 {body}
