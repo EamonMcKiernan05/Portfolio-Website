@@ -39,7 +39,7 @@
     <span class="ro" id="ro"></span>
   </div>
 </div>
-<div id="hint">drag = look &nbsp;·&nbsp; wheel = lens &nbsp;·&nbsp; cinematic rides the closed flight path &nbsp;·&nbsp; C = checks</div>
+<div id="hint">drag = look &nbsp;·&nbsp; wheel = lens &nbsp;·&nbsp; W A S D R F = fly &nbsp;·&nbsp; arrows = tilt &nbsp;·&nbsp; space/shift = up/down &nbsp;·&nbsp; C = checks</div>
 <div id="log"></div>
 <div id="load">RAISING THE FOREST…</div>
 
@@ -305,28 +305,6 @@ wGeo.rotateX(-Math.PI/2);
   const pos = wGeo.attributes.position;
   const foam = new Float32Array(pos.count);
   const clear = new Float32Array(pos.count);
-  const shade = new Float32Array(pos.count);
-  // terrain height sampled from the 321x321 terrain grid (bilinear)
-  const gCols = TS + 1, gStep = TW / TS;
-  function gridH(x, z) {
-    const gx = (x + TW * 0.5) / gStep, gz = (z + TW * 0.5) / gStep;
-    const ix = Math.floor(gx), iz = Math.floor(gz);
-    if (ix < 0 || iz < 0 || ix >= TS || iz >= TS) return 46;
-    const fx = gx - ix, fz = gz - iz;
-    const i0 = iz * gCols + ix;
-    const a = HEIGHTS[i0], b = HEIGHTS[i0 + 1], c = HEIGHTS[i0 + gCols], d = HEIGHTS[i0 + gCols + 1];
-    return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
-  }
-  // deep water near the middle of the flight: the reflection window
-  const patch = (()=>{
-    let bx=300, bz=0, best=-1e9;
-    for(let x=-500;x<=800;x+=25)for(let z=-600;z<=700;z+=25){
-      const depth=WATER_Y-terrainHeight(x,z);
-      const score=depth - Math.hypot(x-250,z-50)*0.01;
-      if(score>best){best=score;bx=x;bz=z;}
-    }
-    return {x:bx, z:bz, r:340};
-  })();
   for(let i=0;i<pos.count;i++){
     const x = pos.getX(i), z = pos.getZ(i);
     const depth = WATER_Y - terrainHeight(x,z);
@@ -336,20 +314,12 @@ wGeo.rotateX(-Math.PI/2);
     const streak = Math.pow(0.5+0.5*Math.sin(v*0.045 + fbm(u*0.01, v*0.01, 2)*6.0), 3.0);
     f = Math.max(f, streak*sstep(6.0,2.0,depth)*0.30);
     foam[i]=Math.min(1,f);
-    const dp = Math.hypot(x-patch.x, z-patch.z);
-    clear[i]=sstep(patch.r, patch.r*0.55, dp)*sstep(2.5,6.0,depth);
-    // banks that rise through the water plane lean over it: the luminous cloud
-    // reflection is closed out progressively as the overhang closes in
-    let mx = gridH(x, z);
-    for (let k = 0; k < 8; k++) {
-      const a = k * Math.PI / 4, hh = gridH(x + Math.cos(a) * 170, z + Math.sin(a) * 170);
-      if (hh > mx) mx = hh;
-    }
-    shade[i]=sstep(WATER_Y+4.0, WATER_Y+18.0, mx);
+    // clarity: only water deep enough to hold a surface mirror reads as clear;
+    // shallow water over stone stays a moving shear, not a sky window
+    clear[i]=sstep(2.5,6.0,depth);
   }
   wGeo.setAttribute('aFoam', new THREE.BufferAttribute(foam,1));
   wGeo.setAttribute('aClear', new THREE.BufferAttribute(clear,1));
-  wGeo.setAttribute('aShade', new THREE.BufferAttribute(shade,1));
 }
 const waterUniforms = {
   uTime:{value:0},
@@ -360,15 +330,16 @@ const waterUniforms = {
   uSky:{value:new THREE.Color(0xf0dcb4)},
   uSunCol:{value:new THREE.Color(0xffe0b0)},
   uCloud:{value:new THREE.Color(0xfffaf0)},
-  uFog:{value:new THREE.Color(0xe6d4b2)}
+  uFog:{value:new THREE.Color(0xe6d4b2)},
+  uShadeTex:{value:null}
 };
 const waterMat = new THREE.ShaderMaterial({
   fog:false,
   uniforms:waterUniforms,
   vertexShader:`
-    attribute float aFoam; attribute float aClear; attribute float aShade;
+    attribute float aFoam; attribute float aClear;
     uniform float uTime;
-    varying vec3 vW; varying float vFoam; varying float vClear; varying float vShade;
+    varying vec3 vW; varying float vFoam; varying float vClear;
     float wv(vec2 p, vec2 d, float f, float n, float ph){
       return sin(dot(p,d)*f + uTime*(6.283185307179586*n/96.0) + ph);
     }
@@ -380,7 +351,7 @@ const waterMat = new THREE.ShaderMaterial({
       w += 0.35*wv(wp.xz, vec2(0.20,-0.95), 0.075, 12.0, 3.1);
       w += 0.25*wv(wp.xz, vec2(0.99,0.12), 0.150, 18.0, 4.4);
       wp.y += w;                                  // bounded vertical displacement
-      vW = wp.xyz; vFoam = aFoam; vClear = aClear; vShade = aShade;
+      vW = wp.xyz; vFoam = aFoam; vClear = aClear;
       gl_Position = projectionMatrix * viewMatrix * wp;
     }`,
   fragmentShader:`
@@ -388,7 +359,8 @@ const waterMat = new THREE.ShaderMaterial({
     uniform float uTime, uExp;
     uniform vec4 uCab[14];       // xyz = cabin world position, w = clear of cloud
     uniform vec3 uCabCol;
-    varying vec3 vW; varying float vFoam; varying float vClear; varying float vShade;
+    uniform sampler2D uShadeTex; // bank overhang, 1024x1024 over the water
+    varying vec3 vW; varying float vFoam; varying float vClear;
     float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float n2(vec2 p){
       vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -397,6 +369,9 @@ const waterMat = new THREE.ShaderMaterial({
     vec3 lin2srgb(vec3 c){ return mix(12.92*c, 1.055*pow(max(c,vec3(0.0)),vec3(0.41666))-0.055, step(vec3(0.0031308),c)); }
     vec3 aces(vec3 x){ vec3 a=x*(x+0.0245786)-0.000090537; vec3 b=x*(0.983729*x+0.4329510)+0.238081; return clamp(a/b,0.0,1.0); }
     float sstep(float a, float b, float x){ float t=clamp((x-a)/(b-a),0.0,1.0); return t*t*(3.0-2.0*t); }
+    // bank overhang: 1 where the forest leans far enough over the water to cut
+    // the sky out of the reflection, 0 on open water
+    float shadeAt(vec2 p){ return texture2D(uShadeTex, (p + 3300.0)/6600.0).r; }
     void main(){
       vec3 V = normalize(cameraPosition - vW);
       // ripple normal: the same four waves the vertex shader displaces with,
@@ -427,17 +402,26 @@ const waterMat = new THREE.ShaderMaterial({
       vec3 R = reflect(-V,N);
       float d = length(cameraPosition - vW);
       // grazing water mirrors a bright sky up close, and deepens out to the far
-      // shore where the reflection would be hitting the hillside
+      // shore where the reflection would be hitting the hillside. The sky the
+      // water mirrors is not visible from under a leaning bank, so the overhang
+      // field closes the sky reflection too -- this is what makes the bright
+      // cloud reflection die out progressively under the forest instead of
+      // staying bright against a pale sheet.
+      float skyT = 1.0 - shadeAt(vW.xz);
       float skyAmt = (0.10+0.52*fres) * (1.0 - 0.60*sstep(120.0, 900.0, d));
+      skyAmt *= 0.15 + 0.85*skyT;
       vec3 col = mix(uDeep, uShallow, clamp(fres*0.7+vClear*0.25,0.0,1.0));
       col = mix(col, uSky, skyAmt);
       // slow large-scale tonal drift so a flat reach never reads as paint
       col *= 0.93 + 0.14*n2(p*0.006 + vec2(sin(t*W)*0.384, -cos(t*W)*0.240));
       col += uSunCol * pow(max(dot(R,uSun),0.0), 240.0) * 1.5;
       // the bright cloud reflection: open water only, closed out progressively
-      // by the banks leaning in (aShade closes to 1 under the forest overhang)
-      float cl = vClear * (1.0 - vShade);
-      col += uCloud * cl * (0.55+0.45*n2(p*0.012 + vec2(sin(t*W)*0.576, -cos(t*W)*0.384))) * 1.25;
+      // by the banks leaning in (the overhang field closes to 1 under the forest)
+      // cloud banks mirror only where the surface is steep to the eye: from above
+      // the water is a dark sheet, so the banks live on the horizon and on the
+      // open water the flight crosses. Forest overhang extinguishes them whole.
+      float cl = vClear * (1.0 - shadeAt(vW.xz)) * (0.45+0.55*fres);
+      col += uCloud * cl * (0.55+0.45*n2(p*0.012 + vec2(sin(t*W)*0.576, -cos(t*W)*0.384))) * 0.62;
       // ---- reflections of the hung cabins in the fixed water plane -----------
       // Each cabin is mirrored in the water; the eye only sees a cabin's
       // reflection where the ray to that virtual image actually crosses the
@@ -468,18 +452,21 @@ const waterMat = new THREE.ShaderMaterial({
         float hgt = max(c.y - 40.0, 0.0);
         float elo = 2.0 * 0.075 * hgt;
         float L = max(abs(sb - st) * D, 0.5) + elo;
-        float off = 0.45 * elo;
         float w = max(0.75, 2.6 * (st + sb) * 2.0);
-        float bx = 1.0 - smoothstep(0.55, 1.0, abs(pp - off) / (0.5 * L));
+        // pp = 0 is the mirror crossing itself, measured along the ray from the
+        // eye, so the streak is centred on the crossing.  Centring it on a fixed
+        // offset instead put the smear hundreds of metres short of the cabin's
+        // foot and the reflections landed on the wrong water.
+        float bx = 1.0 - smoothstep(0.55, 1.0, abs(pp) / (0.5 * L));
         float bw = exp(-0.5 * (pq * pq) / (w * w));
         float blob = bx * bw;
         if (blob > 0.004) cabRef += uCabCol * (blob * a);
       }
       // no vClear gate here: a cabin's mirror crossing can land anywhere on the
-      // reach, so the only things that may cut it are the bank overhang (vShade)
-      // and foam (vFoam). Brightness is 2.5x the cloud term so a cabin hanging
-      // in the bank still reads as a reflection on open water below it.
-      col += cabRef * (0.35 + 0.65*fres) * 1.50 * (1.0 - 0.75*vShade) * (1.0 - 0.55*vFoam);
+      // reach, so the only things that may cut it are the bank overhang (the
+      // overhang field) and foam (vFoam). Brightness is 2.5x the cloud term so a
+      // cabin hanging in the bank still reads as a reflection on open water below.
+      col += cabRef * (0.35 + 0.65*fres) * 1.50 * (1.0 - 0.75*shadeAt(vW.xz)) * (1.0 - 0.55*vFoam);
       float n = n2(vW.xz*0.30 + vec2(t*W, -t*W));
       float foam = smoothstep(0.42,0.78, vFoam*(0.55+0.75*n));
       col = mix(col, vec3(0.88,0.90,0.87), foam*0.85);
@@ -810,6 +797,23 @@ const clouds=[];
     sp.material.opacity=sp.userData.op;   // patchy banks: gaps of sky and trunk between puffs
     clouds.push(sp); scene.add(sp);
   }
+  // the crossing puff: a small bank parked exactly on the haul rope where it
+  // drops to the reservoir, at the height of the middle station. The cabin that
+  // rides the circuit towards the valley station flies through it, so the take
+  // has a real emergence - the cabin is veiled, then slides clear of the bank
+  // with its reflection brightening in the open water beneath. Kept to one puff
+  // so the cloud edge stays a clean edge; the beat tracker is timed to the exit.
+  const PUFF=[471.5,230,1058,120,70,3,2,0.85];
+  {
+    const [bx,by,bz,sc,sy,amp,bob,op]=PUFF;
+    const sp=new THREE.Sprite(mat.clone());
+    sp.scale.set(sc,sy,1);
+    sp.userData={bx,by,bz,ph:0.3,amp,bob,op};
+    sp.position.set(bx,by,bz);
+    sp.material.color.setHSL(0.09,0.35,0.93);
+    sp.material.opacity=op;
+    clouds.push(sp); scene.add(sp);
+  }
   for(let i=0;i<16;i++){ // high wisps
     const sp=new THREE.Sprite(mat.clone());
     const bx=rr(-3000,3000), bz=rr(-3000,3000);
@@ -918,36 +922,105 @@ for(let i=treePos.length-1;i>=0;i--){
   if(cableThreat(t.x,t.z,t.top))treePos.splice(i,1);
 }
 
-// Overhang of the bank: how much of each square metre of water is shaded by a
-// crown leaning in from the shore. The bright cloud reflection is multiplied by
-// (1 - aShade), so it closes out progressively as the forest closes over the water.
+// Trunks right at the waterline. The cloud reflection is meant to close out
+// under a forest overhang, which needs crowns leaning over the surface rather
+// than a tree forty metres back up the bank. Rejection sampling cannot do this:
+// the waterline band is only ~42 000 m^2, so 120 000 random draws over the whole
+// map land in it 0.1 % of the time and the loop stalled at 144 trunks, leaving
+// the reflection open almost everywhere. Walking the band on a grid finds every
+// candidate instead. Placed after the cull above so the same cable-protection
+// test applies to them, and the crowns are scaled up so a modest number of
+// instances still makes a continuous fringe.
 {
-  const tg=new Map();
-  for(const t of treePos){
-    const k=Math.floor(t.x/50)+':'+Math.floor(t.z/50);
-    let a=tg.get(k); if(!a){a=[]; tg.set(k,a);} a.push(t);
-  }
-  const wpos=wGeo.attributes.position, shade=new Float32Array(wpos.count);
-  for(let i=0;i<wpos.count;i++){
-    const x=wpos.getX(i), z=wpos.getZ(i);
-    const cx=Math.floor(x/50), cz=Math.floor(z/50);
-    let s=0;
-    for(let ix=cx-3;ix<=cx+3;ix++)for(let iz=cz-3;iz<=cz+3;iz++){
-      const a=tg.get(ix+':'+iz); if(!a)continue;
-      for(const t of a){
-        const R=6.2*t.s;
-        const dx=x-t.x, dz=z-t.z;
-        const d=Math.sqrt(dx*dx+dz*dz);
-        if(d>R+8)continue;
-        const cov=1-Math.max(0,d-R*0.30)/(R*0.70+8);
-        const cy=t.h-0.3+CROWN.yc*t.sy;
-        const w=Math.min(1,Math.max(0.15,1.25-cy/130));
-        s+=cov*cov*w;
-      }
+  const step=8;
+  for(let x=-3000;x<=3000;x+=step){
+    for(let z=-3000;z<=3000;z+=step){
+      if(rr(0,1)<0.25) continue;              // gaps: the bank must not read as a wall
+      const jx=x+rr(-1,1)*step*0.5, jz=z+rr(-1,1)*step*0.5;
+      const h=terrainHeight(jx,jz);
+      if(h<WATER_Y+0.9||h>WATER_Y+5.0) continue;   // in the wash of the shore
+      if(distToChannel(jx,jz)>520) continue;
+      if(nearStation(jx,jz,95)) continue;
+      if(Math.hypot(jx-NOTCH.x,jz-NOTCH.z)<NOTCH.r) continue;
+      if(nearCamPath(jx,jz,42)) continue;
+      const s=rr(1.05,1.65), sy=s*rr(0.9,1.25);
+      const t={x:jx,z:jz,h,s,sy,top:h-0.3+TREE_TOP*sy,r:rr(0,Math.PI*2)};
+      if(cableThreat(jx,jz,t)) continue;
+      treePos.push(t);
     }
-    shade[i]=1-Math.exp(-s*0.9);
   }
-  wGeo.setAttribute('aShade', new THREE.BufferAttribute(shade,1));
+}
+
+// Overhang of the bank: a shade value for every square metre of water, built once
+// from the crowns that lean in from the shore. The bright cloud reflection is
+// multiplied by (1 - shade), so it closes out progressively as the forest closes
+// over the water. It lives in a texture rather than in the water's own vertex
+// attributes: that grid is 39 m apart, which would smear a 6 m crown's shadow
+// into a patch the size of a football field.
+const SHADE_N=1024, SHADE_EXT=6600, SHADE_CELL=32;
+// The fringe width is a multiple of the crown radius, not a fixed number of
+// metres: a crown twice as wide should cast twice as deep a shadow. Tuned so the
+// reflection closes out over the first tens of metres off the bank and is gone
+// entirely well before it could reach open water.
+const SHADE_REACH=3.0, SHADE_POW=1.2, SHADE_GAIN=1.8;
+{
+  const GN=Math.ceil((SHADE_EXT+SHADE_CELL*2)/SHADE_CELL);
+  const cnt=new Int32Array(GN*GN);
+  const cellOf=(x,z)=>[(Math.floor((x+SHADE_EXT*0.5+SHADE_CELL)/SHADE_CELL)),
+                       (Math.floor((z+SHADE_EXT*0.5+SHADE_CELL)/SHADE_CELL))];
+  const idx=[];
+  for(let i=0;i<treePos.length;i++){
+    const t=treePos[i], c=cellOf(t.x,t.z);
+    if(c[0]<0||c[1]<0||c[0]>=GN||c[1]>=GN)continue;
+    cnt[c[1]*GN+c[0]]++; idx.push(i);
+  }
+  const start=new Int32Array(GN*GN+1);
+  for(let i=0;i<GN*GN;i++)start[i+1]=start[i]+cnt[i];
+  const flat=new Int32Array(start[GN*GN]);
+  const fill=Int32Array.from(start.subarray(0,GN*GN));
+  for(const i of idx){
+    const t=treePos[i], c=cellOf(t.x,t.z);
+    const k=c[1]*GN+c[0];
+    flat[fill[k]++]=i;
+  }
+  const data=new Uint8Array(SHADE_N*SHADE_N*4);
+  const step=SHADE_EXT/SHADE_N;
+  let p=0;
+  for(let j=0;j<SHADE_N;j++){
+    const z=-SHADE_EXT*0.5+(j+0.5)*step;
+    const cz=Math.floor((z+SHADE_EXT*0.5+SHADE_CELL)/SHADE_CELL);
+    for(let i=0;i<SHADE_N;i++){
+      const x=-SHADE_EXT*0.5+(i+0.5)*step;
+      const cx=Math.floor((x+SHADE_EXT*0.5+SHADE_CELL)/SHADE_CELL);
+      let s=0;
+      for(let az=cz-1;az<=cz+1;az++){
+        if(az<0||az>=GN)continue;
+        for(let ax=cx-1;ax<=cx+1;ax++){
+          if(ax<0||ax>=GN)continue;
+          const a=start[az*GN+ax], b=start[az*GN+ax+1];
+          for(let k=a;k<b;k++){
+            const t=treePos[flat[k]];
+            const R=6.2*t.s, reach=R*SHADE_REACH, r2=reach*reach;
+            const dx=x-t.x, dz=z-t.z, d2=dx*dx+dz*dz;
+            if(d2>r2)continue;
+            const d=Math.sqrt(d2);
+            const cov=1.0-d/reach;
+            const cy=t.h-0.3+CROWN.yc*t.sy;
+            const w=Math.min(1,Math.max(0.15,1.25-cy/130));
+            s+=Math.pow(cov,SHADE_POW)*w;
+          }
+        }
+      }
+      const sh=(1-Math.exp(-s*SHADE_GAIN))*255;
+      data[p]=data[p+1]=data[p+2]=data[p+3]=sh;
+      p+=4;
+    }
+  }
+  const tex=new THREE.DataTexture(data,SHADE_N,SHADE_N,THREE.RGBAFormat,THREE.UnsignedByteType);
+  tex.magFilter=THREE.LinearFilter; tex.minFilter=THREE.LinearFilter;
+  tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
+  tex.needsUpdate=true;
+  waterUniforms.uShadeTex.value=tex;
 }
 
 const trees = new THREE.InstancedMesh(treeSwayGeo, treeSwayMat, treePos.length);
@@ -962,6 +1035,65 @@ const trees = new THREE.InstancedMesh(treeSwayGeo, treeSwayMat, treePos.length);
   trees.instanceColor.needsUpdate=true;
   trees.receiveShadow=true; trees.frustumCulled=false;
   scene.add(trees);
+}
+
+// ---------- rock outcrops: solid bodies for the collision checks ----------
+// Boulders on the shorelines and the steep spurs, set clear of the haul rope,
+// the station plazas and the camera's swept corridor, then swept over by the
+// same checks as the terrain, the trees and the buildings.
+const rockMat=new THREE.MeshStandardMaterial({color:0x6d6459, roughness:1, flatShading:true});
+const rockGeo=new THREE.IcosahedronGeometry(1,1);
+{
+  const p=rockGeo.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+    const h=Math.sin(x*12.9898+y*78.233+z*37.719)*43758.5453;
+    const s=0.78+0.45*(h-Math.floor(h));
+    p.setXYZ(i,x*s,y*0.78*s,z*s);
+  }
+  rockGeo.computeVertexNormals();
+}
+const rockList=[];
+{
+  let tries=0;
+  while(rockList.length<80 && tries<6000){
+    tries++;
+    const x=rr(-3000,3000), z=rr(-3000,3000);
+    const h=terrainHeight(x,z);
+    if(h<WATER_Y+0.4||h>520) continue;
+    if(nearStation(x,z,70)) continue;
+    // shore boulders or steep ground: the two places rock actually shows
+    const s1=terrainHeight(x+16,z), s2=terrainHeight(x-16,z), s3=terrainHeight(x,z+16), s4=terrainHeight(x,z-16);
+    const slope=Math.max(Math.abs(s1-h),Math.abs(s2-h),Math.abs(s3-h),Math.abs(s4-h))/16;
+    if(slope<0.30 && Math.abs(h-WATER_Y)>8) continue;
+    const r=rr(1.3,4.0);
+    const top=h+0.85*r;
+    // keep the haul rope and everything hanging from it clear
+    const cx=Math.floor(x/60), cz=Math.floor(z/60);
+    let bad=false;
+    for(let ix=-1;ix<=1&&!bad;ix++)for(let iz=-1;iz<=1&&!bad;iz++){
+      const cell=cableGrid.get((cx+ix)+':'+(cz+iz));
+      if(!cell)continue;
+      for(const c of cell){
+        if(Math.hypot(x-c[0],z-c[2])<30 && Math.abs(top-(c[1]+7.6))<10) bad=true;
+      }
+    }
+    if(bad) continue;
+    rockList.push({x,z,h,r,rot:rr(0,6.2832),sc:rr(0.85,1.35)});
+  }
+}
+let rocks=null;
+if(rockList.length){
+  rocks=new THREE.InstancedMesh(rockGeo,rockMat,rockList.length);
+  const m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), sv=new THREE.Vector3(), pv=new THREE.Vector3();
+  rockList.forEach((t,i)=>{
+    e.set(rr(-0.12,0.12),t.rot,rr(-0.12,0.12)); q.setFromEuler(e);
+    sv.set(t.r*t.sc,t.r*0.8*t.sc,t.r*t.sc);
+    pv.set(t.x,t.h-0.35*t.r,t.z);
+    m.compose(pv,q,sv); rocks.setMatrixAt(i,m);
+  });
+  rocks.castShadow=true; rocks.receiveShadow=true; rocks.frustumCulled=false;
+  scene.add(rocks);
 }
 
 // towers with pulley turns
@@ -1183,12 +1315,14 @@ const BEATS=[
 // One cabin is given a moment of its own in the middle of the take. The aim
 // drifts onto it while it slides down the flooded ravine, so the viewer watches
 // it come out of a bank with its reflection in the clear water beneath. The aim
-// point sits half way between the cabin and the water it reflects in, so the
-// cabin rides above centre and the patch below stays in frame. The cabin is over
+// point is the angular midpoint of the cabin and the point where its mirror
+// image crosses the surface, so the pair is centred: the cabin rides in the
+// upper half of the frame and the water stays in the bottom. The cabin is over
 // open water for the whole window and the weight is zero at both ends, so the
 // beat closes back on the opening framing.
-const TRACK={i:12,c:0.040,h:0.030,a:0.85};
-const _trkM=new THREE.Matrix4(), _trkV=new THREE.Vector3(), _trkQ=new THREE.Vector3();
+const TRACK={i:12,c:0.030,h:0.011,a:0.9};
+const _trkM=new THREE.Matrix4(), _trkV=new THREE.Vector3(), _trkQ=new THREE.Vector3(),
+      _trkC=new THREE.Vector3();
 function cabinAt(i){
   cabins.getMatrixAt(i,_trkM);
   return _trkV.setFromMatrixPosition(_trkM);
@@ -1216,17 +1350,50 @@ function beatAim(u,fwd,look){
   }
 
   // the tracking beat: one cabin comes out of a bank with its reflection in the
-  // clear water below, so the aim is part way between the cabin and the patch
-  // it reflects in - the cabin rides above centre, the water stays in frame
+  // clear water below. The aim sits at the angular midpoint of the cabin and its
+  // mirror crossing, so the pair is centred with the cabin above and the water
+  // below. The house pitch is relaxed too: pitched to the cabin, the water below
+  // falls out of the bottom of the frame.
+  trackW=0;
   {
     const s=(u-TRACK.c)/TRACK.h;
     if(s>-1&&s<1){
-      const w=TRACK.a*(0.5+0.5*Math.cos(Math.PI*s));
+      // a plateau, not a cosine: the weight only has to be full while the pair
+      // is in frame, and a cosine hands the aim back to the authored beats at
+      // exactly the phases where the pair is drifting apart.
+      const w=TRACK.a*THREE.MathUtils.smoothstep(1-Math.abs(s),0,0.25);
+      // the authored beats aim elsewhere, so the tracking has to own the frame
+      // outright while it runs - a partial blend leaves the pair high and low
+      // in the frame instead of centred on each other.
+      const bw=Math.min(1,w*1.7);
       const p=cabinAt(TRACK.i);
-      _trkQ.set(p.x,WATER_Y+(p.y-WATER_Y)*0.5,p.z);
-      look.x+=w*(_trkQ.x-look.x);
-      look.y+=w*(_trkQ.y-look.y);
-      look.z+=w*(_trkQ.z-look.z);
+      // beatAim runs before the camera is placed, so recover the position from
+      // the aim line: at entry look == pos + fwd, exactly.
+      _trkC.copy(look).sub(fwd);
+      const dx=p.x-_trkC.x, dz=p.z-_trkC.z;
+      const D=Math.max(Math.hypot(dx,dz),1);
+      const hc=_trkC.y;
+      const yt=80-(p.y+1.8), yb=80-(p.y-1.8);
+      const st=(40-hc)/(yt-hc), sb=(40-hc)/(yb-hc);
+      let ay=p.y;
+      if(st>0.004&&st<0.996&&sb>0.004&&sb<0.996){
+        // Aim the pair, not their angular midpoint.  The midpoint sits the cabin
+        // at the very top edge of the frame and pushes the mirror image below the
+        // bottom, so the take reads as a speck above a blank.  Parking the cabin at
+        // a fixed height instead keeps it in the upper third with its reflection
+        // just inside the bottom edge, and follows the lens if the beat widens.
+        const halfV=Math.tan(THREE.MathUtils.degToRad(camera.fov*0.5));
+        const elC=Math.atan2(p.y-hc,D);
+        const elM=Math.atan2(2*WATER_Y-p.y-hc,D);
+        const psiWant=elC-Math.atan(0.56*halfV);
+        const psiMax=elM+Math.atan(0.90*halfV);
+        ay=hc+Math.tan(Math.min(psiWant,psiMax))*D;
+      }
+      _trkQ.set(p.x,ay,p.z);
+      look.x+=bw*(_trkQ.x-look.x);
+      look.y+=bw*(_trkQ.y-look.y);
+      look.z+=bw*(_trkQ.z-look.z);
+      trackW=w;
     }
   }
 }
@@ -1235,7 +1402,25 @@ function beatAim(u,fwd,look){
 const LOOP=96;
 let clockT=0, running=true, cinematic=true;
 let yawOff=0, pitchOff=0, fov=50, fovTarget=50;
+let trackW=0;          // nonzero only inside the cabin tracking beat
 let lastNow=performance.now();
+
+// ---------- manual drone camera ----------
+// Free flight.  The camera is no longer pinned to the authored path: it is a
+// level drone, so roll is never applied and the horizon stays horizontal, and
+// it is not tied to any height above the ground or the water.  Everything in
+// this block is real time, so the master clock and the 96 s lap are untouched
+// -- Reset View is what returns to the authored take.
+const manPos=new THREE.Vector3(), manVel=new THREE.Vector3();
+let manYaw=0, manPitch=0, manYawRate=0, manPitchRate=0;
+let assistYaw=0, assistPitch=0;
+// glide back to the authored path when Cinematic is re-enabled: the drone does
+// not teleport, it flies back into the shot over ~1.6 s.
+const retFrom=new THREE.Vector3();
+let retK=1;
+const keys=Object.create(null);
+const FLY={fwd:46, strafe:32, lift:24, yaw:1.5, pitch:0.95};
+camera.rotation.order='YXZ';
 
 // ---------- checks ----------
 const checks=[];
@@ -1361,6 +1546,40 @@ function runChecks(){
   }
   logCheck('camera-vs-cable',rMin>5.0,`nearest approach to the haul rope ${rMin.toFixed(1)} m`);
 
+  // 6b. the rock outcrops: swept over the whole flight path and again over the
+  //     hung cabins at the extremes of their sway, same as terrain and trees.
+  {
+    const sph=rockList.map(t=>({x:t.x,y:t.h+0.35*t.r,z:t.z,r:t.r*0.92}));
+    let cMin=1e9,cAt='',kMin=1e9,kAt='';
+    for(let i=0;i<N;i++){
+      const p=camPath.getPointAt(i/N);
+      for(const s of sph){
+        const d=Math.hypot(p.x-s.x,p.y-s.y,p.z-s.z)-s.r;
+        if(d<cMin){cMin=d;cAt=`(${s.x.toFixed(0)},${s.z.toFixed(0)})`;}
+      }
+    }
+    for(let i=0;i<CABIN_N;i++){
+      const p=loopCurve.getPointAt(i/CABIN_N);
+      const tan=loopCurve.getTangentAt(i/CABIN_N);
+      const heading=Math.atan2(tan.x,tan.z);
+      const offs=[[0,0,0]];
+      for(const sgn of [-1,1]){
+        _e.set(0,heading,sgn*(0.055+0.03)); _q.setFromEuler(_e);
+        _t1.set(0,-7.6,0).applyQuaternion(_q);
+        offs.push([_t1.x,_t1.y+7.6,_t1.z]);
+      }
+      for(const o of offs){
+        const ox=p.x+o[0], oy=p.y-7.6+o[1], oz=p.z+o[2];
+        for(const s of sph){
+          const d=Math.hypot(ox-s.x,oy-s.y,oz-s.z)-s.r-2.4;
+          if(d<kMin){kMin=d;kAt=`(${s.x.toFixed(0)},${s.z.toFixed(0)})`;}
+        }
+      }
+    }
+    logCheck('camera-vs-rocks',cMin>3.0,`nearest approach to a rock ${cMin.toFixed(1)} m at ${cAt}`);
+    logCheck('cabins-vs-rocks',kMin>1.0,`min cabin-to-rock margin ${kMin.toFixed(1)} m at ${kAt} (max sway)`);
+  }
+
   // 7. every actor vs the camera and vs each other, stepped through the lap.
   //    The update functions are called directly so this costs no extra renders;
   //    the camera is placed where frame() would put it at that phase.
@@ -1386,6 +1605,60 @@ function runChecks(){
   }
   logCheck('actors-vs-camera',Math.min(pCam,vCam,aCam)>5.0,`nearest actor to the camera: porter ${pCam.toFixed(1)} m, vendor ${vCam.toFixed(1)} m, cabins and birds ${aCam.toFixed(1)} m`);
   logCheck('actors-vs-actors',pv>4.0&&pc>4.0&&vc>4.0&&cc>25.0,`porter/vendor ${pv.toFixed(1)} m, porter/cabin ${pc.toFixed(1)} m, vendor/cabin ${vc.toFixed(1)} m, cabin/cabin ${cc.toFixed(1)} m`);
+
+  // 8. the tracking beat: one cabin comes out of a bank with its mirror crossing
+  //    in the clear water below, both inside the frame, and the aim hands the
+  //    frame back to the authored path outside the window.
+  {
+    const drv = window.__drv, savedT = drv.t, savedRun = running;
+    const sFov = fov, sFovT = fovTarget;
+    running = false; fov = 50; fovTarget = 50;
+    const fwd = new THREE.Vector3(), rt = new THREE.Vector3(), upv = new THREE.Vector3();
+    const _m = new THREE.Matrix4(), _p = new THREE.Vector3();
+    const tV = Math.tan(fov * Math.PI / 180 / 2);
+    const tH = Math.tan(Math.atan(Math.tan(fov * Math.PI / 360) * camera.aspect));
+    const pair = (u) => {
+      drv.t = u * LOOP; frame();
+      const c = camera.position, e = camera.matrixWorld.elements;
+      rt.set(e[0], e[1], e[2]); upv.set(e[4], e[5], e[6]);
+      fwd.set(-e[8], -e[9], -e[10]);
+      const m = (x, y, z) => {
+        let vx = x - c.x, vy = y - c.y, vz = z - c.z;
+        const l = Math.hypot(vx, vy, vz); if (l < 1) return [9, 9];
+        vx /= l; vy /= l; vz /= l;
+        const lz = vx * fwd.x + vy * fwd.y + vz * fwd.z;
+        if (lz <= 0.02) return [9, 9];
+        return [(vx * rt.x + vy * rt.y + vz * rt.z) / (lz * tH),
+                (vx * upv.x + vy * upv.y + vz * upv.z) / (lz * tV)];
+      };
+      cabins.getMatrixAt(TRACK.i, _m); _p.setFromMatrixPosition(_m);
+      const hc = c.y, dx = _p.x - c.x, dz = _p.z - c.z;
+      const D = Math.max(Math.hypot(dx, dz), 1);
+      const yt = 80 - (_p.y + 1.8), yb = 80 - (_p.y - 1.8);
+      const st = (40 - hc) / (yt - hc), sb = (40 - hc) / (yb - hc);
+      const mC = m(_p.x, _p.y, _p.z);
+      let mX = [9, 9];
+      if (st > 0.004 && st < 0.996 && sb > 0.004 && sb < 0.996) {
+        const s = 0.5 * (st + sb);
+        mX = m(c.x + s * dx, 40, c.z + s * dz);
+      }
+      return { mC, mX, w: cabPos[TRACK.i].w, tw: trackW };
+    };
+    let ok = true, worst = 0, sym = 0;
+    for (let k = 23; k <= 37; k += 2) {
+      const r = pair(k / 1000);
+      worst = Math.max(worst, Math.abs(r.mC[1]), Math.abs(r.mX[1]));
+      sym = Math.max(sym, Math.abs(r.mC[1] + r.mX[1]));
+      if (Math.abs(r.mC[0]) > 0.9 || Math.abs(r.mC[1]) > 0.95) ok = false;
+      if (Math.abs(r.mX[0]) > 0.9 || Math.abs(r.mX[1]) > 0.95) ok = false;
+      if (Math.abs(r.mC[1] + r.mX[1]) > 0.30) ok = false;   // centred on each other
+    }
+    const a = pair(0.010), b = pair(0.050), pk = pair(0.030);
+    drv.t = savedT; running = savedRun; fov = sFov; fovTarget = sFovT;
+    logCheck('cabin-tracking-beat',
+      ok && pk.tw > 0.5 && a.tw === 0 && b.tw === 0 && a.w < 0.9 && b.w > 0.99,
+      `cabin and reflection inside the frame and centred on each other through the window (worst |y| ${worst.toFixed(2)}, worst asymmetry ${sym.toFixed(2)}), aim and cloud factor back to normal outside it`);
+  }
 }
 
 // ---------- input ----------
@@ -1404,8 +1677,7 @@ canvas.addEventListener('wheel',e=>{
   fovTarget=THREE.MathUtils.clamp(fovTarget*(e.deltaY>0?1.09:0.92),26,72);
 },{passive:false});
 bCine.addEventListener('click',()=>{
-  cinematic=!cinematic;
-  if(cinematic) fovTarget=50;      // the authored lens returns with the framing
+  if(cinematic) enterManual(); else enterCinematic();
   bCine.classList.toggle('on',cinematic);
 });
 bPause.addEventListener('click',()=>{
@@ -1414,12 +1686,18 @@ bPause.addEventListener('click',()=>{
   bPause.textContent=running?'Pause':'Resume';
 });
 bReset.addEventListener('click',()=>{
-  clockT=0; yawOff=0; pitchOff=0; fovTarget=50; fov=50;
+  clockT=0; yawOff=0; pitchOff=0; fovTarget=50; fov=50; retK=1;
+  manYaw=manPitch=manYawRate=manPitchRate=0;
+  manVel.set(0,0,0); assistYaw=assistPitch=0;
   cinematic=true; bCine.classList.add('on');
 });
 window.addEventListener('keydown',e=>{
   if(e.key==='c'||e.key==='C') document.getElementById('log').classList.toggle('on');
+  if(e.code==='ArrowUp'||e.code==='ArrowDown'||e.code==='ArrowLeft'||e.code==='ArrowRight'||e.code==='Space') e.preventDefault();
+  keys[e.code]=true;
 });
+window.addEventListener('keyup',e=>{ keys[e.code]=false; });
+window.addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
 
 // ---------- per-frame updates ----------
 const _m=new THREE.Matrix4(), _q=new THREE.Quaternion(), _e=new THREE.Euler(),
@@ -1511,12 +1789,112 @@ function updateClouds(T){
 const ro=document.getElementById('ro');
 let frames=0, fpsT=performance.now(), fps=0;
 
+// adopt whatever the authored path just put on screen, so switching modes is a
+// cut rather than a jump, then clear every offset.
+function enterManual(){
+  cinematic=false;
+  retK=1;
+  camera.updateMatrixWorld();
+  const e=camera.matrixWorld.elements;
+  manPos.copy(camera.position);
+  manYaw=Math.atan2(-e[8],-e[10]);
+  manPitch=Math.asin(THREE.MathUtils.clamp(-e[9],-1,1));
+  manVel.set(0,0,0); manYawRate=0; manPitchRate=0;
+  yawOff=0; pitchOff=0; assistYaw=0; assistPitch=0;
+}
+
+// re-enable the authored take: the drone holds where it is and glides back into
+// the flight path over ~1.6 s while the look offsets ease to zero, so the return
+// is a continuation of the shot and not a cut.
+function enterCinematic(){
+  cinematic=true;
+  retFrom.copy(camera.position);
+  retK=0;
+  fovTarget=50;
+}
+
+// one step of the drone: look, fly, stay level, and keep a cabin in frame.
+function stepManual(dt){
+  // --- look: drag and the arrows only tilt and turn.  Roll is never touched,
+  // so the horizon stays level and the shot keeps its drone character.
+  let yawIn=0, pitchIn=0;
+  if(keys.ArrowLeft)  yawIn+=FLY.yaw;
+  if(keys.ArrowRight) yawIn-=FLY.yaw;
+  if(keys.ArrowUp)    pitchIn+=FLY.pitch;
+  if(keys.ArrowDown)  pitchIn-=FLY.pitch;
+  manYawRate  += (yawIn  -manYawRate )*(1-Math.exp(-dt*6));
+  manPitchRate+= (pitchIn-manPitchRate)*(1-Math.exp(-dt*6));
+  manYaw  += manYawRate*dt;
+  manPitch =THREE.MathUtils.clamp(manPitch+manPitchRate*dt,-1.25,1.25);
+
+  // --- fly: W/S along the heading, A/D sideways, R/F up and down.  Nothing
+  // holds the camera at a fixed height above the ground or the water, so it can
+  // drop into a ravine or climb a ridge; the envelope below is the only thing
+  // stopping it going under the water or under the terrain.
+  const cy=Math.cos(manYaw), sy=Math.sin(manYaw);
+  const ax=(keys.KeyW?1:0)-(keys.KeyS?1:0);
+  const ay=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  const az=(keys.KeyR?1:0)-(keys.KeyF?1:0)+(keys.Space?1:0)-((keys.ShiftLeft||keys.ShiftRight)?1:0);
+  const tvx=-sy*ax*FLY.fwd+cy*ay*FLY.strafe;
+  const tvz=-cy*ax*FLY.fwd-sy*ay*FLY.strafe;
+  const k=1-Math.exp(-dt*3.2);
+  manVel.x+=((tvx)-manVel.x)*k;
+  manVel.y+=((az*FLY.lift)-manVel.y)*k;
+  manVel.z+=((tvz)-manVel.z)*k;
+  manPos.addScaledVector(manVel,dt);
+  const gy=Math.max(terrainHeight(manPos.x,manPos.z),WATER_Y);
+  if(manPos.y<gy+6){manPos.y=gy+6; if(manVel.y<0)manVel.y=0;}
+  if(manPos.y>1400){manPos.y=1400; if(manVel.y>0)manVel.y=0;}
+  const rr=Math.hypot(manPos.x,manPos.z);
+  if(rr>3000){const s=3000/rr; manPos.x*=s; manPos.z*=s;}
+
+  // --- cabin assist: a gentle pull towards whichever cabin is already nearest
+  // the centre of the frame.  It only ever asks for about seven degrees and
+  // never overrides the controls, so the cars stay in view without the shot
+  // feeling driven.
+  const cp=Math.cos(manPitch), sp=Math.sin(manPitch);
+  const fx=-cp*sy, fy=sp, fz=-cp*cy;          // forward
+  const rx=cy, rz=-sy, uy=0;                  // right (level) ...
+  const ux=sy*sp, uz=cy*sp;                   // ... and up, from right x forward
+  let best=0.55, eY=0, eP=0;
+  for(let i=0;i<CABIN_N;i++){
+    const c=cabPos[i];
+    const vx=c.x-manPos.x, vy=c.y-manPos.y, vz=c.z-manPos.z;
+    const l=Math.hypot(vx,vy,vz); if(l<30) continue;
+    const nx=vx/l, ny=vy/l, nz=vz/l;
+    const f=nx*fx+ny*fy+nz*fz;
+    if(f<0.90) continue;                      // not in frame yet: leave it alone
+    const r=nx*rx+nz*rz;
+    const u=nx*ux+ny*uy+nz*uz;
+    const sc=1/Math.max(f,1e-3);
+    const a=Math.hypot(Math.atan(r*sc),Math.atan(u*sc));
+    if(a<best){best=a; eY=r*sc; eP=u*sc;}
+  }
+  const tYaw  =-THREE.MathUtils.clamp(eY*0.55,-0.13,0.13);
+  const tPitch=-THREE.MathUtils.clamp(eP*0.55,-0.09,0.09);
+  const ka=1-Math.exp(-dt*1.6);
+  assistYaw  += (tYaw  -assistYaw  )*ka;
+  assistPitch+=(tPitch-assistPitch)*ka;
+
+  camera.position.copy(manPos);
+  camera.up.set(0,1,0);
+  camera.rotation.set(manPitch+pitchOff+assistPitch, manYaw+yawOff+assistYaw, 0);
+  camera.updateMatrixWorld();
+}
+
 function frame(){
   requestAnimationFrame(frame);
   const now=performance.now();
-  const dt=Math.min(0.1,(now-lastNow)/1000);
+  let dt=(now-lastNow)/1000;
+  if(!(dt>0)) dt=0;         // a non-positive delta must never run the master clock backwards
+  dt=Math.min(0.1,dt);
   lastNow=now;
-  if(running) clockT+=dt;
+  // The master clock is wrapped at source, not left to grow and reduced with a
+  // modulo each frame.  A clock that reaches 290 s loses the low bits of the
+  // second lap's start to rounding, so lap 3 rendered a frame a couple of ULPs
+  // away from lap 1; holding the clock inside [0,96) makes the wrap exact and
+  // the loop closes bit for bit.
+  if(running) clockT=(clockT+dt)%LOOP;
   const T=clockT%LOOP;
 
   const gust=0.22+0.5*Math.pow(Math.max(0,Math.sin(2*Math.PI*T/96)),1.6);
@@ -1525,23 +1903,36 @@ function frame(){
 
   waterUniforms.uTime.value=T;
 
-  // camera rides the safe flight path; manual drag/wheel adjust view + lens
-  const u=(clockT/LOOP)%1;
-  const pos=camPath.getPointAt(u);
-  const ahead=camPath.getPointAt((u+0.0015)%1);
-  _t1.copy(ahead).sub(pos).normalize();
-  const ahead2=camPath.getPointAt((u+0.012)%1);
-  _t2.copy(ahead2).sub(ahead).normalize();
-  const bank=THREE.MathUtils.clamp(_t1.clone().cross(_t2).y*220,-0.35,0.35);
-  _look.copy(pos).add(_t1);
-  beatAim(u,_t1,_look);
-  camera.position.copy(pos);
-  camera.up.set(0,1,0);
-  camera.lookAt(_look);
-  camera.rotateX(-0.17);      // pitched down: the valley, not the sky, is the subject
-  camera.rotateZ(bank);
-  camera.rotateY(yawOff);
-  camera.rotateX(pitchOff);
+  if(cinematic){
+    // camera rides the safe flight path; manual drag/wheel adjust view + lens
+    const u=(clockT/LOOP)%1;
+    const pos=camPath.getPointAt(u);
+    const ahead=camPath.getPointAt((u+0.0015)%1);
+    _t1.copy(ahead).sub(pos).normalize();
+    const ahead2=camPath.getPointAt((u+0.012)%1);
+    _t2.copy(ahead2).sub(ahead).normalize();
+    const bank=THREE.MathUtils.clamp(_t1.clone().cross(_t2).y*220,-0.35,0.35);
+    if(retK<1){
+      retK=Math.min(1,retK+dt/1.6);
+      const s=retK*retK*(3-2*retK);
+      pos.lerpVectors(retFrom,pos,s);
+    }
+    _look.copy(pos).add(_t1);
+    beatAim(u,_t1,_look);
+    camera.position.copy(pos);
+    camera.up.set(0,1,0);
+    camera.lookAt(_look);
+    // pitched down: the valley, not the sky, is the subject. The house pitch is
+    // released entirely while the tracking beat owns the aim - a residual tilt of
+    // 4 deg would push the cabin onto the top edge and the reflection off the
+    // bottom, halving the window the pair is together in.
+    camera.rotateX(-0.17*(1-trackW));
+    camera.rotateZ(bank);
+    camera.rotateY(yawOff);
+    camera.rotateX(pitchOff);
+  } else {
+    stepManual(dt);
+  }
 
   // updateClouds fades each bank against camera.position, so the camera has to
   // be sitting where the frame puts it before any actor update runs. Otherwise
