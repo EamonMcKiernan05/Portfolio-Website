@@ -552,6 +552,10 @@ BUILDS = [
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
 # so a new model still appears without editing this list.
+# display label for a section heading only — the group key, the model field on every card and the
+# slugs stay exactly as they are
+GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
+
 GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'GLM-5.4', 'HungerG', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'Qwen 4 Preview', 'HY4']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
@@ -976,7 +980,7 @@ def index_page():
         # would only re-order the cards and push a model's pagoda out of the lead position.
         body = "    " + grid(items)
         sections.append(f"""  <details class="gal-sec-m">
-    <summary><span class="gal-sec-n">{n:02d}</span><span class="gal-sec-t">{html.escape(g)}</span><span class="gal-sec-rule"></span><span class="gal-sec-c">{len(items)} build{'s' if len(items) != 1 else ''}</span></summary>
+    <summary><span class="gal-sec-n">{n:02d}</span><span class="gal-sec-t">{html.escape(GROUP_LABEL.get(g, g))}</span><span class="gal-sec-rule"></span><span class="gal-sec-c">{len(items)} build{'s' if len(items) != 1 else ''}</span></summary>
 {body}
   </details>""")
     total = len(BUILDS)
