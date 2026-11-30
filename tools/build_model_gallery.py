@@ -553,11 +553,11 @@ BUILDS = [
          followups=5, date='28 Nov 2026', build_min=845, kb=741,
          blurb='3 h 55 m first pass, then 5 follow-ups — 14 h 5 m of working time.'),
     dict(rel='Qwen 4 Max/daisybank-skipping-rope.html', slug='qwen-4-max-daisybank-skipping-rope', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
-         variant='', title='daisybank-skipping-rope', prompt='daisybank-skipping-rope', session='d7f5843e-1bf0-43bf-8fbb-c4d32129eff1',
+         variant='', title='Skipping Rope at Daisybank School', prompt='daisybank-skipping-rope', session='d7f5843e-1bf0-43bf-8fbb-c4d32129eff1',
          followups=0, date='30 Nov 2026', build_min=18, kb=647,
          blurb='One pass, 18 minutes.'),
     dict(rel='Qwen 4 Max/the-roofless-priory.html', slug='qwen-4-max-the-roofless-priory', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
-         variant='', title='the-roofless-priory', prompt='the-roofless-priory', session='01c9e34f-529b-41d2-86a1-fb15f818da5c',
+         variant='', title='Bell Practice at the Roofless Priory', prompt='the-roofless-priory', session='01c9e34f-529b-41d2-86a1-fb15f818da5c',
          followups=0, date='30 Nov 2026', build_min=30, kb=652,
          blurb='One pass, 30 minutes.'),
     ]
