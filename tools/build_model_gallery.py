@@ -947,15 +947,17 @@ def _build_date(b):
         return datetime.datetime(1970, 1, 1)
 
 
+def is_pagoda(b):
+    """The pagoda brief leads its model. sky-temple is the same brief under its old name."""
+    hay = " ".join([b.get("prompt", ""), b.get("title", ""), b["slug"]]).lower()
+    return "pagoda" in hay or "sky temple" in hay or "sky-temple" in hay
+
+
 def build_order(items):
     """Owner rule (30 Nov 2026): the pagoda briefs lead each model, then newest first.
 
-    sky-temple is the same brief under its old name, so it counts as a pagoda too.
     Model order is untouched — this only reorders inside one model's section.
     """
-    def is_pagoda(b):
-        hay = " ".join([b.get("prompt", ""), b.get("title", ""), b["slug"]]).lower()
-        return "pagoda" in hay or "sky temple" in hay or "sky-temple" in hay
     return sorted(items, key=lambda b: (0 if is_pagoda(b) else 1, -_build_date(b).timestamp()))
 
 
@@ -973,10 +975,14 @@ def index_page():
         labels = {b.get("harness", "") for b in items}
         split = len([x for x in labels if x]) >= 2
         if split:
-            order = []
-            for b in items:
-                if b["harness"] not in order:
-                    order.append(b["harness"])
+            # a model's harness blocks sort among themselves too, pagoda-bearing block first,
+            # otherwise the second harness would push its pagoda to the middle of the section
+            def block_key(h):
+                its = [b for b in items if b["harness"] == h]
+                newest = max(_build_date(b) for b in its)
+                return (0 if any(is_pagoda(b) for b in its) else 1, -newest.timestamp())
+            order = sorted({b["harness"] for b in items},
+                           key=lambda h: block_key(h) if h else (2, 0))
             body = "\n".join(harness_block(h, [b for b in items if b["harness"] == h]) for h in order)
         else:
             body = "    " + grid(items)
