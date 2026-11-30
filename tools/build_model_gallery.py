@@ -549,7 +549,7 @@ BUILDS = [
          followups=3, date='29 Nov 2026', build_min=23, kb=638,
          blurb='12 minutes first pass, then 3 follow-ups — 23 minutes of working time.'),
     dict(rel='Ling-3.2-Air Maya L/index.html', slug='ling-3-2-air-maya-l-index', model='Ling-3.2-Air', group='Ling-3.2-Air', harness='DeepSeek Harness',
-         variant='Maya L', title='index', prompt='cable-cars-of-the-cloud-forest', session='7bab66b2-c3a5-47bf-84e9-bf4f130ca698',
+         variant='Maya L', title='Cable Cars of the Cloud Forest', prompt='cable-cars-of-the-cloud-forest', session='7bab66b2-c3a5-47bf-84e9-bf4f130ca698',
          followups=5, date='28 Nov 2026', build_min=845, kb=741,
          blurb='3 h 55 m first pass, then 5 follow-ups — 14 h 5 m of working time.'),
     ]
