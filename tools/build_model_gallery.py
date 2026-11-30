@@ -561,7 +561,7 @@ BUILDS = [
          followups=0, date='30 Nov 2026', build_min=30, kb=652,
          blurb='One pass, 30 minutes.'),
     dict(rel='Qwen 4 Max/the-sledge-track.html', slug='qwen-4-max-the-sledge-track', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
-         variant='', title='the-sledge-track', prompt='the-sledge-track', session='15714b41-5c40-4466-9d93-b210fe8ab2ef',
+         variant='', title='The Sledge Track at Birch Fold', prompt='the-sledge-track', session='15714b41-5c40-4466-9d93-b210fe8ab2ef',
          followups=0, date='30 Nov 2026', build_min=38, kb=633,
          blurb='One pass, 38 minutes.'),
     ]
