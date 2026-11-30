@@ -972,20 +972,9 @@ def index_page():
         if not items:
             continue
         n += 1
-        labels = {b.get("harness", "") for b in items}
-        split = len([x for x in labels if x]) >= 2
-        if split:
-            # a model's harness blocks sort among themselves too, pagoda-bearing block first,
-            # otherwise the second harness would push its pagoda to the middle of the section
-            def block_key(h):
-                its = [b for b in items if b["harness"] == h]
-                newest = max(_build_date(b) for b in its)
-                return (0 if any(is_pagoda(b) for b in its) else 1, -newest.timestamp())
-            order = sorted({b["harness"] for b in items},
-                           key=lambda h: block_key(h) if h else (2, 0))
-            body = "\n".join(harness_block(h, [b for b in items if b["harness"] == h]) for h in order)
-        else:
-            body = "    " + grid(items)
+        # one grid per model. The harness is printed on every card, so a separate harness block
+        # would only re-order the cards and push a model's pagoda out of the lead position.
+        body = "    " + grid(items)
         sections.append(f"""  <details class="gal-sec-m">
     <summary><span class="gal-sec-n">{n:02d}</span><span class="gal-sec-t">{html.escape(g)}</span><span class="gal-sec-rule"></span><span class="gal-sec-c">{len(items)} build{'s' if len(items) != 1 else ''}</span></summary>
 {body}
