@@ -129,9 +129,12 @@ def parse(path: pathlib.Path) -> dict | None:
         "cwd": cwd,
         "start": fmt(t_goal),
         "finish": fmt(t_end),
-        "minutes": int(active_ms // 60000) if spans else minutes(t_goal, t_end),
+        # A harness can log turn/start without a matching turn/end (Ling, 30 Nov 2026): the spans
+        # then all read 0 even though the build ran for hours. Report nothing rather than a fake
+        # "under a minute" — wall clock includes the owner being away, so it is not a substitute.
+        "minutes": (int(active_ms // 60000) if active_ms else None) if spans else minutes(t_goal, t_end),
         "wall_minutes": minutes(t_goal, t_end),
-        "first_pass": int(first_span_ms // 60000) if first_span_ms is not None
+        "first_pass": (int(first_span_ms // 60000) if (first_span_ms or 0) > 0 else None) if first_span_ms is not None
                       else minutes(t_goal, t_first_end),
         "turn_minutes": [int(s // 60000) for s in spans],
         "followups": max(0, turns - 1),

@@ -560,6 +560,10 @@ BUILDS = [
          variant='', title='Bell Practice at the Roofless Priory', prompt='the-roofless-priory', session='01c9e34f-529b-41d2-86a1-fb15f818da5c',
          followups=0, date='30 Nov 2026', build_min=30, kb=652,
          blurb='One pass, 30 minutes.'),
+    dict(rel='Qwen 4 Max/the-sledge-track.html', slug='qwen-4-max-the-sledge-track', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
+         variant='', title='the-sledge-track', prompt='the-sledge-track', session='15714b41-5c40-4466-9d93-b210fe8ab2ef',
+         followups=0, date='30 Nov 2026', build_min=38, kb=633,
+         blurb='One pass, 38 minutes.'),
     ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
