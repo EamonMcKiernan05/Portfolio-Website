@@ -4,6 +4,7 @@
 Reads docs/model-testing-cards.json (what is on disk) plus the prompt sources, and writes
 gallery.html and gallery/model-testing/<slug>.html.
 """
+import datetime
 import html
 import json
 import pathlib
@@ -531,6 +532,22 @@ BUILDS = [
          variant='', title='tinyworld', prompt='coffee-shop-tiny-world', session='3f7f316b-1629-416a-a94a-735c2e29b6a8',
          followups=3, date='29 Nov 2026', build_min=26, kb=698,
          blurb='Under a minute first pass, then 3 follow-ups — 26 minutes of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1017/local-fruit-tiny-world.html', slug='deepseek-v4-1-flash-local-fruit-tiny-world', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
+         variant='', title='Local Fruit', prompt='local-fruit-tiny-world', session='4ace8541-1c7c-4b7e-9ec3-c860a21084b6',
+         followups=3, date='29 Nov 2026', build_min=87, kb=853,
+         blurb='4 h 38 m first pass, then 3 follow-ups — 1 h 27 m of working time.'),
+    dict(rel='GLM-5.4/fruit-stall-tiny-world.html', slug='glm-5-4-fruit-stall-tiny-world', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
+         variant='', title='Local Fruit', prompt='local-fruit-tiny-world', session='73395d42-5092-4876-b539-dd6f3e3634a4',
+         followups=2, date='29 Nov 2026', build_min=48, kb=763,
+         blurb='6 h 49 m first pass, then 2 follow-ups — 48 minutes of working time.'),
+    dict(rel='Ling-3.2-Air Maya L/local-fruit-world.html', slug='ling-3-2-air-maya-l-local-fruit-world', model='Ling-3.2-Air', group='Ling-3.2-Air', harness='DeepSeek Harness',
+         variant='Maya L', title='Local Fruit', prompt='local-fruit-tiny-world', session='f14a3eeb-f468-47c1-8ce4-af913d55df22',
+         followups=1, date='29 Nov 2026', build_min=324, kb=916,
+         blurb='10 h 25 m first pass, then 1 follow-up — 5 h 24 m of working time.'),
+    dict(rel='Qwen 4 Max/tiny-fruit-world.html', slug='qwen-4-max-tiny-fruit-world', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
+         variant='', title='Local Fruit', prompt='local-fruit-tiny-world', session='aa5dd403-5573-4a63-b3b1-01b5819fee7f',
+         followups=3, date='29 Nov 2026', build_min=23, kb=638,
+         blurb='12 minutes first pass, then 3 follow-ups — 23 minutes of working time.'),
     ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -923,6 +940,25 @@ def harness_block(name, items):
     </details>"""
 
 
+def _build_date(b):
+    try:
+        return datetime.datetime.strptime(b.get("date", ""), "%d %b %Y")
+    except Exception:
+        return datetime.datetime(1970, 1, 1)
+
+
+def build_order(items):
+    """Owner rule (30 Nov 2026): the pagoda briefs lead each model, then newest first.
+
+    sky-temple is the same brief under its old name, so it counts as a pagoda too.
+    Model order is untouched — this only reorders inside one model's section.
+    """
+    def is_pagoda(b):
+        hay = " ".join([b.get("prompt", ""), b.get("title", ""), b["slug"]]).lower()
+        return "pagoda" in hay or "sky temple" in hay or "sky-temple" in hay
+    return sorted(items, key=lambda b: (0 if is_pagoda(b) else 1, -_build_date(b).timestamp()))
+
+
 def index_page():
     by_group = {}
     for b in BUILDS:
@@ -930,7 +966,7 @@ def index_page():
     sections = []
     n = 0
     for g in GROUP_ORDER:
-        items = by_group.get(g, [])
+        items = build_order(by_group.get(g, []))
         if not items:
             continue
         n += 1

@@ -291,7 +291,12 @@ async def _run(pairs, port: int, base: str, outdir: pathlib.Path) -> list[dict]:
             fut = asyncio.get_event_loop().create_future()
             pending[mid] = fut
             await ws.send(json.dumps({"id": mid, "method": method, "params": p}))
-            return await fut
+            # never hang a nightly run on a wedged renderer: no answer in 45 s is a dead GPU process
+            try:
+                return await asyncio.wait_for(fut, 45)
+            except asyncio.TimeoutError:
+                pending.pop(mid, None)
+                raise RuntimeError(f"{method} timed out after 45 s")
 
         async def js(expr):
             r = await call("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True)
@@ -354,7 +359,12 @@ async def _stills(pairs, port: int, base: str) -> list[dict]:
             fut = asyncio.get_event_loop().create_future()
             pending[mid] = fut
             await ws.send(json.dumps({"id": mid, "method": method, "params": p}))
-            return await fut
+            # never hang a nightly run on a wedged renderer: no answer in 45 s is a dead GPU process
+            try:
+                return await asyncio.wait_for(fut, 45)
+            except asyncio.TimeoutError:
+                pending.pop(mid, None)
+                raise RuntimeError(f"{method} timed out after 45 s")
 
         async def js(expr):
             r = await call("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True)
@@ -413,8 +423,10 @@ def still_builds(pairs: list[tuple[str, str]], *, serve_port: int = 8097) -> lis
     prof = SCRATCH / "chrome-stills"
     shutil.rmtree(prof, ignore_errors=True)
     port = _free_port()
+    # 30 Nov 2026: this host's GL path went dead (canvas reported "nogl", three.js pages never
+    # painted and every CDP call hung). ANGLE-over-Vulkan drives the same Intel iGPU and works.
     chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--hide-scrollbars",
-                               "--use-angle=gl", "--window-size=1920,1080",
+                               "--use-angle=vulkan", "--window-size=1920,1080",
                                "--disable-background-timer-throttling",
                                "--disable-renderer-backgrounding",
                                f"--remote-debugging-port={port}", f"--user-data-dir={prof}",
@@ -430,7 +442,10 @@ def still_builds(pairs: list[tuple[str, str]], *, serve_port: int = 8097) -> lis
                 time.sleep(1)
         else:
             raise RuntimeError("local headless Chrome never answered CDP")
-        base = f"http://127.0.0.1:{serve_port}/demos/model-testing/"
+        # 30 Nov 2026: after this host rebooted, headless Chrome stalls on any http fetch — the
+        # frame starts loading and then goes silent, so every screenshot timed out. file:// renders
+        # the same page fine, and these builds are single self-contained files.
+        base = (pathlib.Path.home() / "portfolio-website/demos/model-testing").as_uri() + "/"
         return asyncio.run(_stills(pairs, port, base))
     finally:
         chrome.terminate()
