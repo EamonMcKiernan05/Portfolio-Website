@@ -565,19 +565,19 @@ BUILDS = [
          followups=0, date='30 Nov 2026', build_min=38, kb=633,
          blurb='One pass, 38 minutes.'),
     dict(rel='DeepSeek-V4.1-Flash-1017/bell-practice-at-the-roofless-priory.html', slug='deepseek-v4-1-flash-bell-practice-at-the-roofless-priory', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
-         variant='', title='bell-practice-at-the-roofless-priory', prompt='the-roofless-priory', session='1ffdc1d0-82ed-4ef7-9dc9-18701f352aab',
+         variant='', title='Bell Practice at the Roofless Priory', prompt='the-roofless-priory', session='1ffdc1d0-82ed-4ef7-9dc9-18701f352aab',
          followups=1, date='30 Nov 2026', build_min=58, kb=834,
          blurb='55 minutes first pass, then 1 follow-up — 58 minutes of working time.'),
     dict(rel='DeepSeek-V4.1-Flash-1017/steam-under-the-chestnuts.html', slug='deepseek-v4-1-flash-steam-under-the-chestnuts', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
-         variant='', title='steam-under-the-chestnuts', prompt='steam-under-the-chestnuts', session='9254827a-b1bd-45d5-b579-d2ad94efb887',
+         variant='', title='Steam Under the Chestnuts', prompt='steam-under-the-chestnuts', session='9254827a-b1bd-45d5-b579-d2ad94efb887',
          followups=0, date='30 Nov 2026', build_min=62, kb=867,
          blurb='One pass, 1 h 2 m.'),
     dict(rel='DeepSeek-V4.1-Flash-1017/sunday-at-the-tether-boat-pond.html', slug='deepseek-v4-1-flash-sunday-at-the-tether-boat-pond', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
-         variant='', title='sunday-at-the-tether-boat-pond', prompt='sunday-at-the-tether-boat-pond', session='da49fde2-72d4-4b57-8422-21537f85d5ab',
+         variant='', title='Sunday at the Tether Boat Pond', prompt='sunday-at-the-tether-boat-pond', session='da49fde2-72d4-4b57-8422-21537f85d5ab',
          followups=0, date='30 Nov 2026', build_min=55, kb=801,
          blurb='One pass, 55 minutes.'),
     dict(rel='DeepSeek-V4.1-Flash-1017/the-sledge-track-at-birch-fold.html', slug='deepseek-v4-1-flash-the-sledge-track-at-birch-fold', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
-         variant='', title='the-sledge-track-at-birch-fold', prompt='the-sledge-track', session='8f0a86a0-2c57-4e60-a01a-efe925b6c564',
+         variant='', title='The Sledge Track at Birch Fold', prompt='the-sledge-track', session='8f0a86a0-2c57-4e60-a01a-efe925b6c564',
          followups=1, date='30 Nov 2026', build_min=98, kb=820,
          blurb='1 h 24 m first pass, then 1 follow-up — 1 h 38 m of working time.'),
     dict(rel='DeepSeek-V4.1-Flash-1017/build-chestnut/steam-under-the-chestnuts.html', slug='deepseek-v4-1-flash-steam-under-the-chestnuts', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
@@ -593,33 +593,46 @@ BUILDS = [
          followups=1, date='30 Nov 2026', build_min=58, kb=834,
          blurb='55 minutes first pass, then 1 follow-up — 58 minutes of working time.'),
     dict(rel='GLM-5.4/bell-priory.html', slug='glm-5-4-bell-priory', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
-         variant='', title='bell-priory', prompt='the-roofless-priory', session='c26f3c7c-4c3c-47bd-843e-847b354732e8',
+         variant='', title='Bell Practice at the Roofless Priory', prompt='the-roofless-priory', session='c26f3c7c-4c3c-47bd-843e-847b354732e8',
          followups=0, date='30 Nov 2026', build_min=108, kb=800,
          blurb='One pass, 1 h 48 m.'),
     dict(rel='GLM-5.4/sledge-track-at-birch-fold.html', slug='glm-5-4-sledge-track-at-birch-fold', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
-         variant='', title='sledge-track-at-birch-fold', prompt='the-sledge-track', session='bca945d0-e272-4e02-8de6-d267f49e10f5',
+         variant='', title='The Sledge Track at Birch Fold', prompt='the-sledge-track', session='bca945d0-e272-4e02-8de6-d267f49e10f5',
          followups=0, date='30 Nov 2026', build_min=92, kb=778,
          blurb='One pass, 1 h 32 m.'),
     dict(rel='GLM-5.4/steam-under-the-chestnuts.html', slug='glm-5-4-steam-under-the-chestnuts', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
-         variant='', title='steam-under-the-chestnuts', prompt='steam-under-the-chestnuts', session='a05749a3-4460-4e42-938e-a2e56b30c748',
+         variant='', title='Steam Under the Chestnuts', prompt='steam-under-the-chestnuts', session='a05749a3-4460-4e42-938e-a2e56b30c748',
          followups=0, date='30 Nov 2026', build_min=111, kb=817,
          blurb='One pass, 1 h 51 m.'),
     dict(rel='GLM-5.4/tether-boat-pond.html', slug='glm-5-4-tether-boat-pond', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
-         variant='', title='tether-boat-pond', prompt='sunday-at-the-tether-boat-pond', session='9005e095-1527-4162-8b31-334aa1133b15',
+         variant='', title='Sunday at the Tether Boat Pond', prompt='sunday-at-the-tether-boat-pond', session='9005e095-1527-4162-8b31-334aa1133b15',
          followups=0, date='30 Nov 2026', build_min=55, kb=781,
          blurb='One pass, 55 minutes.'),
     dict(rel='Ling-3.2-Air Maya L/sledge-track.html', slug='ling-3-2-air-maya-l-sledge-track', model='Ling-3.2-Air', group='Ling-3.2-Air', harness='DeepSeek Harness',
-         variant='Maya L', title='sledge-track', prompt='the-sledge-track', session='e17528d2-b83e-4432-8be6-7395f961a546',
+         variant='Maya L', title='The Sledge Track at Birch Fold', prompt='the-sledge-track', session='e17528d2-b83e-4432-8be6-7395f961a546',
          followups=1, date='30 Nov 2026', build_min=200, kb=947,
          blurb='0 minutes first pass, then 1 follow-up — 3 h 20 m of working time.'),
     dict(rel='Qwen 4 Max/tether-boat-pond.html', slug='qwen-4-max-tether-boat-pond', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
-         variant='', title='tether-boat-pond', prompt='sunday-at-the-tether-boat-pond', session='36c56264-85ae-46a8-a6c0-a56f19f93393',
+         variant='', title='Sunday at the Tether Boat Pond', prompt='sunday-at-the-tether-boat-pond', session='36c56264-85ae-46a8-a6c0-a56f19f93393',
          followups=0, date='30 Nov 2026', build_min=17, kb=651,
          blurb='One pass, 17 minutes.'),
     ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
 # so a new model still appears without editing this list.
+# A workspace often keeps the same build twice — <name>.html at the root and a copy in build-<x>/ —
+# and both land on one slug, which would put two identical cards side by side. Keep the first
+# (workspace-root) record; report the rest so a genuine clash is visible in the log.
+_seen_slugs, _unique = set(), []
+for _b in BUILDS:
+    if _b["slug"] in _seen_slugs:
+        print(f"   duplicate build ignored: {_b['rel']} (slug {_b['slug']} already taken)", flush=True)
+        continue
+    _seen_slugs.add(_b["slug"])
+    _unique.append(_b)
+BUILDS = _unique
+
+
 # display label for a section heading only — the group key, the model field on every card and the
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
