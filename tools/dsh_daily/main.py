@@ -18,6 +18,7 @@ import re
 import shutil
 import socket
 import subprocess
+import unicodedata
 import sys
 import threading
 import functools
@@ -86,10 +87,22 @@ def serve_repo(port: int = 8099):
 
 def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
     out = []
+    # the box keeps scratch copies under build-<x>/ beside the real file; publishing one gives the
+    # same build a second, differently-named page (a re-ingested copy of the canoe brief), so drop a
+    # subdir file when the workspace root already holds the same name at the same size
+    root_sizes = {}
+    for b in inv["builds"]:
+        parts = b["rel"].replace("\\", "/").split("/")
+        if len(parts) == 2:
+            root_sizes[(parts[0], parts[1].lower())] = b["bytes"]
     for b in inv["builds"]:
         rel = b["rel"].replace("\\", "/")
         if rel in published:
             continue
+        parts = rel.split("/")
+        if len(parts) == 3 and parts[1].lower().startswith("build-"):
+            if root_sizes.get((parts[0], parts[2].lower())) == b["bytes"]:
+                continue
         if not b.get("doctype") or b["bytes"] < MIN_BYTES:
             continue
         if SCAFFOLD.match(rel):
@@ -180,7 +193,10 @@ _STOP = {"the", "a", "and", "of", "in", "on", "at", "for", "to", "with", "one", 
 
 
 def _words(text: str | None) -> set[str]:
-    text = re.sub(r"[^a-z0-9 ]+", " ", (text or "").lower().replace("_", " ").replace("-", " "))
+    # strip accents before matching: a build filed as "The Adelie Highway.html" carries a title of
+    # "The Adélie Highway", and the two spellings must count as the same word or attribution fails
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c))
+    text = re.sub(r"[^a-z0-9 ]+", " ", plain.lower().replace("_", " ").replace("-", " "))
     return {w for w in text.split() if len(w) > 2 and w not in _STOP and not w.isdigit()}
 
 
