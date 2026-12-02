@@ -352,7 +352,7 @@ BUILDS = [
          variant='', title='THE PAGODA', prompt='the-pagoda', session='07742d3c-f5de-4a4b-b4a6-3df69a68e38a',
          followups=2, date='24 Nov 2026', build_min=68, kb=915,
          blurb='53 minutes first pass, then 2 follow-ups — 1 h 8 m of working time.'),
-    dict(rel='Step 5/The Adelie Highway.html', slug='hungerg-the-adelie-highway', model='HungerG', group='HungerG', harness='DeepSeek Harness',
+    dict(rel='Step 5/The Adelie Highway.html', slug='step-5-the-adelie-highway', model='Step 5', group='Step 5', harness='DeepSeek Harness',
           variant='', title='The Adélie Highway', prompt='the-adelie-highway', session='72b0c344-a09a-4466-877a-09ebb3eeed1f',
           followups=0, date='01 Dec 2026', build_min=35, kb=695, blurb='One pass, 35 minutes.'),
     dict(rel='HungerG/breadfruit-cay.html', slug='hungerg-breadfruit-cay', model='HungerG', group='HungerG', harness='DeepSeek Harness',
@@ -652,6 +652,50 @@ BUILDS = [
          variant='Maya L', title='Tea at the Canoe Bivouac', prompt='tea-at-the-canoe-bivouac', session='38a57554-4d00-4f27-a373-83b64ba3a8ba',
          followups=1, date='01 Dec 2026', build_min=254, kb=645,
          blurb='4 h 14 m first pass, then 1 follow-up — 4 h 14 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1017/camera-obscura-on-the-promenade.html', slug='deepseek-v4-1-flash-camera-obscura-on-the-promenade', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
+         variant='', title='camera-obscura-on-the-promenade', prompt='camera-obscura-on-the-promenade', session='77f3c65c-07d1-4eee-ad67-74035ab2216e',
+         followups=0, date='02 Dec 2026', build_min=92, kb=792,
+         blurb='One pass, 1 h 32 m.'),
+    dict(rel='DeepSeek-V4.1-Flash-1017/the-sardine-cathedral.html', slug='deepseek-v4-1-flash-the-sardine-cathedral', model='DeepSeek V4.1 Flash', group='DeepSeek V4.1 Flash', harness='DeepSeek Harness',
+         variant='', title='the-sardine-cathedral', prompt='the-sardine-cathedral', session='b274b72a-8e6e-438a-962d-dab5193bfe1c',
+         followups=0, date='02 Dec 2026', build_min=79, kb=845,
+         blurb='One pass, 1 h 19 m.'),
+    dict(rel='Step 5/Skipping Rope at Daisybank School.html', slug='step-5-skipping-rope-at-daisybank-school', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='Skipping Rope at Daisybank School', prompt='daisybank-skipping-rope', session='615a553f-9af5-470a-8412-49c251aedda6',
+         followups=2, date='02 Dec 2026', build_min=28, kb=702,
+         blurb='18 minutes first pass, then 2 follow-ups — 28 minutes of working time.'),
+    dict(rel='Step 5/Sunday at the Tether Boat Pond.html', slug='step-5-sunday-at-the-tether-boat-pond', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='Sunday at the Tether Boat Pond', prompt='sunday-at-the-tether-boat-pond', session='7b921a51-2faa-406e-af10-7fdbb5792ce7',
+         followups=1, date='02 Dec 2026', build_min=15, kb=705,
+         blurb='10 minutes first pass, then 1 follow-up — 15 minutes of working time.'),
+    dict(rel='Step 5/Tea at the Canoe Bivouac.html', slug='step-5-tea-at-the-canoe-bivouac', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='Tea at the Canoe Bivouac', prompt='tea-at-the-canoe-bivouac', session='12439d43-4cd5-4457-80d3-2caeb7b9bcf6',
+         followups=2, date='02 Dec 2026', build_min=48, kb=715,
+         blurb='18 minutes first pass, then 2 follow-ups — 48 minutes of working time.'),
+    dict(rel='Step 5/The Bakery Blind on Market Street.html', slug='step-5-the-bakery-blind-on-market-street', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='The Bakery Blind on Market Street', prompt='bakery-blind-deepseek-v4-1-flash-1017', session='1b681c2e-95b0-451a-9c4a-d7d98ca9e61f',
+         followups=3, date='02 Dec 2026', build_min=55, kb=707,
+         blurb='25 minutes first pass, then 3 follow-ups — 55 minutes of working time.'),
+    dict(rel='Step 5/The Barrel Organ at Chestnut Square.html', slug='step-5-the-barrel-organ-at-chestnut-square', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='The Barrel Organ at Chestnut Square', prompt='the-barrel-organ-at-chestnut-square', session='4b498769-3769-4654-b407-43e7671e0c86',
+         followups=3, date='02 Dec 2026', build_min=19, kb=702,
+         blurb='10 minutes first pass, then 3 follow-ups — 19 minutes of working time.'),
+    dict(rel='Step 5/The Camera Obscura on the Promenade.html', slug='step-5-the-camera-obscura-on-the-promenade', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='The Camera Obscura on the Promenade', prompt='camera-obscura-on-the-promenade', session='90796430-da2e-4b48-864f-2b054545d7fc',
+         followups=0, date='02 Dec 2026', build_min=15, kb=697,
+         blurb='One pass, 15 minutes.'),
+    dict(rel='Step 5/The Pagoda — Sky Temple.html', slug='step-5-the-pagoda-sky-temple', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='THE PAGODA', prompt='the-pagoda', session='9425e18e-ecf4-4a44-ac02-ca95aa502430',
+         followups=3, date='02 Dec 2026', build_min=52, kb=723,
+         blurb='24 minutes first pass, then 3 follow-ups — 52 minutes of working time.'),
+    dict(rel='Step 5/The Roofless Priory.html', slug='step-5-the-roofless-priory', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='The Roofless Priory', prompt='the-roofless-priory-step-5', session='bf5ceb3c-c684-425d-870e-240885c17c8a',
+         followups=1, date='02 Dec 2026', build_min=5, kb=706,
+         blurb='4 minutes first pass, then 1 follow-up — 5 minutes of working time.'),
+    dict(rel='Step 5/The Sardine Cathedral.html', slug='step-5-the-sardine-cathedral', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+         variant='', title='The Sardine Cathedral', prompt='the-sardine-cathedral', session='c56f68b7-04c7-46d1-8009-8fe34b566fa8',
+         followups=1, date='02 Dec 2026', build_min=22, kb=700,
+         blurb='22 minutes first pass, then 1 follow-up — 22 minutes of working time.'),
     ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -673,7 +717,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'GLM-5.4', 'HungerG', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'Qwen 4 Preview', 'HY4']
+GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'GLM-5.4', 'HungerG', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'Qwen 4 Preview', 'HY4']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
