@@ -43,8 +43,8 @@ SERVING_BY_WORKSPACE = {
     "Qwen3.8-Flash-Next": ("Strata", "qwen3.8-flash-next"),
     "Qwen3.8 Flash-Next": ("Strata", "qwen3.8-flash-next"),
     "HungerG": ("OpenCode Go", "HungerG"),
-    # the harness names HungerG's workspace "Step 5" (owner, 30 Nov 2026)
-    "Step 5": ("OpenCode Go", "HungerG"),
+    # Step 5 is its own model, run on Step Plan (owner, 2 Dec 2026)
+    "Step 5": ("Step Plan", "Step 5"),
 }
 
 

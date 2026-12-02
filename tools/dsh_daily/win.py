@@ -47,9 +47,12 @@ def push_script(name: str) -> str:
 def ps(file_name: str, *args: str, timeout: int = 300) -> str:
     """Run an installed .ps1 by name (single quotes keep backslashes intact)."""
     remote = push_script(file_name)
-    # cmd.exe does not strip single quotes, so the -File path must use double quotes.
     tail = "".join(' "' + a + '"' for a in args)
-    return ssh(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{remote}"{tail}', timeout=timeout)
+    # force UTF-8 on the way back: the console code page renders the em dash in a build's filename
+    # as a plain hyphen, so the inventory said "The Pagoda - Sky Temple.html" and scp 404'd
+    inner = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); & '" + remote + "'" + tail
+    cmd = ('chcp 65001 >nul & powershell -NoProfile -ExecutionPolicy Bypass -Command "' + inner + '"')
+    return ssh(cmd, timeout=timeout)
 
 
 def decode_workspace(encoded: str) -> str:
