@@ -692,7 +692,7 @@ BUILDS = [
          followups=3, date='02 Dec 2026', build_min=52, kb=723,
          blurb='24 minutes first pass, then 3 follow-ups — 52 minutes of working time.'),
     dict(rel='Step 5/The Roofless Priory.html', slug='step-5-bell-practice-at-the-roofless-priory', model='Step 5', group='Step 5', harness='DeepSeek Harness',
-         variant='', title='Bell Practice at the Roofless Priory', prompt='the-roofless-priory-step-5', session='ab7cc847-9a28-4fb0-be1c-70c23d602169',
+         variant='', title='Bell Practice at the Roofless Priory', prompt='the-roofless-priory', session='ab7cc847-9a28-4fb0-be1c-70c23d602169',
          followups=1, date='02 Dec 2026', build_min=25, kb=706,
          blurb='One pass, 25 minutes.'),
     dict(rel='Step 5/The Sardine Cathedral.html', slug='step-5-the-sardine-cathedral', model='Step 5', group='Step 5', harness='DeepSeek Harness',
