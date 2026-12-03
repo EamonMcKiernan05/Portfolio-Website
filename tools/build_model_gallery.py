@@ -29,6 +29,24 @@ def thumb_ver(b):
 
 
 BUILDS = [
+    dict(rel='Step 5/Christ the Redeemer.html', slug='step-5-christ-the-redeemer', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+          variant='', title='Christ the Redeemer', prompt='christ-the-redeemer', session='a0f101f3-c962-4766-92cd-06412ba1fc3b',
+          followups=0, date='03 Dec 2026', build_min=40, kb=701, blurb='One pass, 40 minutes.'),
+    dict(rel='Step 5/Big Ben — Westminster in Miniature.html', slug='step-5-big-ben-westminster-in-miniature', model='Step 5', group='Step 5', harness='DeepSeek Harness',
+          variant='', title='Big Ben — Westminster in Miniature', prompt='big-ben-westminster', session='223e5642-6d42-4f2b-84da-bf1781167e69',
+          followups=0, date='03 Dec 2026', build_min=58, kb=703, blurb='One pass, 58 minutes.'),
+    dict(rel='Qwen 4 Max/christ-the-redeemer.html', slug='qwen-4-max-christ-the-redeemer', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
+          variant='', title='Christ the Redeemer', prompt='christ-the-redeemer', session='37139f1d-1dfe-4b43-a450-d57b3fcb23c0',
+          followups=0, date='03 Dec 2026', build_min=47, kb=653, blurb='One pass, 47 minutes.'),
+    dict(rel='Qwen 4 Max/bigben.html', slug='qwen-4-max-big-ben', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
+          variant='', title='Big Ben — Westminster Diorama', prompt='big-ben-westminster', session='93c3677e-e3fb-4bbf-8623-9e6b29149f3e',
+          followups=0, date='03 Dec 2026', build_min=52, kb=67, blurb='One pass, 52 minutes.'),
+    dict(rel='Minimax M4/sky-temple.html', slug='minimax-m4-sky-temple', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+          variant='', title='Sky Temple', prompt='sky-temple', session='570dfa5d-dac4-4772-865b-8996c5df8176',
+          followups=0, date='03 Dec 2026', build_min=115, kb=920, blurb='One pass, 1 h 55 m.'),
+    dict(rel='Minimax M4/index.html', slug='minimax-m4-big-ben', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+          variant='', title='Elizabeth Tower (Big Ben)', prompt='big-ben-westminster', session='cfe8b468-9bbb-48dd-978c-c6231590f784',
+          followups=0, date='03 Dec 2026', build_min=62, kb=873, blurb='One pass, 1 h 02 m.'),
     # Qwen3.8-27B
     dict(rel='Qwen3.8-27B/DFlash2/pagoda.html', slug='qwen38-27b-dflash2-pagoda', model='Qwen3.8-27B', group='Qwen3.8-27B', harness='DeepSeek Harness',
          variant='DFlash2 config', title='The Pagoda — DFlash2', prompt='pagoda', session='65225474',
@@ -720,7 +738,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG']
+GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'GLM-5.4', 'MiniMax M4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
