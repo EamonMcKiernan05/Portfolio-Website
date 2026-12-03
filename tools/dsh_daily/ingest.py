@@ -45,6 +45,7 @@ SERVING_BY_WORKSPACE = {
     "HungerG": ("OpenCode Go", "HungerG"),
     # Step 5 is its own model, run on Step Plan (owner, 2 Dec 2026)
     "Step 5": ("Step Plan", "Step 5"),
+    "Minimax M4": ("MiniMax M Plan", "MiniMax M4"),
 }
 
 
@@ -215,7 +216,8 @@ MODEL_SPLIT = {"Hy4 Flash": {"api": "Hy4 Flash - API", "maya": "Hy4 Flash - Maya
 
 # a workspace folder is not a model title: the engine/build suffix belongs in `variant`, not in
 # the name that groups the cards (the 24 Nov run put DeepSeek's four new builds in a second group)
-MODEL_ALIASES = {"DeepSeek-V4.1-Flash-1017": "DeepSeek V4.1 Flash"}
+MODEL_ALIASES = {
+    "Minimax M4": "MiniMax M4","DeepSeek-V4.1-Flash-1017": "DeepSeek V4.1 Flash"}
 
 
 def name_parts(workspace: str, provider: str | None) -> tuple[str, str, str]:
