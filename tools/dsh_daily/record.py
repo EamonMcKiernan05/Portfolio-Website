@@ -100,20 +100,23 @@ HIDE = """(() => {
   const hidden = [];
   for (const el of document.querySelectorAll('body *')) {
     if (el.tagName === 'CANVAS' || el.querySelector('canvas')) continue;
+    // a cluster that owns buttons (the Great Wall's #cam) also drives the canvas resize: hiding it
+    // collapses the scene to a blank frame, so leave interactive groups alone entirely
+    if (el.querySelector('button,[role=button],input,select')) continue;
     const own = (el.textContent || '').trim();
     if (!own || own.length > 140 || !wanted.test(own)) continue;
-    let node = el;
-    for (let i = 0; i < 5 && node.parentElement; i++) {
-      const cs = getComputedStyle(node);
-      if (cs.position === 'fixed' || cs.position === 'absolute' || node.offsetHeight < 260) break;
-      node = node.parentElement;
-    }
-    if (node.offsetHeight < 1080 && node.offsetWidth < 1920) { node.style.display = 'none'; hidden.push(own.slice(0, 30)); }
+    // hide the label itself, never an ancestor: the Great Wall build's camera cluster (#cam) is a
+    // 36 px strip that also drives the canvas resize, so hiding it collapsed the scene to a 13 KB
+    // blank. A bar's own box is still hidden by the band rule below.
+    const r0 = el.getBoundingClientRect();
+    if (r0.height === 0 || r0.height > 160 || r0.width > window.innerWidth * 0.98) continue;
+    el.style.display = 'none'; hidden.push(own.slice(0, 30));
   }
   // anything sitting in the top or bottom band is chrome — title blocks and mode pills are
   // position:static often enough that testing the computed position missed them
   for (const el of document.querySelectorAll('body *')) {
     if (el.tagName === 'CANVAS' || el.querySelector('canvas') || el.style.display === 'none') continue;
+    if (el.querySelector('button,[role=button],input,select')) continue;
     const r = el.getBoundingClientRect();
     if (r.height === 0 || r.height > 130 || r.width < 60) continue;
     if (r.width > window.innerWidth * 0.98 && r.height > window.innerHeight * 0.98) continue;
