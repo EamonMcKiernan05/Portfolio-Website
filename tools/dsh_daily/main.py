@@ -33,7 +33,7 @@ STATE_DIR = pathlib.Path.home() / ".hermes/profiles/dev/cache/dsh_daily"
 STATE_FILE = STATE_DIR / "state.json"
 SESS_CACHE = STATE_DIR / "sessions"
 MIN_BYTES = 40_000
-SCAFFOLD = re.compile(r"(^|/)(template|shell|.*_head|.*_tail|_.*|build/.*|.*_shell|.*template.*|.*\.min)\.html$", re.I)
+SCAFFOLD = re.compile(r"(^|/)(template|shell|.*_head|.*_tail|_.*|build/.*|.*_shell|.*template.*|.*\.min|audio-test/.*|probe/.*|tests?/.*)\.html$", re.I)
 LOOKBACK = dt.timedelta(days=3)
 
 
