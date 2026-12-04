@@ -29,6 +29,9 @@ def thumb_ver(b):
 
 
 BUILDS = [
+    dict(rel='Minimax M4/great-wall.html', slug='minimax-m4-great-wall-of-china', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+          variant='', title='Great Wall of China', prompt='great-wall-of-china', session='9d7afe9f-27a2-4273-8e3a-2ebedc58157c',
+          followups=0, date='04 Dec 2026', build_min=121, kb=66, blurb='One pass, 2 h 01 m.'),
     dict(rel='Step 5/Christ the Redeemer.html', slug='step-5-christ-the-redeemer', model='Step 5', group='Step 5', harness='DeepSeek Harness',
           variant='', title='Christ the Redeemer', prompt='christ-the-redeemer', session='a0f101f3-c962-4766-92cd-06412ba1fc3b',
           followups=0, date='03 Dec 2026', build_min=40, kb=701, blurb='One pass, 40 minutes.'),
