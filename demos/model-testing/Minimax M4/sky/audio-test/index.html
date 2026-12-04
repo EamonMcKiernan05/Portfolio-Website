@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sky Temple — audio test</title>
+<style>
+  body { margin: 0; padding: 16px 20px; background: #14161c; color: #d8dbe4; font: 13px/1.45 ui-monospace, Consolas, monospace; }
+  h1 { font-size: 15px; margin: 0 0 10px; color: #fff; }
+  button { font: inherit; padding: 8px 16px; margin-right: 8px; border: 1px solid #5a6072; border-radius: 6px; background: #262a36; color: #fff; cursor: pointer; }
+  button:hover { background: #333949; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { margin: 10px 0; color: #9aa3b8; }
+  canvas { display: block; background: #0b0c10; border: 1px solid #2a2f3c; }
+  pre { margin: 10px 0 0; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Sky Temple — audio test (src/audio.js, bundled)</h1>
+<button id="go">Click for sound</button>
+<button id="mute" disabled>Mute</button>
+<div id="status">ready — nothing has been logged yet</div>
+<canvas id="scope" width="960" height="300"></canvas>
+<pre id="out"></pre>
+<script>(() => {
+  // sky/src/audio.js
+  var TAU = Math.PI * 2;
+  var LOG = "[audio]";
+  var LOOKAHEAD_ACTION = 0.05;
+  var LOOKAHEAD_MUSIC = 0.25;
+  var MAX_GAP = 0.5;
+  var LATE_ACTION = 0.3;
+  var LATE_MUSIC = 0.12;
+  var MASTER = 0.62;
+  var MUSIC = 0.9;
+  var AMBIENCE = 0.85;
+  var SFX = 0.55;
+  var KOTO = 0.5;
+  var BASS = 0.5;
+  var FLUTE = 0.15;
+  var DRONE = 0.024;
+  var WIND = 0.24;
+  var WATER = 0.13;
+  var BIRD = 0.1;
+  var BELL = 0.42;
+  var MELODY = [
+    ["D5", 0, 1],
+    ["Bb4", 0.75, 0.7],
+    ["A4", 1.125, 0.75],
+    ["G4", 1.875, 0.65],
+    ["A4", 3, 0.8],
+    ["Bb4", 6, 0.8],
+    ["Eb4", 9, 0.7],
+    ["D4", 10.5, 0.75],
+    ["G4", 12, 0.75],
+    ["Bb4", 13.5, 0.7],
+    ["A4", 15, 0.8],
+    ["Eb4", 18, 0.75],
+    ["G4", 19.5, 0.65],
+    ["Eb4", 21.63, 0.4],
+    ["D4", 21.75, 0.85]
+  ];
+  var BASSLINE = [["D3", 0, 0.9], ["G2", 9, 0.8], ["Bb2", 18, 0.8], ["D3", 21.75, 0.85]];
+  var FLUTE_NOTES = [["D5", 4, 3.4], ["G4", 10.9, 3.5], ["A4", 20.5, 4.6]];
+  var BIRDS = [[2.2, 0, -0.6], [7.8, 1, 0.5], [14.9, 2, -0.3], [20.6, 3, 0.7]];
+  var SFX_TYPES = {
+    step: { gain: 0.3, variants: 4 },
+    cluck: { gain: 0.4, variants: 3 },
+    quack: { gain: 0.42, variants: 2 },
+    splash: { gain: 0.45, variants: 2 },
+    chime: { gain: 0.3, variants: 2 },
+    rustle: { gain: 0.4, variants: 2 },
+    bell: { gain: 0.7, variants: 1 }
+  };
+  var clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  var finite = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  function nextTask() {
+    return new Promise((resolve) => {
+      if (typeof MessageChannel === "undefined") {
+        setTimeout(resolve, 0);
+        return;
+      }
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => {
+        ch.port1.close();
+        ch.port2.close();
+        resolve();
+      };
+      ch.port2.postMessage(0);
+    });
+  }
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = a + 1831565813 >>> 0;
+      let t = a;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var SEMITONE = { C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11 };
+  function hz(name) {
+    const m = /^([A-G][#b]?)(-?\d)$/.exec(name);
+    if (!m) throw new Error(`bad note name: ${name}`);
+    return 440 * Math.pow(2, (12 * (Number(m[2]) + 1) + SEMITONE[m[1]] - 69) / 12);
+  }
+  function normalize(a, peak = 1) {
+    let m = 0;
+    for (let i = 0; i < a.length; i++) {
+      const v = a[i] < 0 ? -a[i] : a[i];
+      if (v > m) m = v;
+    }
+    if (m > 1e-9) {
+      const k = peak / m;
+      for (let i = 0; i < a.length; i++) a[i] *= k;
+    }
+    return a;
+  }
+  function fadeEdges(a, sr, fadeIn, fadeOut) {
+    const ni = Math.min(a.length, Math.floor(fadeIn * sr));
+    const no = Math.min(a.length, Math.floor(fadeOut * sr));
+    for (let i = 0; i < ni; i++) a[i] *= i / ni;
+    for (let i = 0; i < no; i++) a[a.length - 1 - i] *= i / no;
+    return a;
+  }
+  function envelope(a, sr, fn) {
+    for (let i = 0; i < a.length; i++) a[i] *= fn(i / sr);
+    return a;
+  }
+  function whiteNoise(n, rand) {
+    const a = new Float32Array(n);
+    for (let i = 0; i < n; i++) a[i] = rand() * 2 - 1;
+    return a;
+  }
+  function pinkNoise(n, rand) {
+    const a = new Float32Array(n);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = -4e3; i < n; i++) {
+      const w = rand() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.099046;
+      b1 = 0.963 * b1 + w * 0.2965164;
+      b2 = 0.57 * b2 + w * 1.0526913;
+      if (i >= 0) a[i] = b0 + b1 + b2 + w * 0.1848;
+    }
+    return a;
+  }
+  function lowpass1(a, sr, fc) {
+    const k = 1 - Math.exp(-TAU * fc / sr);
+    let y = 0;
+    for (let i = 0; i < a.length; i++) {
+      y += k * (a[i] - y);
+      a[i] = y;
+    }
+    return a;
+  }
+  function bandpass(a, sr, fc, Q) {
+    const w = TAU * fc / sr;
+    const alpha = Math.sin(w) / (2 * Q);
+    const a0 = 1 + alpha;
+    const b0 = alpha / a0;
+    const b2 = -alpha / a0;
+    const a1 = -2 * Math.cos(w) / a0;
+    const a2 = (1 - alpha) / a0;
+    let x1 = 0;
+    let x2 = 0;
+    let y1 = 0;
+    let y2 = 0;
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i];
+      const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = x;
+      y2 = y1;
+      y1 = y;
+      a[i] = y;
+    }
+    return a;
+  }
+  function seamless(gen, n, x) {
+    const out = new Float32Array(n);
+    out.set(gen.subarray(0, n));
+    for (let i = 0; i < x; i++) {
+      const u = i / x * (Math.PI / 2);
+      out[i] = gen[i] * Math.sin(u) + gen[n + i] * Math.cos(u);
+    }
+    return out;
+  }
+  function pluckString(sr, freq, dur, { t60 = 3.5, bright = 0.7, pick = 0.17, seed = 1 } = {}) {
+    const n = Math.floor(dur * sr);
+    const out = new Float32Array(n);
+    const rand = mulberry32(seed);
+    const period = sr / freq;
+    let N = Math.floor(period - 0.5);
+    let frac = period - 0.5 - N;
+    if (frac < 0.1) {
+      N -= 1;
+      frac += 1;
+    }
+    const C = (1 - frac) / (1 + frac);
+    const w0 = TAU * freq / sr;
+    const rho = Math.exp(-6.9078 / (t60 * freq)) / Math.cos(w0 / 2);
+    const raw = new Float32Array(N);
+    const k = 1 - Math.exp(-TAU * (900 + 7e3 * bright) / sr);
+    let lp = 0;
+    for (let i = 0; i < N; i++) {
+      lp += k * (rand() * 2 - 1 - lp);
+      raw[i] = lp;
+    }
+    const P = Math.max(1, Math.round(pick * N));
+    const exc = new Float32Array(N);
+    for (let i = 0; i < N; i++) exc[i] = raw[i] - raw[(i - P + N) % N];
+    const line = new Float32Array(N);
+    let idx = 0;
+    let prev = 0;
+    let apIn = 0;
+    let apOut = 0;
+    for (let i = 0; i < n; i++) {
+      const d = line[idx];
+      const avg = 0.5 * (d + prev);
+      prev = d;
+      const ap = C * avg + apIn - C * apOut;
+      apIn = avg;
+      apOut = ap;
+      const y = (i < N ? exc[i] : 0) + rho * ap;
+      line[idx] = y;
+      if (++idx === N) idx = 0;
+      out[i] = y;
+    }
+    const fHi = 1200 + 6500 * bright;
+    const fLo = 500 + 1500 * bright;
+    const tau = 0.35 + 0.5 * bright;
+    let coef = 1;
+    let y1 = 0;
+    for (let i = 0; i < n; i++) {
+      if ((i & 63) === 0) {
+        const fc = fLo + (fHi - fLo) * Math.exp(-i / sr / tau);
+        coef = 1 - Math.exp(-TAU * fc / sr);
+      }
+      y1 += coef * (out[i] - y1);
+      out[i] = y1;
+    }
+    return fadeEdges(normalize(out, 0.9), sr, 8e-4, 0.3);
+  }
+  function partials(sr, dur, f0, list, { beat = 0.5, twin = 0.6 } = {}) {
+    const n = Math.floor(dur * sr);
+    const out = new Float32Array(n);
+    for (const [ratio, amp, t60] of list) {
+      for (const [det, a] of [[-beat / 2, 1], [beat / 2, twin]]) {
+        const f = f0 * ratio + det;
+        if (f >= sr * 0.45) continue;
+        const w = TAU * f / sr;
+        const r = Math.exp(-6.9078 / (t60 * sr));
+        const k = 2 * r * Math.cos(w);
+        const r2 = r * r;
+        let y1 = 0;
+        let y2 = -Math.sin(w) / r;
+        for (let i = 0; i < n; i++) {
+          const y = k * y1 - r2 * y2;
+          y2 = y1;
+          y1 = y;
+          out[i] += a * amp * y;
+        }
+      }
+    }
+    return out;
+  }
+  function templeBell(sr, f0, dur, rand) {
+    const out = partials(sr, dur, f0, [
+      [1, 1, 6.5],
+      [2, 0.5, 5.2],
+      [2.92, 0.38, 3.6],
+      [3.87, 0.22, 2.6],
+      [5.13, 0.16, 1.8],
+      [6.61, 0.09, 1.2],
+      [8.4, 0.05, 0.8]
+    ]);
+    normalize(out, 1);
+    const strike = normalize(lowpass1(whiteNoise(Math.floor(0.3 * sr), rand), sr, 700), 1);
+    for (let i = 0; i < strike.length; i++) out[i] += 0.3 * strike[i] * Math.exp(-i / sr / 0.035);
+    return fadeEdges(normalize(out, 0.9), sr, 4e-3, 1);
+  }
+  function windChime(sr, seed) {
+    const rand = mulberry32(seed);
+    const dur = 2.4;
+    const f0 = hz("D7");
+    const out = partials(sr, dur, f0, [[1, 1, 1.8], [2.76, 0.42, 1], [5.4, 0.2, 0.5], [8.93, 0.08, 0.3]], { beat: 3 + 3 * rand(), twin: 0.7 });
+    if (seed % 2 === 0) {
+      const off = Math.floor(0.13 * sr);
+      const hit = partials(sr, dur - 0.13, f0 * 1.006, [[1, 0.5, 1.5], [2.76, 0.2, 0.8], [5.4, 0.08, 0.4]], { beat: 4, twin: 0.7 });
+      for (let i = 0; i < hit.length; i++) out[off + i] += hit[i];
+    }
+    return fadeEdges(normalize(out, 0.8), sr, 1e-3, 0.4);
+  }
+  function chirp(sr, syllables) {
+    let total = 0.02;
+    for (const s of syllables) total += s[2] + s[3];
+    const out = new Float32Array(Math.floor(total * sr));
+    let pos = 0;
+    for (const [f0, f1, dur, gap, fm = 0, depth = 0] of syllables) {
+      const m = Math.floor(dur * sr);
+      let phase2 = 0;
+      for (let i = 0; i < m; i++) {
+        const u = i / m;
+        const f = f0 * Math.pow(f1 / f0, u) + depth * Math.sin(TAU * fm * (i / sr));
+        phase2 += TAU * f / sr;
+        const env = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 1.5);
+        out[pos + i] += env * (Math.sin(phase2) + 0.12 * Math.sin(2 * phase2));
+      }
+      pos += m + Math.floor(gap * sr);
+    }
+    return fadeEdges(normalize(out, 0.8), sr, 1e-3, 0.01);
+  }
+  var CHIRPS = [
+    [[3200, 4600, 0.06, 0.05], [3300, 4800, 0.06, 0]],
+    // "tsu-pi, tsu-pi"
+    [[5200, 3800, 0.045, 0.035], [5100, 3700, 0.045, 0.035], [5e3, 3600, 0.05, 0]],
+    // three quick drops
+    [[4200, 4300, 0.16, 0.05, 34, 420], [3600, 4700, 0.07, 0]],
+    // a warble, then a rising note
+    [[4800, 4700, 0.07, 0.03], [3600, 3500, 0.11, 0]]
+    // "hi-ho"
+  ];
+  function waterLoop(sr, seconds, seed) {
+    const rand = mulberry32(seed);
+    const n = Math.floor(seconds * sr);
+    const x = Math.floor(0.25 * sr);
+    const gen = new Float32Array(n + x);
+    const kf = 1 - Math.exp(-1 / (6e-3 * sr));
+    const ka = 1 - Math.exp(-1 / (4e-3 * sr));
+    const Q = 2.2;
+    let fc = 1800;
+    let fcT = 1800;
+    let amp = 0.5;
+    let ampT = 0.5;
+    let hold = 0;
+    let b0 = 0;
+    let b2 = 0;
+    let a1 = 0;
+    let a2 = 0;
+    let x1 = 0;
+    let x2 = 0;
+    let y1 = 0;
+    let y2 = 0;
+    let state = seed * 2654435761 >>> 0 || 1;
+    for (let i = 0; i < n + x; i++) {
+      if (--hold <= 0) {
+        hold = Math.floor((0.015 + 0.05 * rand()) * sr);
+        fcT = 900 * Math.pow(4.2, rand());
+        ampT = 0.15 + 0.85 * rand() * rand();
+      }
+      fc += kf * (fcT - fc);
+      amp += ka * (ampT - amp);
+      if ((i & 31) === 0) {
+        const w = TAU * fc / sr;
+        const alpha = Math.sin(w) / (2 * Q);
+        const a0 = 1 + alpha;
+        b0 = alpha / a0;
+        b2 = -b0;
+        a1 = -2 * Math.cos(w) / a0;
+        a2 = (1 - alpha) / a0;
+      }
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      const s = (state >>> 0) / 2147483648 - 1;
+      const y = b0 * s + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = s;
+      y2 = y1;
+      y1 = y;
+      gen[i] = amp * y;
+    }
+    const bubbles = Math.floor(seconds * 30);
+    for (let c = 0; c < bubbles; c++) {
+      const start = Math.floor(rand() * n);
+      const f0 = 500 * Math.pow(6, rand());
+      const rise = 1.15 + 0.5 * rand();
+      const m = Math.floor((0.012 + 0.035 * rand()) * sr);
+      const a = (0.08 + 0.3 * rand() * rand()) * Math.min(1, 900 / f0 + 0.3);
+      const step = Math.pow(rise, 1 / m);
+      let f = f0;
+      let phase2 = 0;
+      for (let i = 0; i < m && start + i < n + x; i++) {
+        const u = i / m;
+        phase2 += TAU * f / sr;
+        f *= step;
+        gen[start + i] += a * Math.sin(phase2) * Math.min(1, u * 6) * (1 - u) * (1 - u);
+      }
+    }
+    return normalize(seamless(gen, n, x), 0.7);
+  }
+  function voice(sr, dur, pitch, formants, { rolloff = 0.6, rough = 0, roughHz = 60, rand = Math.random } = {}) {
+    const n = Math.floor(dur * sr);
+    const out = new Float32Array(n);
+    const K = 22;
+    const amp = new Float32Array(K + 1);
+    let phase2 = 0;
+    let f0 = pitch(0);
+    let jitter = 1;
+    for (let i = 0; i < n; i++) {
+      if ((i & 31) === 0) {
+        f0 = pitch(i / sr);
+        jitter = 1 + 0.05 * (rand() * 2 - 1);
+        for (let k = 1; k <= K; k++) {
+          const f = f0 * k;
+          let w = 0.02;
+          for (const [fc, bw, g2] of formants) {
+            const d = (f - fc) / bw;
+            w += g2 * Math.exp(-d * d);
+          }
+          amp[k] = w / Math.pow(k, rolloff);
+        }
+      }
+      phase2 += TAU * f0 * jitter / sr;
+      const c2 = 2 * Math.cos(phase2);
+      let sPrev = 0;
+      let sCur = Math.sin(phase2);
+      let s = 0;
+      for (let k = 1; k <= K; k++) {
+        s += amp[k] * sCur;
+        const next = c2 * sCur - sPrev;
+        sPrev = sCur;
+        sCur = next;
+      }
+      if (rough) s *= 1 - rough * (0.5 + 0.5 * Math.sin(TAU * roughHz * (i / sr)));
+      out[i] = s;
+    }
+    return out;
+  }
+  function stepSound(sr, seed) {
+    const rand = mulberry32(seed);
+    const n = Math.floor(0.18 * sr);
+    const out = new Float32Array(n);
+    const pitch = 0.85 + 0.3 * rand();
+    const scuff = normalize(lowpass1(lowpass1(whiteNoise(n, rand), sr, 1500), sr, 1500), 1);
+    let phase2 = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      phase2 += TAU * (70 + 90 * Math.exp(-t / 0.02)) * pitch / sr;
+      const thump = Math.sin(phase2) * Math.exp(-t / 0.028);
+      const grit = scuff[i] * (1 - Math.exp(-t / 2e-3)) * Math.exp(-t / 0.022);
+      out[i] = 0.8 * thump + 0.45 * grit;
+    }
+    return fadeEdges(normalize(out, 0.8), sr, 1e-3, 0.03);
+  }
+  function cluckSound(sr, seed) {
+    const rand = mulberry32(seed);
+    const dur = seed % 3 === 0 ? 0.3 : 0.17;
+    const out = new Float32Array(Math.floor(dur * sr));
+    const bok = (at, len, gain) => {
+      const base = 520 + 80 * rand();
+      const v = normalize(
+        voice(sr, len, (t) => base + 150 * Math.exp(-t / 0.012) - 150 * t / len, [[1050, 320, 1], [2200, 420, 0.7], [3400, 550, 0.3]], { rolloff: 0.5, rand }),
+        1
+      );
+      const off = Math.floor(at * sr);
+      for (let i = 0; i < v.length && off + i < out.length; i++) {
+        out[off + i] += gain * v[i] * Math.min(1, i / (3e-3 * sr)) * Math.exp(-i / sr / (len * 0.3));
+      }
+    };
+    bok(0, 0.13, 1);
+    if (dur > 0.2) bok(0.15, 0.12, 0.6);
+    return fadeEdges(normalize(out, 0.8), sr, 1e-3, 0.02);
+  }
+  function quackSound(sr, seed) {
+    const rand = mulberry32(seed);
+    const dur = 0.3 + 0.06 * rand();
+    const top = 350 + 40 * rand();
+    const v = voice(
+      sr,
+      dur,
+      (t) => top - 130 * Math.pow(Math.abs(t / dur - 0.4) / 0.6, 2),
+      [[950, 300, 1], [2300, 480, 0.85], [3300, 650, 0.4]],
+      { rolloff: 0.45, rough: 0.5, roughHz: 62 + 10 * rand(), rand }
+    );
+    envelope(v, sr, (t) => Math.min(1, t / 0.012) * Math.pow(Math.min(1, (dur - t) / (0.4 * dur)), 1.5));
+    return fadeEdges(normalize(v, 0.8), sr, 1e-3, 0.01);
+  }
+  function splashSound(sr, seed) {
+    const rand = mulberry32(seed);
+    const n = Math.floor(0.6 * sr);
+    const out = new Float32Array(n);
+    const bubble = (at, f0, f1, tau, amp) => {
+      const start = Math.floor(at * sr);
+      const span = Math.max(1, Math.floor(tau * 2.5 * sr));
+      const ratio = Math.pow(f1 / f0, 1 / span);
+      const decay = Math.exp(-1 / (tau * sr));
+      let f = f0;
+      let phase2 = 0;
+      let env = amp;
+      for (let i = start, j = 0; i < n; i++, j++) {
+        phase2 += TAU * f / sr;
+        if (j < span) f *= ratio;
+        out[i] += env * Math.sin(phase2) * Math.min(1, j / (3e-3 * sr));
+        env *= decay;
+      }
+    };
+    bubble(0, 260 + 60 * rand(), 900 + 300 * rand(), 0.045, 1);
+    bubble(0.03 + 0.03 * rand(), 900 + 500 * rand(), 2200 + 600 * rand(), 0.02, 0.35);
+    bubble(0.07 + 0.05 * rand(), 1400 + 800 * rand(), 3200, 0.014, 0.22);
+    bubble(0.12 + 0.06 * rand(), 1800 + 900 * rand(), 3800, 0.011, 0.14);
+    const spray = normalize(bandpass(whiteNoise(n, rand), sr, 3800, 0.7), 1);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      out[i] += 0.5 * spray[i] * (1 - Math.exp(-t / 6e-3)) * Math.exp(-t / 0.085);
+    }
+    return fadeEdges(normalize(out, 0.8), sr, 1e-3, 0.05);
+  }
+  function rustleSound(sr, seed) {
+    const rand = mulberry32(seed);
+    const dur = 1.3;
+    const a = normalize(bandpass(whiteNoise(Math.floor(dur * sr), rand), sr, 3800 + 1500 * rand(), 0.6), 1);
+    const p1 = TAU * rand();
+    const p2 = TAU * rand();
+    const p3 = TAU * rand();
+    for (let i = 0; i < a.length; i++) {
+      const t = i / sr;
+      const u = t / dur;
+      const gust = Math.pow(Math.sin(Math.PI * (1.35 * u - 0.35 * u * u)), 2);
+      const flutter = 0.55 + 0.2 * Math.sin(TAU * 13 * t + p1) + 0.15 * Math.sin(TAU * 23 * t + p2) + 0.1 * Math.sin(TAU * 37 * t + p3);
+      a[i] *= gust * flutter;
+    }
+    return fadeEdges(normalize(a, 0.8), sr, 5e-3, 0.05);
+  }
+  var SFX_MAKERS = {
+    step: stepSound,
+    cluck: cluckSound,
+    quack: quackSound,
+    splash: splashSound,
+    chime: windChime,
+    rustle: rustleSound
+  };
+  function createAudio({ loop = 24, ambientBell = true, bellTime = 16.2 } = {}) {
+    loop = finite(loop, 24) > 0 ? finite(loop, 24) : 24;
+    const scale = loop / 24;
+    let ctx = null;
+    let started = false;
+    let muted2 = false;
+    let booting = null;
+    let actions2 = [];
+    let actionsKey = "";
+    let actionsTally = {};
+    let actionsLogged = false;
+    let stepCount = 0;
+    let introPending = true;
+    let master;
+    let analyser;
+    let musicBus;
+    let ambBus;
+    let sfxBus;
+    let kotoIn;
+    let fluteIn;
+    let droneGain;
+    let windBP;
+    let windGain;
+    let airGain;
+    let waterGain;
+    let noiseBuf;
+    let bellBuf;
+    const sfx = {};
+    const plucks = {};
+    const musicEvents = [];
+    const ambEvents = [];
+    let anchored = false;
+    let lastT = 0;
+    let pos = 0;
+    let anchor = 0;
+    let upToMusic = 0;
+    let upToAction = 0;
+    const gainNode = (value) => {
+      const g2 = ctx.createGain();
+      g2.gain.value = value;
+      return g2;
+    };
+    const filterNode = (type, frequency, Q = 1, gain = 0) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = frequency;
+      f.Q.value = Q;
+      f.gain.value = gain;
+      return f;
+    };
+    const toBuffer = (data, rate = Math.min(ctx.sampleRate, 48e3)) => {
+      const b = ctx.createBuffer(1, data.length, rate);
+      b.getChannelData(0).set(data);
+      return b;
+    };
+    const glide = (param, value, now, tc) => {
+      param.cancelScheduledValues(now);
+      param.setTargetAtTime(value, now, tc);
+    };
+    function playBuffer(buffer, when, gain, pan, dest) {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const g2 = gainNode(gain);
+      src.connect(g2);
+      let tail = g2;
+      if (pan && ctx.createStereoPanner) {
+        tail = ctx.createStereoPanner();
+        tail.pan.value = clamp(pan, -1, 1);
+        g2.connect(tail);
+      }
+      tail.connect(dest);
+      src.onended = () => {
+        g2.disconnect();
+        if (tail !== g2) tail.disconnect();
+      };
+      src.start(when);
+      return src;
+    }
+    async function build() {
+      const sr = Math.min(ctx.sampleRate, 48e3);
+      const half = Math.round(sr / 2);
+      const now = ctx.currentTime;
+      master = gainNode(0);
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 12;
+      comp.ratio.value = 3.5;
+      comp.attack.value = 8e-3;
+      comp.release.value = 0.25;
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.6;
+      master.connect(comp);
+      comp.connect(ctx.destination);
+      comp.connect(analyser);
+      master.gain.setValueAtTime(0, now);
+      master.gain.setTargetAtTime(muted2 ? 0 : MASTER, now, 0.4);
+      musicBus = gainNode(MUSIC);
+      ambBus = gainNode(AMBIENCE);
+      sfxBus = gainNode(SFX);
+      musicBus.connect(master);
+      ambBus.connect(master);
+      sfxBus.connect(master);
+      kotoIn = gainNode(1);
+      const body = filterNode("peaking", 320, 1.1, 5);
+      const soft = filterNode("lowpass", 6500, 0.5);
+      kotoIn.connect(body);
+      body.connect(soft);
+      soft.connect(musicBus);
+      fluteIn = filterNode("lowpass", 3200, 0.5);
+      const fluteLevel = gainNode(FLUTE);
+      fluteIn.connect(fluteLevel);
+      fluteLevel.connect(musicBus);
+      droneGain = gainNode(DRONE * 0.85);
+      const droneLP = filterNode("lowpass", 480, 0.5);
+      droneLP.connect(droneGain);
+      droneGain.connect(musicBus);
+      for (const [type, freq, cents, level] of [["sine", hz("D2"), 0, 1], ["sine", hz("A2"), 4, 0.6], ["triangle", hz("D3"), 0, 0.35]]) {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.value = freq;
+        o.detune.value = cents;
+        if (level === 1) o.connect(droneLP);
+        else {
+          const g2 = gainNode(level);
+          o.connect(g2);
+          g2.connect(droneLP);
+        }
+        o.start(now);
+      }
+      await nextTask();
+      const windN = Math.floor(8 * half);
+      const windBuf = ctx.createBuffer(2, windN, half);
+      windBuf.getChannelData(0).set(normalize(seamless(pinkNoise(windN + 2048, mulberry32(11)), windN, 2048), 1));
+      windBuf.getChannelData(1).set(normalize(seamless(pinkNoise(windN + 2048, mulberry32(12)), windN, 2048), 1));
+      const windSrc = ctx.createBufferSource();
+      windSrc.buffer = windBuf;
+      windSrc.loop = true;
+      windBP = filterNode("bandpass", 430, 0.7);
+      windGain = gainNode(WIND * 0.6);
+      const airBP = filterNode("bandpass", 2400, 0.8);
+      airGain = gainNode(WIND * 0.1);
+      windSrc.connect(windBP);
+      windBP.connect(windGain);
+      windGain.connect(ambBus);
+      windSrc.connect(airBP);
+      airBP.connect(airGain);
+      airGain.connect(ambBus);
+      windSrc.start(now);
+      await nextTask();
+      const waterBuf = ctx.createBuffer(2, Math.floor(6 * half), half);
+      waterBuf.getChannelData(0).set(waterLoop(half, 6, 21));
+      await nextTask();
+      waterBuf.getChannelData(1).set(waterLoop(half, 6, 22));
+      const waterSrc = ctx.createBufferSource();
+      waterSrc.buffer = waterBuf;
+      waterSrc.loop = true;
+      waterGain = gainNode(WATER * 0.85);
+      waterSrc.connect(waterGain);
+      waterGain.connect(ambBus);
+      waterSrc.start(ctx.currentTime);
+      await nextTask();
+      const breathN = Math.floor(3 * sr);
+      noiseBuf = toBuffer(normalize(seamless(whiteNoise(breathN + 2048, mulberry32(31)), breathN, 2048), 1));
+      bellBuf = toBuffer(templeBell(half, hz("D3"), 7, mulberry32(41)), half);
+      sfx.bell = { gain: SFX_TYPES.bell.gain, buffers: [bellBuf], next: 0 };
+      await nextTask();
+      for (const type of Object.keys(SFX_MAKERS)) {
+        const def = SFX_TYPES[type];
+        const buffers = [];
+        for (let i = 0; i < def.variants; i++) buffers.push(toBuffer(SFX_MAKERS[type](sr, 100 + i)));
+        sfx[type] = { gain: def.gain, buffers, next: 0 };
+        await nextTask();
+      }
+      let seed = 200;
+      const string = async (note, bass) => {
+        if (!plucks[note]) {
+          const f = hz(note);
+          plucks[note] = toBuffer(pluckString(sr, f, bass ? 5.5 : 4, { t60: bass ? 5 : clamp(4.2 - f / 600, 2.6, 3.6), bright: bass ? 0.25 : 0.7, seed: seed++ }));
+          await nextTask();
+        }
+        return plucks[note];
+      };
+      for (const [note, t, vel] of MELODY) {
+        const f = hz(note);
+        musicEvents.push({ t: t * scale, kind: "koto", note, vel, pan: clamp(12 * Math.log2(f / 440) / 30, -0.4, 0.4), buffer: await string(note, false) });
+      }
+      for (const [note, t, vel] of BASSLINE) {
+        musicEvents.push({ t: (t + 0.018) * scale, kind: "koto", note, vel, pan: 0, bass: true, buffer: await string(note, true) });
+      }
+      FLUTE_NOTES.forEach(([note, t, len], i) => musicEvents.push({ t: t * scale, kind: "flute", note, len: len * scale, vel: 1, index: i }));
+      musicEvents.sort((a, b) => a.t - b.t);
+      musicEvents[0].first = true;
+      const chirpBuffers = CHIRPS.map((syl) => toBuffer(chirp(sr, syl)));
+      for (const [t, which, pan] of BIRDS) ambEvents.push({ t: t * scale, kind: "bird", buffer: chirpBuffers[which], pan, gain: BIRD, label: "bird chirp" });
+      if (ambientBell) ambEvents.push({ t: clamp(bellTime, 0, 24) * scale, kind: "bell", buffer: bellBuf, pan: 0, gain: BELL, label: "bell" });
+      applyAmbience(0, ctx.currentTime);
+    }
+    function applyAmbience(t, now) {
+      const u = t / loop * TAU;
+      const gust = 0.6 + 0.27 * Math.sin(3 * u + 0.6) + 0.13 * Math.sin(4 * u + 2.1);
+      glide(windGain.gain, WIND * gust, now, 0.1);
+      glide(windBP.frequency, 430 + 170 * Math.sin(2 * u + 1.1), now, 0.15);
+      glide(airGain.gain, WIND * 0.35 * Math.pow(0.5 + 0.5 * Math.sin(3 * u + 2.4), 2), now, 0.1);
+      glide(waterGain.gain, WATER * (0.85 + 0.15 * Math.sin(5 * u + 1.9)), now, 0.3);
+      glide(droneGain.gain, DRONE * (0.85 + 0.15 * Math.sin(u + 0.4)), now, 0.3);
+    }
+    function playFlute(ev, when) {
+      const freq = hz(ev.note);
+      const t02 = when;
+      const t1 = when + ev.len;
+      const out = gainNode(0);
+      const peak = Math.max(0.01, t02 + 0.55);
+      const settle = Math.max(peak + 0.01, Math.min(peak + 0.6, t1 - 1.3));
+      const release = Math.max(settle + 0.01, t1 - 1.3);
+      out.gain.setValueAtTime(0, t02);
+      out.gain.linearRampToValueAtTime(ev.vel, peak);
+      out.gain.linearRampToValueAtTime(ev.vel * 0.75, settle);
+      out.gain.setValueAtTime(ev.vel * 0.75, release);
+      out.gain.linearRampToValueAtTime(0, t1);
+      out.connect(fluteIn);
+      const o1 = ctx.createOscillator();
+      o1.type = "triangle";
+      o1.frequency.value = freq;
+      const o2 = ctx.createOscillator();
+      o2.frequency.value = freq * 2;
+      const g2 = gainNode(0.22);
+      o1.connect(out);
+      o2.connect(g2);
+      g2.connect(out);
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 4.7;
+      const depth = gainNode(0);
+      depth.gain.setValueAtTime(0, t02 + 0.7);
+      depth.gain.linearRampToValueAtTime(16, t02 + 1.9);
+      const trem = gainNode(0);
+      trem.gain.setValueAtTime(0, t02 + 0.7);
+      trem.gain.linearRampToValueAtTime(0.1 * ev.vel, t02 + 1.9);
+      lfo.connect(depth);
+      lfo.connect(trem);
+      trem.connect(out.gain);
+      for (const o of [o1, o2]) {
+        o.detune.setValueAtTime(-45, t02);
+        o.detune.linearRampToValueAtTime(0, t02 + 0.3);
+        depth.connect(o.detune);
+      }
+      const breath = ctx.createBufferSource();
+      breath.buffer = noiseBuf;
+      breath.loop = true;
+      const bp = filterNode("bandpass", freq * 2.2, 1.4);
+      const bg = gainNode(0);
+      bg.gain.setValueAtTime(0, t02);
+      bg.gain.linearRampToValueAtTime(0.5, t02 + 0.08);
+      bg.gain.linearRampToValueAtTime(0.12, peak);
+      bg.gain.setValueAtTime(0.12, release);
+      bg.gain.linearRampToValueAtTime(0, t1);
+      breath.connect(bp);
+      bp.connect(bg);
+      bg.connect(out);
+      const stopAt = t1 + 0.05;
+      for (const o of [o1, o2, lfo]) {
+        o.start(t02);
+        o.stop(stopAt);
+      }
+      breath.start(t02, ev.index * 0.83 % 2.5);
+      breath.stop(stopAt);
+      o1.onended = () => {
+        out.disconnect();
+        g2.disconnect();
+        depth.disconnect();
+        trem.disconnect();
+        bg.disconnect();
+      };
+    }
+    function schedule(list, from, to, fire) {
+      const base = Math.floor(from / loop) * loop;
+      for (let i = 0; i < list.length; i++) {
+        const ev = list[i];
+        let p = base + ev.t;
+        if (p <= from) p += loop;
+        if (p <= to) fire(ev, p);
+      }
+    }
+    function fireMusic(ev, p) {
+      const now = ctx.currentTime;
+      const when = anchor + p;
+      if (when < now - LATE_MUSIC) return;
+      const at = Math.max(when, now + 2e-3);
+      if (ev.kind === "flute") {
+        playFlute(ev, at);
+        console.debug(`${LOG} music: flute ${ev.note}`);
+      } else {
+        playBuffer(ev.buffer, at, ev.vel * (ev.bass ? BASS : KOTO), ev.pan, kotoIn);
+        if (ev.first) console.log(`${LOG} music: phrase start (loop ${Math.round(p / loop) + 1}) \u2014 koto ${ev.note}`);
+        else console.debug(`${LOG} music: koto ${ev.note}${ev.bass ? " (bass)" : ""}`);
+      }
+    }
+    function fireAmbience(ev, p) {
+      const now = ctx.currentTime;
+      const when = anchor + p;
+      if (when < now - LATE_MUSIC) return;
+      playBuffer(ev.buffer, Math.max(when, now + 2e-3), ev.gain, ev.pan, ambBus);
+      console.log(`${LOG} ambience: ${ev.label}`);
+    }
+    function fireAction(a, p) {
+      const now = ctx.currentTime;
+      const when = anchor + p;
+      if (when < now - LATE_ACTION) return;
+      const def = sfx[a.type];
+      const buffer = def.buffers[def.next++ % def.buffers.length];
+      playBuffer(buffer, Math.max(when, now + 2e-3), def.gain * clamp(finite(a.gain, 1), 0, 1), clamp(finite(a.pan, 0), -1, 1), sfxBus);
+      if (a.type === "step") {
+        stepCount++;
+        if (stepCount === 1 || stepCount % 6 === 0) console.log(`${LOG} sfx: step x${stepCount}`);
+      } else {
+        console.log(`${LOG} sfx: ${a.type}`);
+      }
+    }
+    function update(loopT) {
+      if (!started || typeof loopT !== "number" || !Number.isFinite(loopT)) return;
+      if (ctx.state !== "running") {
+        anchored = false;
+        return;
+      }
+      const now = ctx.currentTime;
+      loopT = (loopT % loop + loop) % loop;
+      if (!anchored) {
+        anchored = true;
+        lastT = loopT;
+        pos = loopT;
+        anchor = now - loopT;
+        upToMusic = pos;
+        upToAction = pos;
+        return;
+      }
+      let d = loopT - lastT;
+      if (d < -loop / 2) d += loop;
+      else if (d > loop / 2) d -= loop;
+      lastT = loopT;
+      pos += d;
+      if (d > MAX_GAP || d < -MAX_GAP) {
+        anchor = now - pos;
+        const edge = Math.ceil(pos * 1e3 - 1e-6) / 1e3;
+        upToMusic = edge;
+        upToAction = edge;
+        console.log(`${LOG} resync: skipped ${Math.abs(d).toFixed(2)} s`);
+        return;
+      }
+      const err = now - pos - anchor;
+      if (Math.abs(err) > 0.2) anchor = now - pos;
+      else if (Math.abs(err) > 0.015) anchor += err * 0.1;
+      const toMusic = Math.max(upToMusic, pos + LOOKAHEAD_MUSIC);
+      schedule(musicEvents, upToMusic, toMusic, fireMusic);
+      schedule(ambEvents, upToMusic, toMusic, fireAmbience);
+      upToMusic = toMusic;
+      const toAction = Math.max(upToAction, pos + LOOKAHEAD_ACTION);
+      schedule(actions2, upToAction, toAction, fireAction);
+      upToAction = toAction;
+      applyAmbience(loopT, now);
+      if (introPending) {
+        introPending = false;
+        playBuffer(plucks.D4, now + 0.05, 0.55 * KOTO, -0.2, kotoIn);
+        console.debug(`${LOG} music: koto D4 (opening)`);
+      }
+    }
+    function resume() {
+      if (!ctx || ctx.state === "running") return Promise.resolve();
+      return Promise.race([ctx.resume().catch(() => {
+      }), new Promise((r) => setTimeout(r, 800))]);
+    }
+    async function boot() {
+      try {
+        const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!AC) throw new Error("Web Audio API not available");
+        ctx = new AC({ latencyHint: "interactive" });
+        const wake = resume();
+        await build();
+        started = true;
+        await wake;
+        console.log(`${LOG} start: context ${ctx.state}, sampleRate=${ctx.sampleRate}`);
+        console.log(`${LOG} ambience: wind, water, drone started`);
+        if (actions2.length && !actionsLogged) logActions();
+        if (ctx.state !== "running") {
+          const onGesture = () => {
+            ctx.resume().then(() => console.log(`${LOG} context ${ctx.state}`)).catch(() => {
+            });
+          };
+          if (typeof window !== "undefined") {
+            window.addEventListener("pointerdown", onGesture, { once: true });
+            window.addEventListener("keydown", onGesture, { once: true });
+          }
+        }
+      } catch (err) {
+        started = false;
+        booting = null;
+        analyser = null;
+        console.warn(`${LOG} start failed:`, err);
+        try {
+          if (ctx) ctx.close();
+        } catch (_) {
+        }
+        ctx = null;
+      }
+    }
+    function start() {
+      if (started) {
+        resume();
+        return Promise.resolve();
+      }
+      if (!booting) booting = boot();
+      return booting;
+    }
+    function setMuted(flag) {
+      const next = !!flag;
+      if (next === muted2) return;
+      muted2 = next;
+      if (!started) return;
+      master.gain.setTargetAtTime(muted2 ? 0 : MASTER, ctx.currentTime, 0.04);
+      console.log(`${LOG} ${muted2 ? "muted" : "unmuted"}`);
+    }
+    function setActions(list) {
+      if (!Array.isArray(list)) return;
+      const out = [];
+      const tally2 = {};
+      for (const a of list) {
+        if (!a || typeof a.t !== "number" || !Number.isFinite(a.t) || !SFX_TYPES[a.type]) continue;
+        out.push({ t: (a.t % loop + loop) % loop, type: a.type, pan: a.pan, gain: a.gain });
+        tally2[a.type] = (tally2[a.type] || 0) + 1;
+      }
+      actions2 = out;
+      const key = `${out.length}:${Object.keys(tally2).map((k) => `${k}${tally2[k]}`).join(",")}`;
+      const changed = key !== actionsKey;
+      actionsKey = key;
+      actionsTally = tally2;
+      if (started && (changed || !actionsLogged)) logActions();
+    }
+    function logActions() {
+      actionsLogged = true;
+      console.log(`${LOG} actions: ${actions2.length} (${Object.keys(actionsTally).map((k) => `${k} ${actionsTally[k]}`).join(", ")})`);
+    }
+    return {
+      start,
+      isStarted: () => started,
+      setMuted,
+      setActions,
+      update,
+      /** AnalyserNode after the compressor (null before start) — lets a test page measure the output. */
+      getAnalyser: () => analyser || null
+    };
+  }
+
+  // sky/audio-test/harness.js
+  var LOOP = 24;
+  var params = new URLSearchParams(location.search);
+  var audio = createAudio({ loop: LOOP });
+  var $ = (id) => document.getElementById(id);
+  var statusEl = $("status");
+  var outEl = $("out");
+  var canvas = $("scope");
+  var g = canvas.getContext("2d");
+  var actions = [];
+  for (let t = 0.2; t < LOOP; t += 0.5) actions.push({ t, type: "step", pan: Math.sin(t), gain: 0.5 + 0.5 * Math.abs(Math.cos(t * 3)) });
+  for (let t = 1.3; t < LOOP; t += 2) actions.push({ t, type: "cluck", pan: 0.5, gain: 0.8 });
+  for (let t = 1; t < LOOP; t += 5) actions.push({ t, type: "quack", pan: -0.6, gain: 0.9 });
+  for (let t = 2; t < LOOP; t += 8) actions.push({ t, type: "splash", pan: 0.3, gain: 1 });
+  for (let t = 0.5; t < LOOP; t += 3) actions.push({ t, type: "chime", pan: 0.7, gain: 0.6 });
+  for (let t = 3; t < LOOP; t += 6) actions.push({ t, type: "rustle", pan: -0.2, gain: 0.7 });
+  audio.setActions(actions);
+  var tally = { lines: 0, errors: 0, warnings: 0, module: [], loops: [] };
+  var newLoopTally = () => ({ koto: 0, flute: 0, bell: 0, bird: 0, stepLines: 0, steps: 0, cluck: 0, quack: 0, splash: 0, chime: 0, rustle: 0, other: 0 });
+  tally.loops.push(newLoopTally());
+  var loopIndex = 0;
+  var real = { log: console.log.bind(console), debug: console.debug.bind(console), warn: console.warn.bind(console), error: console.error.bind(console) };
+  var TALLY = [
+    ["music: phrase start", "koto"],
+    ["music: koto", "koto"],
+    ["music: flute", "flute"],
+    ["ambience: bell", "bell"],
+    ["ambience: bird chirp", "bird"],
+    ["sfx: cluck", "cluck"],
+    ["sfx: quack", "quack"],
+    ["sfx: splash", "splash"],
+    ["sfx: chime", "chime"],
+    ["sfx: rustle", "rustle"]
+  ];
+  var stepsSeen = 0;
+  function tap(level) {
+    return (...args) => {
+      const text = args.map(String).join(" ");
+      if (level === "warn") tally.warnings++;
+      if (level === "error") tally.errors++;
+      if (text.startsWith("[audio]")) {
+        tally.lines++;
+        tally.module.push(text);
+        const t = tally.loops[loopIndex];
+        const body = text.slice("[audio] ".length);
+        if (body.startsWith("sfx: step x")) {
+          const total = Number(body.slice("sfx: step x".length));
+          t.stepLines++;
+          t.steps += total - stepsSeen;
+          stepsSeen = total;
+        } else {
+          const hit = TALLY.find(([prefix]) => body.startsWith(prefix));
+          if (hit) t[hit[1]]++;
+          else t.other++;
+        }
+      }
+      real[level](...args);
+    };
+  }
+  for (const level of Object.keys(real)) console[level] = tap(level);
+  window.addEventListener("error", (e) => {
+    tally.errors++;
+    show(`window.onerror: ${e.message}`);
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    tally.errors++;
+    show(`unhandledrejection: ${e.reason}`);
+  });
+  var lines = [];
+  function show(line) {
+    lines.push(line);
+    if (lines.length > 200) lines.shift();
+    outEl.textContent = lines.join("\n");
+  }
+  function say(line) {
+    show(line);
+    real.log(line);
+  }
+  var W = canvas.width;
+  var H = canvas.height;
+  var SPEC_H = 216;
+  var F_MIN = 50;
+  var F_MAX = 16e3;
+  var an = null;
+  var td = null;
+  var fd = null;
+  var t0 = 0;
+  var phase = 0;
+  var frames = 0;
+  var workerFrames = 0;
+  var lastFrameAt = 0;
+  var lastRaf = 0;
+  var lastLoopT = null;
+  var lastX = -1;
+  var lastReport = 0;
+  var muted = false;
+  var sec = { sumSq: 0, n: 0, peak: 0, minRms: Infinity, maxRms: 0, frames: 0, active: 0, maxGap: 0, covered: 0 };
+  var samples = [];
+  function resetSecond() {
+    sec.sumSq = 0;
+    sec.n = 0;
+    sec.peak = 0;
+    sec.minRms = Infinity;
+    sec.maxRms = 0;
+    sec.frames = 0;
+    sec.active = 0;
+    sec.maxGap = 0;
+    sec.covered = 0;
+  }
+  function report(elapsed) {
+    const rms = Math.sqrt(sec.sumSq / Math.max(1, sec.n));
+    const lt = ((performance.now() / 1e3 + phase) % LOOP + LOOP) % LOOP;
+    const span = elapsed - lastReport;
+    const s = {
+      t: Number(elapsed.toFixed(2)),
+      loopT: Number(lt.toFixed(2)),
+      ctx: an.context.state,
+      rms: Number(rms.toFixed(4)),
+      peak: Number(sec.peak.toFixed(4)),
+      frameRmsMin: Number(sec.minRms.toFixed(5)),
+      frameRmsMax: Number(sec.maxRms.toFixed(4)),
+      frames: sec.frames,
+      activeFrames: sec.active,
+      maxGapMs: Number((sec.maxGap * 1e3).toFixed(1)),
+      coverage: Number(Math.min(1, sec.covered / (an.context.sampleRate * span)).toFixed(3))
+    };
+    samples.push(s);
+    say(`[harness] t=${s.t.toFixed(1).padStart(5)}s loopT=${s.loopT.toFixed(2).padStart(5)} ctx=${s.ctx} rms=${s.rms.toFixed(4)} peak=${s.peak.toFixed(4)} frameRms=${s.frameRmsMin.toFixed(4)}..${s.frameRmsMax.toFixed(4)} frames=${s.frames} (${s.activeFrames} audible) maxGap=${s.maxGapMs}ms cover=${(s.coverage * 100).toFixed(0)}%`);
+    statusEl.textContent = `context ${s.ctx} \xB7 ${elapsed.toFixed(0)} s since click \xB7 rms ${s.rms.toFixed(4)} \xB7 peak ${s.peak.toFixed(4)} \xB7 ${tally.errors} errors, ${tally.warnings} warnings`;
+    resetSecond();
+  }
+  function finishLoop() {
+    const t = tally.loops[loopIndex];
+    const elapsed = (performance.now() - t0) / 1e3;
+    const label = loopIndex === 0 ? `first ${elapsed.toFixed(1)} s` : `loop ${loopIndex}`;
+    say(`[harness] ${label} done: koto ${t.koto}, flute ${t.flute}, bell ${t.bell}, birds ${t.bird}, steps ${t.steps} (${t.stepLines} lines), cluck ${t.cluck}, quack ${t.quack}, splash ${t.splash}, chime ${t.chime}, rustle ${t.rustle}, other ${t.other} | errors ${tally.errors}, warnings ${tally.warnings}`);
+    loopIndex++;
+    tally.loops.push(newLoopTally());
+  }
+  function colour(db) {
+    const v = Math.max(0, Math.min(1, (db + 100) / 80));
+    return `rgb(${Math.round(255 * v * v)},${Math.round(200 * v)},${Math.round(40 + 120 * v * v * v)})`;
+  }
+  function frame() {
+    const now = performance.now();
+    const elapsed = (now - t0) / 1e3;
+    const loopT = ((now / 1e3 + phase) % LOOP + LOOP) % LOOP;
+    audio.update(loopT);
+    if (lastLoopT !== null && loopT < lastLoopT - LOOP / 2) finishLoop();
+    lastLoopT = loopT;
+    const sr = an.context.sampleRate;
+    const gap = (now - lastFrameAt) / 1e3;
+    an.getFloatTimeDomainData(td);
+    const fresh = frames === 0 ? td.length : Math.min(td.length, Math.round(gap * sr));
+    let sum = 0;
+    let peak = 0;
+    for (let i = td.length - fresh; i < td.length; i++) {
+      const v = td[i];
+      sum += v * v;
+      const a = v < 0 ? -v : v;
+      if (a > peak) peak = a;
+    }
+    const frameRms = Math.sqrt(sum / fresh);
+    sec.sumSq += sum;
+    sec.n += fresh;
+    sec.covered += fresh;
+    sec.frames++;
+    if (frameRms > 1e-4) sec.active++;
+    if (peak > sec.peak) sec.peak = peak;
+    if (frameRms < sec.minRms) sec.minRms = frameRms;
+    if (frameRms > sec.maxRms) sec.maxRms = frameRms;
+    if (frames > 0 && gap > sec.maxGap) sec.maxGap = gap;
+    lastFrameAt = now;
+    frames++;
+    const x = Math.floor(loopT / LOOP * W);
+    const w = Math.max(2, Math.min(x + 1, x - lastX + 1));
+    const from = x - w + 1;
+    lastX = x;
+    const binHz = sr / an.fftSize;
+    an.getFloatFrequencyData(fd);
+    for (let y = 0; y < SPEC_H; y++) {
+      const f = F_MIN * Math.pow(F_MAX / F_MIN, 1 - y / SPEC_H);
+      const b = Math.min(fd.length - 1, Math.max(0, Math.round(f / binHz)));
+      g.fillStyle = colour(fd[b]);
+      g.fillRect(from, y, w, 1);
+    }
+    const level = Math.max(0, Math.min(1, (20 * Math.log10(frameRms + 1e-6) + 60) / 60));
+    g.fillStyle = "#14161c";
+    g.fillRect(from, SPEC_H + 8, w, H - SPEC_H - 8);
+    g.fillStyle = "#7fd4ff";
+    g.fillRect(from, H - 4 - level * (H - SPEC_H - 14), w, 2);
+    if (elapsed - lastReport >= 1) {
+      lastReport = Math.floor(elapsed);
+      report(elapsed);
+    }
+  }
+  function rafLoop() {
+    lastRaf = performance.now();
+    frame();
+    requestAnimationFrame(rafLoop);
+  }
+  $("go").addEventListener("click", async () => {
+    $("go").disabled = true;
+    const before = performance.now();
+    await audio.start();
+    const buildMs = performance.now() - before;
+    an = audio.getAnalyser();
+    an.fftSize = 8192;
+    td = new Float32Array(an.fftSize);
+    fd = new Float32Array(an.frequencyBinCount);
+    t0 = performance.now();
+    phase = params.has("phase") ? Number(params.get("phase")) : 23.85 - t0 / 1e3;
+    say(`[harness] start() resolved in ${buildMs.toFixed(0)} ms; context ${an.context.state}, sampleRate ${an.context.sampleRate}, baseLatency ${(an.context.baseLatency * 1e3).toFixed(1)} ms, outputLatency ${((an.context.outputLatency || 0) * 1e3).toFixed(1)} ms; first update at loopT ${((t0 / 1e3 + phase) % LOOP).toFixed(2)}`);
+    $("mute").disabled = false;
+    requestAnimationFrame(rafLoop);
+    try {
+      const worker = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 16)"], { type: "text/javascript" })));
+      worker.onmessage = () => {
+        if (performance.now() - lastRaf > 120) {
+          workerFrames++;
+          frame();
+        }
+      };
+      worker.onerror = () => {
+      };
+    } catch (err) {
+      say(`[harness] no worker fallback (${err.message}); rAF only`);
+    }
+  });
+  $("mute").addEventListener("click", () => {
+    muted = !muted;
+    audio.setMuted(muted);
+    $("mute").textContent = muted ? "Unmute" : "Mute";
+  });
+  window.__audioTest = {
+    audio,
+    tally,
+    samples,
+    get frames() {
+      return frames;
+    },
+    get workerFrames() {
+      return workerFrames;
+    },
+    get contextState() {
+      return an ? an.context.state : "none";
+    },
+    get elapsed() {
+      return t0 ? (performance.now() - t0) / 1e3 : 0;
+    },
+    get visibility() {
+      return document.visibilityState;
+    }
+  };
+})();
+</script>
+</body>
+</html>
