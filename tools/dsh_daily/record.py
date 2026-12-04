@@ -84,6 +84,48 @@ TOGGLE = """(()=>{""" + _PICK + """
   if(box){ box.click(); return 'clicked-checkbox'; }
   if(!b) return 'none'; b.click(); return 'clicked'})()"""
 
+# Stills must not show the build's own chrome. 4 Dec 2026: the nightly run published 11 cards with
+# the title block, a "Local Light" pill and the orbit bar burned into the thumbnail, because this
+# path only clicked the cinematic toggle. Click a Hide control when one exists, otherwise drop
+# overlays by their wording, then any thin bar pinned to the top or bottom edge — never a fixed
+# element that is or contains the canvas, or the shot comes out blank.
+UI_TEXT = r"(cinematic|manual|pause|restart view|drag to look|drag to orbit|wheel for lens|wheel / pinch|master loop|now crossing|continuous take|reset|hide ui|takes|auto orbit|snap 90)"
+HIDE = """(() => {
+  const wanted = new RegExp(""" + json.dumps(UI_TEXT) + """, 'i');
+  let clicked = 0;
+  for (const el of document.querySelectorAll('button,[role=button]')) {
+    const t = (el.textContent || '').trim();
+    if (/^(hide|hide ui|toggle ui)$/i.test(t) && el.offsetParent !== null) { el.click(); clicked++; break; }
+  }
+  const hidden = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.tagName === 'CANVAS' || el.querySelector('canvas')) continue;
+    const own = (el.textContent || '').trim();
+    if (!own || own.length > 140 || !wanted.test(own)) continue;
+    let node = el;
+    for (let i = 0; i < 5 && node.parentElement; i++) {
+      const cs = getComputedStyle(node);
+      if (cs.position === 'fixed' || cs.position === 'absolute' || node.offsetHeight < 260) break;
+      node = node.parentElement;
+    }
+    if (node.offsetHeight < 1080 && node.offsetWidth < 1920) { node.style.display = 'none'; hidden.push(own.slice(0, 30)); }
+  }
+  // anything sitting in the top or bottom band is chrome — title blocks and mode pills are
+  // position:static often enough that testing the computed position missed them
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.tagName === 'CANVAS' || el.querySelector('canvas') || el.style.display === 'none') continue;
+    const r = el.getBoundingClientRect();
+    if (r.height === 0 || r.height > 130 || r.width < 60) continue;
+    if (r.width > window.innerWidth * 0.98 && r.height > window.innerHeight * 0.98) continue;
+    if (r.bottom < 130 || r.top > window.innerHeight - 130) {
+      el.style.display = 'none'; hidden.push('band@' + Math.round(r.top) + 'x' + Math.round(r.width));
+    }
+  }
+  return JSON.stringify({clicked, hidden: hidden.slice(0, 8)});
+})()"""
+
+
+
 def log(msg: str) -> None:
     print(f"[rec {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
@@ -394,6 +436,9 @@ async def _stills(pairs, port: int, base: str) -> list[dict]:
                     await asyncio.sleep(2)
                 if cstate.get("found") and cstate.get("known") and not cstate.get("on"):
                     await js(TOGGLE)
+                # strip the build's own overlays so the card shows the scene, not its toolbar
+                hid = await js(HIDE)
+                log(f"   {slug}: chrome {hid}")
                 best = None
                 for mark in (15, 25, 40, 60):
                     wait = mark - (time.time() - t0)
