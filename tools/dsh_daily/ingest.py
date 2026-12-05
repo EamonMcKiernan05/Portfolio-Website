@@ -17,7 +17,9 @@ DEMOS = ROOT / "demos" / "model-testing"
 THUMBS = ROOT / "demos" / "thumbs" / "model-testing"
 
 PROVIDER_LABEL = {
-    "nous-portal": "Nous portal",
+    "nous-portal": "Nous Portal",
+    "Nous portal": "Nous Portal",
+    "openrouter-custom": "OpenRouter",
     "deepseek-account": "DeepSeek API",
     "qwen-token-plan-custom": "Qwen token plan",
     "qwen-token-plan": "Qwen token plan",
@@ -63,6 +65,7 @@ def serving_for(workspace: str, provider: str | None,
         name = pathlib.Path(mid).name
         mid = (name[:-5] if name.lower().endswith(".gguf") else name).lower()
         label = "Maya M (llama.cpp engine)"
+    mid = MODEL_LABEL.get(mid, mid)
     kind = "local" if label.startswith("Maya") or label == "Strata" else "cloud"
     return label, mid, kind
 
@@ -216,6 +219,12 @@ MODEL_SPLIT = {"Hy4 Flash": {"api": "Hy4 Flash - API", "maya": "Hy4 Flash - Maya
 
 # a workspace folder is not a model title: the engine/build suffix belongs in `variant`, not in
 # the name that groups the cards (the 24 Nov run put DeepSeek's four new builds in a second group)
+MODEL_LABEL = {
+    "qwen/qwen4-35b-a3b": "Qwen 4 35B A3B",
+    "qwen4-35b-a3b": "Qwen 4 35B A3B",
+}
+
+
 MODEL_ALIASES = {
     "Minimax M4": "MiniMax M4","DeepSeek-V4.1-Flash-1017": "DeepSeek V4.1 Flash"}
 

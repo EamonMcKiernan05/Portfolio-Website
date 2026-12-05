@@ -437,11 +437,34 @@ async def _stills(pairs, port: int, base: str) -> list[dict]:
                     if cstate:
                         break
                     await asyncio.sleep(2)
+                async def flat_score() -> float:
+                    shot = await call("Page.captureScreenshot", format="jpeg", quality=70)
+                    return ImageStat.Stat(Image.open(io.BytesIO(base64.b64decode(shot["data"]))).convert("L")).stddev[0]
+
                 if cstate.get("found") and cstate.get("known") and not cstate.get("on"):
                     await js(TOGGLE)
+                    await asyncio.sleep(5)
+                    # some builds open cinematic on a grey title card and only fade in later; if the
+                    # toggle made things worse, put it back — the aquarium shop went 36 -> 2 this way
+                    if await flat_score() < 8:
+                        await js(TOGGLE)
+                        await asyncio.sleep(5)
+                # baseline frame before touching overlays, so hiding can be undone if it kills the scene
+                await asyncio.sleep(3)
+                pre_score = await flat_score()
                 # strip the build's own overlays so the card shows the scene, not its toolbar
                 hid = await js(HIDE)
                 log(f"   {slug}: chrome {hid}")
+                await asyncio.sleep(2)
+                post = await call("Page.captureScreenshot", format="jpeg", quality=70)
+                post_score = ImageStat.Stat(Image.open(io.BytesIO(base64.b64decode(post["data"]))).convert("L")).stddev[0]
+                if pre_score > 8 and post_score < max(3.0, pre_score * 0.4):
+                    # hiding collapsed the scene (2 Dec: #cam blanked Great Wall; 5 Dec: aquarium shop).
+                    # a card with the build's own chrome beats a flat grey one, so reload and leave it alone
+                    log(f"   {slug}: hiding blanked the scene ({pre_score:.1f} -> {post_score:.1f}), reloading")
+                    await call("Page.navigate", url=url)
+                    await asyncio.sleep(14)
+                    t0 = time.time() - 8
                 best = None
                 for mark in (15, 25, 40, 60):
                     wait = mark - (time.time() - t0)
