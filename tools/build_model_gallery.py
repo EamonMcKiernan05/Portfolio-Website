@@ -1340,7 +1340,9 @@ def build_order(items):
 
     Model order is untouched — this only reorders inside one model's section.
     """
-    return sorted(items, key=lambda b: (0 if is_pagoda(b) else 1, -_build_date(b).timestamp()))
+    # dates are day-precision, so within a day the later record is the newer build
+    return sorted(items, key=lambda b: (0 if is_pagoda(b) else 1, -_build_date(b).timestamp(),
+                                        -next(i for i, x in enumerate(BUILDS) if x["slug"] == b["slug"])))
 
 
 def index_page():
