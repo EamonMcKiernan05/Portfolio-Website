@@ -1,0 +1,1544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Taj Mahal — Agra miniature</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e6dfd2;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#2b2724}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl.dragging{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;transition:opacity .9s ease}
+#ui.idle{opacity:0}
+#ui.hidden{display:none}
+.card{position:absolute;pointer-events:auto;transition:background .6s ease,color .6s ease,border-color .6s ease}
+#title{left:clamp(16px,3.2vw,48px);bottom:clamp(18px,3.4vh,44px);max-width:min(62vw,760px)}
+#title h1{font-family:Georgia,"Palatino Linotype","Book Antiqua","Times New Roman",serif;font-weight:400;font-size:clamp(30px,5.4vw,68px);line-height:1.02;letter-spacing:.01em;margin:0 0 .18em;text-shadow:0 1px 0 rgba(255,255,255,.25)}
+#title .sub{font-family:Georgia,"Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:clamp(12px,1.35vw,18px);letter-spacing:.08em;opacity:.78}
+#title .hint{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.55;margin-top:10px}
+#controls{position:absolute;right:clamp(12px,2.4vw,40px);bottom:clamp(14px,3vh,40px);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.btn{pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:8px 12px;border-radius:8px;border:1px solid rgba(43,39,36,.22);background:rgba(250,246,238,.78);color:#2b2724;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .25s,color .6s,border-color .6s,transform .15s;white-space:nowrap}
+.btn:hover{background:rgba(255,252,247,.95)}
+.btn:active{transform:translateY(1px)}
+.btn.on{background:#2b2724;color:#f6f1e8;border-color:#2b2724}
+.btn.small{padding:6px 9px;font-size:10px}
+.lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;opacity:.6;margin-right:4px}
+#sound{position:absolute;left:50%;top:clamp(14px,3vh,36px);transform:translateX(-50%);font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.7;transition:opacity .6s;pointer-events:none;display:flex;gap:10px;align-items:center}
+#sound.wake{opacity:0}
+#mute{pointer-events:auto}
+#paused{position:absolute;left:50%;top:clamp(46px,7vh,80px);transform:translateX(-50%);font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:#b4531f;opacity:0;transition:opacity .2s}
+#paused.show{opacity:1}
+#fallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#2b2724;font-size:15px;letter-spacing:.04em;background:#e6dfd2;text-align:center;padding:24px}
+#fallback[hidden]{display:none}
+body.night{color:#efe8dc}
+body.night #title h1{text-shadow:0 1px 2px rgba(0,0,0,.5)}
+body.night .btn{background:rgba(24,26,36,.72);color:#efe8dc;border-color:rgba(239,232,220,.22)}
+body.night .btn:hover{background:rgba(40,44,58,.9)}
+body.night .btn.on{background:#efe8dc;color:#1b1d26;border-color:#efe8dc}
+@media (max-width:720px){#title{max-width:70vw}#controls{gap:6px}.btn{padding:6px 9px;font-size:10px}.lbl{display:none}#sound{top:auto;bottom:clamp(120px,22vh,160px)}}
+@media (max-width:520px){#controls{top:12px;bottom:auto;left:auto;right:12px;align-items:flex-end;max-width:60vw}.row{justify-content:flex-end}#sound{bottom:auto;top:auto;left:12px;transform:none}#title .hint{display:none}#paused{top:auto;bottom:120px}}
+</style>
+</head>
+<body>
+<!--
+  Taj Mahal · Agra — self-contained WebGL2 miniature (no external requests, no build step).
+  Verification notes (headed Chromium, Playwright over file:// with all http(s) routes blocked):
+   · startup: 0 console errors, 0 shader diagnostics, 0 external requests; ~239k static + 2.5k instanced + 76 water vertices, ~269k triangles; load ~3 s
+   · frames checked: home bearing (271°, 35°), quarter-turns at 0/90/180/270° from home, reverse side from the Yamuna, tomb close-up, mosque past the
+     cypress rows, jawab, river terrace, dome, minaret, central tank, photographer at rest and holding the camera, great gate, outlet rings at
+     t = 3 / 4.05 / 4.6 / 5.5 / 7 / 9 s, finial reflection on the channel axis, river reflections from the north and the quarter-turn,
+     light presets (Dawn, Midday, Golden Hour, Night), portrait 420x860 and wide 1920x1080 with UI, hidden-UI overview
+   · loop seam: frame at 96 s − 1/60 vs 0 s vs 1/60 s differ by the same sub-pixel amount as any two adjacent frames (mean 1.21 / 1.17 per channel, 2.0 for two frames apart)
+   · controls: drag (cine off), wheel zoom, Cinematic toggle, Reset View (home, zoom 1, t 0), both quarter-turns, Snap 90°, Space pause/resume,
+     H hide/show, idle fade after 10 s + wake on pointer move — all observed in the headed browser
+   · audio: unlock on first click (context running), analyser RMS ≈ 0.07 while playing, ramps to ≈ 0.001 on pause and on mute, music/ambience starts logged,
+     bubbler_pulse logged once per crossing at scene t = 4.00 with the outlet coordinates and pan
+   · UNVERIFIED: listening to the mix (no audio monitoring available to the harness); pinch zoom on real touch hardware (only wheel/drag exercised)
+-->
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div id="title" class="card">
+    <h1>Taj Mahal</h1>
+    <div class="sub">Agra, India</div>
+    <div class="hint">Drag to orbit · Scroll to zoom</div>
+  </div>
+  <div id="controls">
+    <div class="row"><button id="cine" class="btn on" title="Cinematic orbit (one turn per 96 s)">Cinematic</button><button id="reset" class="btn" title="Return to the opening shot (R)">Reset View</button></div>
+    <div class="row"><span class="lbl">Camera</span><button id="left" class="btn small" title="Quarter turn left">⟲ 90°</button><button id="right" class="btn small" title="Quarter turn right">90° ⟳</button><button id="snap" class="btn small" title="Snap to the nearest 90° from home">Snap 90°</button></div>
+    <div class="row"><span class="lbl">Local Light</span><button class="btn small light on" data-l="dawn">Dawn</button><button class="btn small light" data-l="midday">Midday</button><button class="btn small light" data-l="golden">Golden Hour</button><button class="btn small light" data-l="night">Night</button></div>
+  </div>
+  <div id="sound"><span id="soundHint">Click for sound</span><button id="mute" class="btn small" title="Mute (M)">Mute</button></div>
+  <div id="paused">Paused</div>
+</div>
+<div id="fallback" hidden>WebGL 2 is not available in this browser.</div>
+<script>
+// ===========================================================================
+// Taj Mahal · Agra — self-contained WebGL2 miniature
+// ===========================================================================
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+if (!gl) { $('#fallback').hidden = false; $('#ui').style.display = 'none'; return; }
+
+// ---------------------------------------------------------------- math
+const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const saturate = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const smoothstep = (a, b, x) => { const t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lin = c => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];  // sRGB-ish → linear
+const mulc = (c, s) => [c[0] * s, c[1] * s, c[2] * s];
+
+function m4ortho(l, r, b, t, n, f) { return new Float32Array([2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -2 / (f - n), 0, -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1]); }
+function m4mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function m4lookAt(eye, target, up) { const f = norm(sub(target, eye)); let s = cross(f, up); if (len(s) < 1e-6) s = cross(f, [1, 0, 0]); s = norm(s); const u = cross(s, f); return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]); }
+
+// ---------------------------------------------------------------- deterministic randomness
+function mulberry32(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(20261204);
+function hash2i(x, y) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = (h ^ (h >>> 13)) | 0; h = Math.imul(h, 1274126177); h = (h ^ (h >>> 16)) >>> 0; return h / 4294967296; }
+function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy; const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); const a = hash2i(ix, iy), b = hash2i(ix + 1, iy), c = hash2i(ix, iy + 1), d = hash2i(ix + 1, iy + 1); return mix(mix(a, b, sx), mix(c, d, sx), sy); }
+function fbm(x, y) { return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 3.7) * 0.15; }
+
+// ---------------------------------------------------------------- GL helpers
+function compileShader(type, src, name) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const info = gl.getShaderInfoLog(sh); const lines = info.split('\n');
+    console.error('[shader] ' + name + ' failed:\n' + info);
+    const m = /ERROR:\s*\d+:(\d+)/.exec(info); if (m) { const ln = +m[1]; console.error('[shader] ' + name + ' line ' + ln + ': ' + src.split('\n')[ln - 1]); }
+    throw new Error('shader compile failed: ' + name + ' ' + lines[0]);
+  }
+  return sh;
+}
+function makeProgram(vsSrc, fsSrc, name) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc, name + '.vs'));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc, name + '.fs'));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { const info = gl.getProgramInfoLog(p); console.error('[program] ' + name + ' link failed: ' + info); throw new Error('link failed ' + name); }
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const nm = info.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, info.name); }
+  p.u = u; p.name = name; return p;
+}
+function makeTex(w, h, ifmt, fmt, type, filter) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function log(...a) { console.log('[taj]', ...a); }
+
+
+// ---------------------------------------------------------------- 2D polygon toolkit (x,z plane, CCW = positive math orientation in x-z)
+function signedArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
+function ensureCCW(p) { return signedArea(p) < 0 ? p.slice().reverse() : p; }
+function pointInPoly(p, poly) { let inside = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside; } return inside; }
+function pointInTri(p, a, b, c) {
+  const d1 = (p[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[1] - b[1]);
+  const d2 = (p[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (p[1] - c[1]);
+  const d3 = (p[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[1] - a[1]);
+  const hasNeg = (d1 < -1e-7) || (d2 < -1e-7) || (d3 < -1e-7), hasPos = (d1 > 1e-7) || (d2 > 1e-7) || (d3 > 1e-7);
+  return !(hasNeg && hasPos) && (Math.abs(d1) > 1e-7 || Math.abs(d2) > 1e-7 || Math.abs(d3) > 1e-7);
+}
+function triangulate(pts) {
+  const n = pts.length; if (n < 3) return [];
+  const idx = []; for (let i = 0; i < n; i++) idx.push(i);
+  const tris = []; let guard = 0;
+  const cr2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  while (idx.length > 3 && guard++ < 200000) {
+    let found = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+      const a = pts[ia], b = pts[ib], c = pts[ic];
+      if (cr2(a, b, c) <= 1e-9) continue;
+      let inside = false;
+      for (let k = 0; k < idx.length; k++) { const j = idx[k]; if (j === ia || j === ib || j === ic) continue; const p = pts[j]; if (Math.abs(p[0] - a[0]) < 1e-9 && Math.abs(p[1] - a[1]) < 1e-9) continue; if (Math.abs(p[0] - b[0]) < 1e-9 && Math.abs(p[1] - b[1]) < 1e-9) continue; if (Math.abs(p[0] - c[0]) < 1e-9 && Math.abs(p[1] - c[1]) < 1e-9) continue; if (pointInTri(p, a, b, c)) { inside = true; break; } }
+      if (inside) continue;
+      tris.push([ia, ib, ic]); idx.splice(i, 1); found = true; break;
+    }
+    if (!found) { let best = 0, bv = Infinity; for (let i = 0; i < idx.length; i++) { const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length]; const v = Math.abs(cr2(pts[ia], pts[ib], pts[ic])); if (v < bv) { bv = v; best = i; } } idx.splice(best, 1); }
+  }
+  if (idx.length === 3 && cr2(pts[idx[0]], pts[idx[1]], pts[idx[2]]) > 0) tris.push([idx[0], idx[1], idx[2]]);
+  return tris;
+}
+function clipHalfPlane(p, fn) {  // keep points where fn(p) >= 0
+  const out = []; const n = p.length;
+  for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; const da = fn(a), db = fn(b);
+    if (da >= 0) out.push(a);
+    if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }
+  return out;
+}
+function bridgeHole(outer, hole) {  // both CCW; returns a simple polygon with the hole stitched in
+  outer = ensureCCW(outer); hole = ensureCCW(hole);
+  let mi = 0; for (let i = 1; i < hole.length; i++) if (hole[i][1] > hole[mi][1] + 1e-9 || (Math.abs(hole[i][1] - hole[mi][1]) <= 1e-9 && hole[i][0] > hole[mi][0])) mi = i;
+  const M = hole[mi];
+  let ki = 0, kd = Infinity;
+  for (let i = 0; i < outer.length; i++) { const o = outer[i]; if (o[1] < M[1]) continue; const d = (o[0] - M[0]) ** 2 + (o[1] - M[1]) ** 2; if (d < kd) { kd = d; ki = i; } }
+  const out = [];
+  for (let i = 0; i < outer.length; i++) out.push(outer[(ki + i) % outer.length]);
+  out.push(outer[ki].slice(), M.slice());
+  const n = hole.length;
+  for (let i = 1; i < n; i++) { const j = ((mi - i) % n + n) % n; out.push(hole[j].slice()); }
+  out.push(M.slice());
+  return out;
+}
+function catmullRom(ctrl, per) {
+  const n = ctrl.length, out = [];
+  for (let i = 0; i < n; i++) { const p0 = ctrl[(i - 1 + n) % n], p1 = ctrl[i], p2 = ctrl[(i + 1) % n], p3 = ctrl[(i + 2) % n];
+    for (let k = 0; k < per; k++) { const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); } }
+  return out;
+}
+function curveNormals(p) {  // outward normals for a CCW curve (in x,z)
+  const n = p.length, out = [];
+  for (let i = 0; i < n; i++) { const a = p[(i - 1 + n) % n], b = p[(i + 1) % n]; const dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; out.push([dz / l, -dx / l]); }
+  return out;
+}
+function offsetCurve(p, d) { const nn = curveNormals(p); return p.map((q, i) => [q[0] + nn[i][0] * d, q[1] + nn[i][1] * d]); }
+function curveLengths(p, closed) { const L = [0]; const n = p.length, m = closed ? n : n - 1; for (let i = 0; i < m; i++) { const a = p[i], b = p[(i + 1) % n]; L.push(L[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); } return L; }
+function pointAt(p, L, s) {  // point at arc length s along an open polyline with cumulative lengths L
+  const n = p.length; if (s <= 0) return [p[0][0], p[0][1], Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0])];
+  if (s >= L[n - 1]) { const a = p[n - 2], b = p[n - 1]; return [b[0], b[1], Math.atan2(b[1] - a[1], b[0] - a[0])]; }
+  let lo = 0, hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (L[mid] <= s) lo = mid; else hi = mid; }
+  const a = p[lo], b = p[hi], t = (s - L[lo]) / Math.max(1e-9, L[hi] - L[lo]);
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])];
+}
+function pointOnClosed(p, L, s) { const total = L[p.length]; s = ((s % total) + total) % total; return pointAt(p.concat([p[0]]), L, s); }
+
+// ---------------------------------------------------------------- mesh builder (interleaved: pos3 nrm3 col3 uv2 inst1)
+const STRIDE = 12;
+class MB {
+  constructor() { this.v = []; this.groups = new Map(); }
+  V(p, n, c, uv, inst) { const i = this.v.length / STRIDE; this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], uv[0], uv[1], inst || 0); return i; }
+  face(g, a, b, c) { let arr = this.groups.get(g); if (!arr) { arr = []; this.groups.set(g, arr); } arr.push(a, b, c); }
+  tri(g, a, b, c, n, col, uvs, inst) { n = n || norm(cross(sub(b, a), sub(c, a))); this.face(g, this.V(a, n, col, uvs ? uvs[0] : [0, 0], inst), this.V(b, n, col, uvs ? uvs[1] : [0, 0], inst), this.V(c, n, col, uvs ? uvs[2] : [0, 0], inst)); }
+  quad(g, a, b, c, d, n, col, uvs, inst) { n = n || norm(cross(sub(b, a), sub(c, a))); const i0 = this.V(a, n, col, uvs ? uvs[0] : [0, 0], inst), i1 = this.V(b, n, col, uvs ? uvs[1] : [0, 0], inst), i2 = this.V(c, n, col, uvs ? uvs[2] : [0, 0], inst), i3 = this.V(d, n, col, uvs ? uvs[3] : [0, 0], inst); this.face(g, i0, i1, i2); this.face(g, i0, i2, i3); }
+  // quad whose winding is forced to agree with the wanted normal N
+  quadN(g, a, b, c, d, N, col, uvs, inst) { const nn = cross(sub(b, a), sub(c, a)); if (dot(nn, N) < 0) { const u2 = uvs ? [uvs[3], uvs[2], uvs[1], uvs[0]] : undefined; this.quad(g, d, c, b, a, N, col, u2, inst); } else this.quad(g, a, b, c, d, N, col, uvs, inst); }
+  build() {
+    const data = new Float32Array(this.v); const groups = []; let total = 0; const idx = [];
+    for (const [name, arr] of this.groups) { groups.push({ name, start: total, count: arr.length }); for (let i = 0; i < arr.length; i++) idx.push(arr[i]); total += arr.length; }
+    return { data, indices: new Uint32Array(idx), groups };
+  }
+}
+function extrudeWalls(mb, g, pts, y0, y1, col, u0, inst) {  // CCW polygon side walls between y0 and y1, outward normals
+  const n = pts.length; let u = u0 || 0;
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; const dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nn = [dz / l, 0, -dx / l];
+    const A = [a[0], y0, a[1]], D = [a[0], y1, a[1]], C = [b[0], y1, b[1]], B = [b[0], y0, b[1]];
+    mb.quad(g, A, D, C, B, nn, col, [[u, y0], [u, y1], [u + l, y1], [u + l, y0]], inst); u += l; }
+  return u;
+}
+function capUp(mb, g, pts, tris, y, col, uvFn, inst) {  // upward-facing triangulated cap; tris from triangulate() (2D CCW) → reversed for +y
+  const up = [0, 1, 0]; for (const t of tris) { const a = pts[t[0]], b = pts[t[1]], c = pts[t[2]]; const uv = uvFn || (q => [q[0], q[1]]);
+    mb.tri(g, [a[0], y, a[1]], [c[0], y, c[1]], [b[0], y, b[1]], up, col, [uv(a), uv(c), uv(b)], inst); }
+}
+function sweepProfile(mb, curve, normals, profile, uvS) {  // profile: [{o, y, g, c}] swept along a closed CCW curve; smooth along the curve, sharp across the profile
+  const n = curve.length; uvS = uvS || 1; const us = [0]; for (let i = 0; i < n; i++) { const a = curve[i], b = curve[(i + 1) % n]; us.push(us[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  let v0 = 0, lastG = null, lastC = null;
+  for (let j = 0; j < profile.length - 1; j++) {
+    const A = profile[j], B = profile[j + 1]; const dO = B.o - A.o, dY = B.y - A.y; const dl = Math.hypot(dO, dY);
+    if (A.g !== undefined) lastG = A.g; if (B.g !== undefined) lastG = B.g; if (A.c) lastC = A.c; if (B.c) lastC = B.c;
+    const g = lastG || 'stone', col = lastC || [1, 1, 1]; const ra = [], rb = [];
+    for (let i = 0; i <= n; i++) { const k = i % n; const p = curve[k], nn = normals[k]; const u = us[i];
+      const nrm = norm([-dY * nn[0], dO, -dY * nn[1]]);
+      ra.push(mb.V([p[0] + nn[0] * A.o, A.y, p[1] + nn[1] * A.o], nrm, col, [u * uvS, v0 * uvS]));
+      rb.push(mb.V([p[0] + nn[0] * B.o, B.y, p[1] + nn[1] * B.o], nrm, col, [u * uvS, (v0 + dl) * uvS])); }
+    for (let i = 0; i < n; i++) { mb.face(g, ra[i], ra[i + 1], rb[i + 1]); mb.face(g, ra[i], rb[i + 1], rb[i]); }
+    v0 += dl;
+  }
+}
+function lathe(mb, center, profile, segs, firstRing) {  // profile: [{r, y, g, c}] from the top edge downward; the first ring is shared with the cap when given
+  for (let j = 0; j < profile.length - 1; j++) {
+    const A = profile[j], B = profile[j + 1]; const dR = B.r - A.r, dY = B.y - A.y;
+    const g = B.g !== undefined ? B.g : A.g, col = B.c || A.c;
+    const mk = P => { const r = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; const nrm = norm([-dY * Math.cos(a), dR, -dY * Math.sin(a)]); r.push(mb.V([center[0] + Math.cos(a) * P.r, P.y, center[1] + Math.sin(a) * P.r], nrm, col, [a * P.r, P.y])); } return r; };
+    const r0 = (j === 0 && firstRing) ? firstRing : mk(A), r1 = mk(B);
+    for (let i = 0; i < segs; i++) { const i1 = (i + 1) % segs; mb.face(g, r0[i], r0[i1], r1[i1]); mb.face(g, r0[i], r1[i1], r1[i]); }
+  }
+}
+function box(mb, g, cx, cz, w, d, y0, y1, col, rotY, top, bottom, uvS, inst) {
+  rotY = rotY || 0; uvS = uvS || 1; const c = Math.cos(rotY), s = Math.sin(rotY);
+  const P = (x, z) => [cx + x * c - z * s, 0, cz + x * s + z * c];
+  const hw = w / 2, hd = d / 2;
+  const corners = [P(-hw, -hd), P(hw, -hd), P(hw, hd), P(-hw, hd)];
+  const nrm = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]].map(v => [v[0] * c - v[2] * s, 0, v[0] * s + v[2] * c]);
+  const widths = [w, d, w, d];
+  for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4]; const wdt = widths[i];
+    mb.quad(g, [a[0], y0, a[2]], [a[0], y1, a[2]], [b[0], y1, b[2]], [b[0], y0, b[2]], nrm[i], col, [[0, y0 * uvS], [0, y1 * uvS], [wdt * uvS, y1 * uvS], [wdt * uvS, y0 * uvS]], inst); }
+  if (top !== false) mb.quad(g, [corners[3][0], y1, corners[3][2]], [corners[2][0], y1, corners[2][2]], [corners[1][0], y1, corners[1][2]], [corners[0][0], y1, corners[0][2]], [0, 1, 0], col, [[0, 0], [w * uvS, 0], [w * uvS, d * uvS], [0, d * uvS]], inst);
+  if (bottom) mb.quad(g, [corners[0][0], y0, corners[0][2]], [corners[1][0], y0, corners[1][2]], [corners[2][0], y0, corners[2][2]], [corners[3][0], y0, corners[3][2]], [0, -1, 0], col, [[0, 0], [w * uvS, 0], [w * uvS, d * uvS], [0, d * uvS]], inst);
+}
+function cyl(mb, g, cx, cz, y0, y1, r0, r1, segs, col, capTop, capBottom, uvS, inst) {
+  uvS = uvS || 1;
+  for (let i = 0; i < segs; i++) { const a0 = i / segs * TAU, a1 = (i + 1) / segs * TAU;
+    const p0 = [cx + Math.cos(a0) * r0, y0, cz + Math.sin(a0) * r0], p1 = [cx + Math.cos(a1) * r0, y0, cz + Math.sin(a1) * r0];
+    const q1 = [cx + Math.cos(a1) * r1, y1, cz + Math.sin(a1) * r1], q0 = [cx + Math.cos(a0) * r1, y1, cz + Math.sin(a0) * r1];
+    const nn = norm([Math.cos((a0 + a1) / 2) * (y1 - y0), (r0 - r1), Math.sin((a0 + a1) / 2) * (y1 - y0)]);
+    const u0 = a0 * r0, u1 = a1 * r0; mb.quad(g, p0, q0, q1, p1, nn, col, [[u0 * uvS, y0 * uvS], [u0 * uvS, y1 * uvS], [u1 * uvS, y1 * uvS], [u1 * uvS, y0 * uvS]], inst); }
+  if (capTop && r1 > 1e-4) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r1, cz + Math.sin(a) * r1]); } capUp(mb, g, ring, triangulate(ring), y1, col, null, inst); }
+  if (capBottom && r0 > 1e-4) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r0, cz + Math.sin(a) * r0]); } const tris = triangulate(ring); for (const t of tris) { const a = ring[t[0]], b = ring[t[1]], c = ring[t[2]]; mb.tri(g, [a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y0, c[1]], [0, -1, 0], col, null, inst); } }
+}
+function ringStrip(mb, g, inner, outer, y, col, uvS) {  // flat strip between two closed curves with equal sample counts (both CCW), faces up
+  uvS = uvS || 1; const n = inner.length; let u = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; const a = inner[i], b = inner[j], c = outer[j], d = outer[i]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); const wdt = Math.hypot(d[0] - a[0], d[1] - a[1]);
+    mb.quad(g, [a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], [d[0], y, d[1]], [0, 1, 0], col, [[u * uvS, 0], [(u + l) * uvS, 0], [(u + l) * uvS, wdt * uvS], [u * uvS, wdt * uvS]]); u += l; }
+}
+// ---------------------------------------------------------------- Taj additions
+function catmullRomOpen(ctrl, per) {  // open Catmull-Rom through [r, y] control points
+  const n = ctrl.length, out = [];
+  const P = i => ctrl[Math.max(0, Math.min(n - 1, i))];
+  for (let i = 0; i < n - 1; i++) { const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    for (let k = 0; k < per; k++) { const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); } }
+  out.push(ctrl[n - 1].slice());
+  return out;
+}
+// Smooth lathe from the bottom upward: ctrl [[r,y],...] resampled with Catmull-Rom, per-point normals from the tangent. firstRing shares the bottom ring.
+function latheSmooth(mb, center, ctrl, segs, g, col, per, firstRing, uvS, jitter) {
+  per = per || 4; uvS = uvS || 1; const pts = catmullRomOpen(ctrl, per), n = pts.length;
+  if (firstRing && firstRing.length !== segs) { log('WARNING: latheSmooth firstRing has', firstRing.length, 'verts but segs =', segs); firstRing = null; }
+  const nr = [], ny = [], L = [0];
+  for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1; nr.push(dy / l); ny.push(-dr / l); if (i) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+  const rings = [];
+  for (let i = 0; i < n; i++) {
+    if (i === 0 && firstRing) { rings.push(firstRing); continue; }
+    const ring = [];
+    for (let s = 0; s < segs; s++) { const a = s / segs * TAU, ca = Math.cos(a), sa = Math.sin(a); let r = pts[i][0]; if (jitter) r *= 1 + jitter(i, s); const nl = Math.hypot(nr[i], ny[i]) || 1;
+      ring.push(mb.V([center[0] + ca * r, pts[i][1], center[1] + sa * r], [nr[i] / nl * ca, ny[i] / nl, nr[i] / nl * sa], col, [a * Math.max(r, 0.3) * uvS, L[i] * uvS])); }
+    rings.push(ring);
+  }
+  for (let i = 0; i < n - 1; i++) { const r0 = rings[i], r1 = rings[i + 1]; for (let s = 0; s < segs; s++) { const s1 = (s + 1) % segs; mb.face(g, r0[s], r1[s], r1[s1]); mb.face(g, r0[s], r1[s1], r0[s1]); } }
+  return rings[n - 1];
+}
+// Two-centred pointed arch: right half from the springer (w/2, sy) to the apex (0, sy+h); returns [[x,y,nx,ny]] with outward (into the wall) normals
+function archHalf(w, h, sy, n, bulge) {
+  const e = h > w / 2 ? (h * h - w * w / 4) / w : 0, R = e + w / 2, ta = Math.atan2(h, e), out = [];
+  for (let k = 0; k <= n; k++) { const th = ta * k / n; const x = -e + R * Math.cos(th), y = sy + R * Math.sin(th); let nx = x + e, ny = y - sy; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+    const b = (bulge || 0) * Math.pow(Math.sin(PI * k / n), 1.2); out.push([x + b, y, nx, ny]); }
+  return out;
+}
+// Full opening outline from the left jamb bottom (x=-w/2, y=sy0) up over the arch and down to the right jamb bottom, with outward normals
+function archOutline(w, h, sy, sy0, n, bulge) {
+  const right = archHalf(w, h, sy, n, bulge), left = right.map(p => [-p[0], p[1], -p[2], p[3]]).reverse();
+  const out = [];
+  const jamb = (x, y0, y1, steps) => { for (let k = 0; k <= steps; k++) out.push([x, y0 + (y1 - y0) * k / steps, x < 0 ? -1 : 1, 0]); };
+  jamb(-w / 2, sy0, sy, 3); for (const p of left) out.push(p); for (const p of right) out.push(p); jamb(w / 2, sy, sy0, 3);
+  return out;
+}
+// Flat face around an opening: rays from the opening outline outward to the bounding rectangle. rect = [x0,x1,y0,y1] in the face plane (x across, y up).
+// The face is placed with origin O (bottom-left), right vector Rt and up vector Up (normal = Rt × Up must point out). UV: u = distance from the opening edge, v = arc length along the opening.
+function archFace(mb, g, O, Rt, Up, rect, outline, col, uvS) {
+  uvS = uvS || 1; const N = norm(cross(Rt, Up)); const v = [0]; for (let i = 1; i < outline.length; i++) v.push(v[i - 1] + Math.hypot(outline[i][0] - outline[i - 1][0], outline[i][1] - outline[i - 1][1]));
+  const P = (x, y) => [O[0] + Rt[0] * x + Up[0] * y, O[1] + Rt[1] * x + Up[1] * y, O[2] + Rt[2] * x + Up[2] * y];
+  const hit = (x, y, nx, ny) => { let best = Infinity; if (nx > 1e-9) best = Math.min(best, (rect[1] - x) / nx); if (nx < -1e-9) best = Math.min(best, (rect[0] - x) / nx); if (ny > 1e-9) best = Math.min(best, (rect[3] - y) / ny); if (ny < -1e-9) best = Math.min(best, (rect[2] - y) / ny); return Math.max(0, best); };
+  for (let i = 0; i < outline.length - 1; i++) {
+    const a = outline[i], b = outline[i + 1]; const ta = hit(a[0], a[1], a[2], a[3]), tb = hit(b[0], b[1], b[2], b[3]);
+    const A0 = P(a[0], a[1]), B0 = P(b[0], b[1]), A1 = P(a[0] + a[2] * ta, a[1] + a[3] * ta), B1 = P(b[0] + b[2] * tb, b[1] + b[3] * tb);
+    if (ta < 1e-6 && tb < 1e-6) continue;
+    const i0 = mb.V(A0, N, col, [0, v[i] * uvS]), i1 = mb.V(B0, N, col, [0, v[i + 1] * uvS]), i2 = mb.V(B1, N, col, [tb * uvS, v[i + 1] * uvS]), i3 = mb.V(A1, N, col, [ta * uvS, v[i] * uvS]);
+    if (ta < 1e-6) mb.face(g, i0, i1, i2); else if (tb < 1e-6) mb.face(g, i0, i1, i3); else { mb.face(g, i0, i1, i2); mb.face(g, i0, i2, i3); }
+  }
+  return N;
+}
+// Opening outline swept back from the face along -N by depth d (intrados). UV: u = depth, v = arc length.
+function archSweep(mb, g, O, Rt, Up, outline, d, col, uvS) {
+  uvS = uvS || 1; const N = norm(cross(Rt, Up)); const v = [0]; for (let i = 1; i < outline.length; i++) v.push(v[i - 1] + Math.hypot(outline[i][0] - outline[i - 1][0], outline[i][1] - outline[i - 1][1]));
+  const P = (x, y, k) => [O[0] + Rt[0] * x + Up[0] * y - N[0] * k, O[1] + Rt[1] * x + Up[1] * y - N[1] * k, O[2] + Rt[2] * x + Up[2] * y - N[2] * k];
+  const Nn = (nx, ny) => norm([-(Rt[0] * nx + Up[0] * ny), -(Rt[1] * nx + Up[1] * ny), -(Rt[2] * nx + Up[2] * ny)]);
+  for (let i = 0; i < outline.length - 1; i++) { const a = outline[i], b = outline[i + 1]; const na = Nn(a[2], a[3]), nb = Nn(b[2], b[3]);
+    const A0 = mb.V(P(a[0], a[1], 0), na, col, [0, v[i] * uvS]), B0 = mb.V(P(b[0], b[1], 0), nb, col, [0, v[i + 1] * uvS]), B1 = mb.V(P(b[0], b[1], d), nb, col, [d * uvS, v[i + 1] * uvS]), A1 = mb.V(P(a[0], a[1], d), na, col, [d * uvS, v[i] * uvS]);
+    mb.face(g, A0, B0, B1); mb.face(g, A0, B1, A1); }
+  return N;
+}
+// Cap of an opening outline (a back wall) facing +N, optionally offset back by k
+function archCap(mb, g, O, Rt, Up, outline, k, col, flip) {
+  const N = norm(cross(Rt, Up)); const poly = outline.map(p => [p[0], p[1]]); const tris = triangulate(ensureCCW(poly));
+  const ccw = ensureCCW(poly); const P = (x, y) => [O[0] + Rt[0] * x + Up[0] * y - N[0] * k, O[1] + Rt[1] * x + Up[1] * y - N[1] * k, O[2] + Rt[2] * x + Up[2] * y - N[2] * k];
+  const nn = flip ? [-N[0], -N[1], -N[2]] : N; const idx = ccw.map(p => mb.V(P(p[0], p[1]), nn, col, [p[0], p[1]]));
+  for (const t of tris) { if (flip) mb.face(g, idx[t[0]], idx[t[2]], idx[t[1]]); else mb.face(g, idx[t[0]], idx[t[1]], idx[t[2]]); }
+}
+// Cylinder between two arbitrary points
+function limb(mb, g, a, b, r0, r1, segs, col, inst, capEnd) {
+  const ax = norm(sub(b, a)); let u = Math.abs(ax[1]) < 0.9 ? cross(ax, [0, 1, 0]) : cross(ax, [1, 0, 0]); u = norm(u); const w = cross(ax, u);
+  const ring = (p, r) => { const o = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); o.push(mb.V([p[0] + nx * r, p[1] + ny * r, p[2] + nz * r], [nx, ny, nz], col, [i / segs, 0], inst)); } return o; };
+  const rA = ring(a, r0), rB = ring(b, r1);
+  for (let i = 0; i < segs; i++) { const j = (i + 1) % segs; mb.face(g, rA[i], rB[j], rB[i]); mb.face(g, rA[i], rA[j], rB[j]); }
+  if (capEnd) { const nn = ax; const c = mb.V(b, nn, col, [0, 0], inst); const ring2 = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); ring2.push(mb.V([b[0] + nx * r1, b[1] + ny * r1, b[2] + nz * r1], [nx, ny, nz], col, [0, 0], inst)); } for (let i = 0; i < segs; i++) mb.face(g, c, ring2[i], ring2[(i + 1) % segs]); }
+}
+// Merlons along a polyline: small boxes spaced `step` centred on the line, from y to y+h
+function merlons(mb, g, pts, y, h, w, d, col, step, closed) {
+  const L = curveLengths(pts, closed); const total = L[pts.length - (closed ? 0 : 1)]; const n = Math.max(1, Math.round(total / step)); const st = total / n;
+  for (let k = 0; k < n; k++) { const s = (k + 0.5) * st; const q = closed ? pointOnClosed(pts, L, s) : pointAt(pts, L, s); box(mb, g, q[0], q[1], w, d, y, y + h, col, q[2], true, false, 1); }
+}
+// Rect slab helper: axis-aligned box from (x0,z0) to (x1,z1) between y0 and y1
+function slab(mb, g, x0, z0, x1, z1, y0, y1, col, top, bottom) { box(mb, g, (x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(z1 - z0), y0, y1, col, 0, top !== false, !!bottom, 1); }
+// Flat upward cap from an axis-aligned rectangle
+function rectCap(mb, g, x0, z0, x1, z1, y, col, uvS) { uvS = uvS || 1; mb.quad(g, [x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0], col, [[x0 * uvS, z0 * uvS], [x0 * uvS, z1 * uvS], [x1 * uvS, z1 * uvS], [x1 * uvS, z0 * uvS]]); }
+
+// ---------------------------------------------------------------- shaders
+const GLSL_COMMON = `
+precision highp float; precision highp sampler2D;
+const float PI = 3.14159265;
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x), mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.1)*0.3 + vnoise(p*4.3+3.7)*0.15; }
+vec3 skyColor(vec3 d, vec3 sunDir, vec3 zen, vec3 hor, vec3 haze, vec3 glow){
+  float h = d.y; float t = pow(clamp(h, 0.0, 1.0), 0.45);
+  vec3 col = mix(hor, zen, t);
+  float c = max(dot(d, sunDir), 0.0);
+  col += glow * (0.25*pow(c, 6.0) + 1.4*pow(c, 220.0));
+  if (h < 0.0) col = mix(hor, haze, clamp(-h*3.0, 0.0, 1.0));
+  return col;
+}`;
+
+const VS_STATIC = `#version 300 es
+${GLSL_COMMON}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUV; layout(location=4) in float aInst;
+uniform mat4 uVP, uLightVP, uReflVP;
+out vec3 vW, vN, vC; out vec2 vUV; out vec3 vSh; out vec4 vRf;
+void main(){ vW = aPos; vN = aNrm; vC = aCol; vUV = aUV; vSh = (uLightVP * vec4(aPos, 1.0)).xyz; vRf = uReflVP * vec4(aPos, 1.0); gl_Position = uVP * vec4(aPos, 1.0); }`;
+
+const VS_INST = `#version 300 es
+${GLSL_COMMON}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUV; layout(location=4) in float aInst;
+uniform mat4 uVP, uLightVP, uReflVP; uniform highp sampler2D uXfTex;
+out vec3 vW, vN, vC; out vec2 vUV; out vec3 vSh; out vec4 vRf;
+void main(){
+  int i = int(aInst + 0.5); vec4 a = texelFetch(uXfTex, ivec2(i * 2, 0), 0), b = texelFetch(uXfTex, ivec2(i * 2 + 1, 0), 0);
+  vec3 p = aPos * b.z; vec3 n = aNrm;
+  float cp = cos(b.x), sp = sin(b.x); p.yz = mat2(cp, -sp, sp, cp) * p.yz; n.yz = mat2(cp, -sp, sp, cp) * n.yz;
+  float cr = cos(b.y), sr = sin(b.y); p.xy = mat2(cr, -sr, sr, cr) * p.xy; n.xy = mat2(cr, -sr, sr, cr) * n.xy;
+  float cy = cos(a.w), sy = sin(a.w); p.xz = mat2(cy, -sy, sy, cy) * p.xz; n.xz = mat2(cy, -sy, sy, cy) * n.xz;
+  vec3 w = a.xyz + p; vW = w; vN = n; vC = aCol; vUV = aUV; vSh = (uLightVP * vec4(w, 1.0)).xyz; vRf = uReflVP * vec4(w, 1.0);
+  gl_Position = uVP * vec4(w, 1.0); }`;
+
+const VS_DEPTH = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=4) in float aInst; uniform mat4 uLightVP;
+void main(){ gl_Position = uLightVP * vec4(aPos, 1.0); }`;
+
+const VS_DEPTH_INST = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=4) in float aInst; uniform mat4 uLightVP; uniform highp sampler2D uXfTex;
+void main(){ int i = int(aInst + 0.5); vec4 a = texelFetch(uXfTex, ivec2(i * 2, 0), 0), b = texelFetch(uXfTex, ivec2(i * 2 + 1, 0), 0); vec3 p = aPos * b.z;
+  float cp = cos(b.x), sp = sin(b.x); p.yz = mat2(cp, -sp, sp, cp) * p.yz;
+  float cr = cos(b.y), sr = sin(b.y); p.xy = mat2(cr, -sr, sr, cr) * p.xy;
+  float cy = cos(a.w), sy = sin(a.w); p.xz = mat2(cy, -sy, sy, cy) * p.xz;
+  gl_Position = uLightVP * vec4(a.xyz + p, 1.0); }`;
+
+const FS_DEPTH = `#version 300 es
+precision highp float; out vec4 frag; void main(){ frag = vec4(1.0); }`;
+
+const FS_MAIN = `#version 300 es
+${GLSL_COMMON}
+in vec3 vW, vN, vC; in vec2 vUV; in vec3 vSh;
+uniform vec3 uSunDir, uSunCol, uAmbSky, uAmbGnd, uSkyZen, uSkyHor, uHaze, uGlow, uBackdrop;
+uniform float uSunAng, uTime, uPract, uSSS, uSearch, uTwoSided, uClipOn, uClipY; uniform vec3 uViewDir;
+uniform vec3 uAlbedo; uniform float uRough, uMetal; uniform int uPattern;
+uniform sampler2D uShadowMap; uniform vec4 uLamps[32];
+out vec4 frag;
+
+float shadowPCSS(vec3 sh, float ndl){
+  vec3 sc = sh * 0.5 + 0.5;
+  if (sc.x < 0.002 || sc.x > 0.998 || sc.y < 0.002 || sc.y > 0.998 || sc.z >= 1.0 || sc.z <= 0.0) return 1.0;
+  float bias = 0.00025 + 0.0009 * (1.0 - ndl);
+  float z = sc.z - bias;
+  float searchR = min(uSearch * z, 0.012);
+  float bsum = 0.0; int bc = 0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float d = texture(uShadowMap, sc.xy + vec2(float(i), float(j)) * searchR * 0.5).r; if (d < z) { bsum += d; bc++; } }
+  if (bc == 0) return 1.0;
+  float pen = clamp((z - bsum / float(bc)) * uSearch, 0.0, 0.009);
+  float ang = hash12(gl_FragCoord.xy) * 6.2832; vec2 ca = vec2(cos(ang), sin(ang));
+  float s = 0.0;
+  for (int k = 0; k < 12; k++) { float r = sqrt((float(k) + 0.5) / 12.0), th = float(k) * 2.39996; vec2 t = vec2(cos(th), sin(th)) * r; t = vec2(t.x * ca.x - t.y * ca.y, t.x * ca.y + t.y * ca.x); s += step(z, texture(uShadowMap, sc.xy + t * pen).r); }
+  return s / 12.0;
+}
+float band(float u, float a, float b, float f){ f = max(f, 0.003); return smoothstep(a - f, a + f, u) * (1.0 - smoothstep(b - f, b + f, u)); }
+float gridLines(vec2 q, float h){ vec2 g = abs(fract(q) - 0.5); vec2 f = min(fwidth(q), 0.4); return max(smoothstep(h - f.x, h, g.x), smoothstep(h - f.y, h, g.y)); }
+// block coursing for sandstone (horizontal joints every 0.6 units, filtered with distance)
+float coursing(){ float s = fract(vW.y / 0.6), fy = fwidth(vW.y) / 0.6; float w = max(fy * 0.8, 0.003); float line = smoothstep(0.0, w, s) * (1.0 - smoothstep(0.1 - w, 0.1, s)); return mix(line, 0.1, smoothstep(0.03, 0.15, fy)); }
+void applyPattern(inout vec3 alb, inout float rough, inout float metal, out vec3 emis, out float fade, out float sss){
+  emis = vec3(0.0); fade = 0.0; sss = 0.0;
+  if (uPattern == 0) return;
+  float fu = fwidth(vUV.x);
+  // one noise bank shared by every pattern (keeps the compiled shader small)
+  vec2 qv = vUV * 0.35; float w1 = fbm(qv * 0.7 + 3.1), w2 = fbm(qv + w1 * 1.4);
+  float nSand = fbm(vUV * 0.8), nLawn = fbm(vW.xz * 0.08), nBank = fbm(vW.xz * 0.3), nPath = fbm(vW.xz * 0.5);
+  float vU2 = vnoise(vUV * 2.0), vU7 = vnoise(vUV * 7.0), vU23 = vnoise(vUV * 23.0), vTrunk = vnoise(vec2(vUV.x * 30.0, vUV.y * 2.0)), vLawn = vnoise(vW.xz * 1.5), vPath = vnoise(vW.xz * 4.0), vStreak = vnoise(vec2(vUV.x * 9.0, vW.y * 1.4));
+  float vein = smoothstep(0.86, 1.0, 1.0 - abs(2.0 * w2 - 1.0)) * (1.0 - smoothstep(0.05, 0.25, fu * 0.35));  // marble veins, filtered down at distance
+  float marble = 0.975 + 0.05 * (vein * 0.9 + 0.1 * w1);
+  vec3 sand = alb * (0.90 + 0.20 * nSand) * (0.96 + 0.08 * vStreak) * (1.0 - 0.2 * coursing());
+#ifdef GROUND
+  // ground and planting patterns (linked as a separate, smaller program)
+  if (uPattern == 3 || uPattern == 17) { // clipped lawn with mowing stripes (17: the darker outer margins)
+    alb = (uPattern == 3 ? mix(vec3(0.22, 0.35, 0.11), vec3(0.30, 0.41, 0.13), nLawn) : mix(vec3(0.19, 0.28, 0.10), vec3(0.28, 0.35, 0.12), nLawn)) * (0.9 + 0.2 * vLawn);
+    float sz = fwidth(vW.z) / 6.0; if (uPattern == 3) alb *= mix(0.94 + 0.10 * mod(floor(vW.z / 6.0 + step(0.0, vW.x)), 2.0), 0.99, smoothstep(0.1, 0.5, sz)); rough = 0.95; }
+  else if (uPattern == 4 || uPattern == 18) { alb = (uPattern == 4 ? alb : vec3(0.62, 0.33, 0.22)) * (0.90 + 0.20 * nPath) * (0.95 + 0.10 * vPath); rough = 0.9; }
+  else if (uPattern == 8 || uPattern == 22) { alb *= (uPattern == 8 ? 1.0 : 1.25) * (0.78 + 0.44 * vU7 + 0.15 * vU23); rough = 0.75; sss = 0.6; }
+  else if (uPattern == 9) { alb *= 0.85 + 0.3 * vTrunk; rough = 0.9; }
+  else if (uPattern == 10) { float d = length(vW.xz - vec2(0.0, 75.0)); fade = smoothstep(700.0, 2000.0, d); alb *= 0.985 + 0.03 * nLawn; rough = 0.85; }
+  else if (uPattern == 16) { float line = gridLines(vW.xz / 1.2, 0.47); line = mix(line, 0.06, smoothstep(0.1, 0.35, fwidth(vW.xz / 1.2).x)); alb = vec3(0.48, 0.21, 0.13) * (0.92 + 0.16 * nPath) * (1.0 - 0.18 * line); rough = 0.84; }
+  else if (uPattern == 19 || uPattern == 23) { alb *= 0.8 + 0.4 * nBank; rough = uPattern == 19 ? 0.92 : 0.9; }
+  else { alb *= 0.95 + 0.1 * vU2; }
+#else
+  // building patterns: marble, sandstone, inlay, metal, basins, lamps
+  if (uPattern == 1) { alb *= marble; rough = rough * (0.92 + 0.16 * w1); sss = 1.0; }
+  else if (uPattern == 2) { alb = sand; rough = 0.78; }
+  else if (uPattern == 5 || uPattern == 27) { // marble face with dark inlay flush along the arch border (u = distance from the opening edge)
+    alb *= marble; sss = 1.0; bool main = uPattern == 5;
+    float b = main ? band(vUV.x, 0.28, 0.62, fu) : band(vUV.x, 0.0, 0.30, fu), line = main ? band(vUV.x, 0.72, 0.78, fu) : band(vUV.x, 0.42, 0.46, fu);
+    alb = mix(alb, vec3(0.10, 0.08, 0.07) + 0.06 * w1, b * 0.92); alb = mix(alb, vec3(0.55, 0.18, 0.12), line * 0.8); rough = mix(rough, 0.3, b); }
+  else if (uPattern == 7) { rough = 0.28 + 0.1 * vU2; metal = 1.0; }
+  else if (uPattern == 12) { alb *= 0.96 + 0.08 * vU2; rough = 0.45; sss = 0.5; }
+  else if (uPattern == 13) { emis += alb * 5.0 * uPract; alb *= (0.3 + 0.7 * (1.0 - uPract)); rough = 0.3; }
+  else if (uPattern == 15) { alb *= marble * (1.0 - 0.12 * gridLines(vUV / 2.0, 0.48)); sss = 1.0; rough = 0.42; }
+  else if (uPattern == 20) { alb *= 0.95 + 0.1 * vU2; rough = 0.6; }
+  else if (uPattern == 21) { alb *= 0.98 + 0.04 * (marble - 0.975); rough = 0.2 + 0.08 * vU2; sss = 1.0; }
+  else if (uPattern == 24) { alb *= 0.9 + 0.2 * vU2; rough = 0.8; }
+  else if (uPattern == 26) { // red sandstone face with a white marble band along the arch border and coursing outside it
+    float b = band(vUV.x, 0.26, 0.86, fu); alb = mix(sand, vec3(0.86, 0.85, 0.82) * marble, b); rough = mix(0.78, 0.38, b); sss = b; }
+  else { alb *= 0.95 + 0.1 * vU2; }
+#endif
+}
+
+void main(){
+  if (uClipOn > 0.5 && vW.y < uClipY) discard;
+  vec3 N = normalize(vN); vec3 V = -uViewDir;
+  if (uTwoSided > 0.5 && dot(N, V) < 0.0) N = -N;
+  vec3 albedo = uAlbedo * vC; float rough = uRough, metal = uMetal; vec3 emis; float fade, sss;
+  applyPattern(albedo, rough, metal, emis, fade, sss);
+  vec3 F0 = mix(vec3(0.04), albedo, metal);
+  float ndl = dot(N, uSunDir); float sh = shadowPCSS(vSh, max(ndl, 0.0));
+  float ndv = max(dot(N, V), 1e-4);
+  vec3 direct = vec3(0.0);
+  if (ndl > 0.0) {
+    vec3 H = normalize(uSunDir + V); float ndh = max(dot(N, H), 0.0), vdh = max(dot(V, H), 0.0);
+    float a = max(rough * rough, uSunAng * uSunAng * 0.5); float a2 = a * a;
+    float D = a2 / (PI * pow(ndh * ndh * (a2 - 1.0) + 1.0, 2.0));
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+    float k = (rough + 1.0); k = k * k / 8.0;
+    float G = (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k));
+    vec3 spec = D * F * G / (4.0 * ndv * ndl + 1e-4);
+    vec3 diff = albedo / PI * (1.0 - F0) * (1.0 - metal);
+    direct = (diff + spec) * uSunCol * ndl * sh;
+  }
+  // diffuse light through thin marble edges: a warm glow on the side facing away from the sun
+  float back = max(dot(-N, uSunDir), 0.0);
+  direct += albedo * uSunCol * (sss * uSSS) * back * sh * (0.12 + 0.5 * pow(1.0 - ndv, 3.0)) * 0.15;
+  vec3 R = reflect(-V, N); if (R.y < 0.0) R.y *= 0.35; R = normalize(R);
+  vec3 skyR = skyColor(R, uSunDir, uSkyZen, uSkyHor, uHaze, uGlow);
+  vec3 irr = mix(uAmbGnd, uAmbSky, N.y * 0.5 + 0.5);
+  vec3 Famb = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
+  vec3 envSpec = mix(skyR, mix(uSkyHor, uSkyZen, 0.5), smoothstep(0.15, 0.9, rough));
+  vec3 col = albedo * irr * (1.0 - F0) * (1.0 - metal) + Famb * envSpec * (1.0 - rough * 0.6);
+  if (uPract > 0.001) {
+    vec3 lamp = vec3(0.0);
+    for (int i = 0; i < 32; i++) { vec4 L = uLamps[i]; if (L.w <= 0.0) continue; vec3 d = L.xyz - vW; float dist = length(d); float att = clamp(1.0 - dist / 40.0, 0.0, 1.0); att *= att; lamp += vec3(1.0, 0.8, 0.58) * L.w * att * max(dot(N, d / dist), 0.0); }
+    direct += lamp * albedo * (1.0 - metal) / PI;
+  }
+  vec3 lit = direct + col + emis * uPract;
+  frag = vec4(mix(lit, uBackdrop, fade), 1.0);
+}`;
+
+// the instanced life mesh only uses plain materials, so it links a stripped fragment shader (the full pattern chain is slow to link twice)
+const FS_INST = FS_MAIN.replace(/void applyPattern[\s\S]*?\n}\n\nvoid main/, 'void applyPattern(inout vec3 alb, inout float rough, inout float metal, out vec3 emis, out float fade, out float sss){ emis = vec3(0.0); fade = 0.0; sss = 0.0; }\n\nvoid main');
+// ground/planting materials link their own half of the pattern chain
+const FS_GROUND = FS_MAIN.replace('#version 300 es', '#version 300 es\n#define GROUND 1');
+
+const FS_SKY = `#version 300 es
+${GLSL_COMMON}
+in vec2 vNdc; out vec4 frag;
+uniform vec3 uSunDir, uSkyZen, uSkyHor, uHaze, uGlow, uRayDir;
+void main(){ frag = vec4(skyColor(normalize(uRayDir), uSunDir, uSkyZen, uSkyHor, uHaze, uGlow), 1.0); }`;
+
+const VS_FULL = `#version 300 es
+out vec2 vNdc;
+void main(){ vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0); vNdc = p; gl_Position = vec4(p, 0.999, 1.0); }`;
+
+const FS_WATER = `#version 300 es
+${GLSL_COMMON}
+in vec3 vW, vN, vC; in vec2 vUV; in vec3 vSh; in vec4 vRf;
+uniform vec3 uSunDir, uSunCol, uViewDir, uDeep, uDeepRiver; uniform float uTime, uSunAng, uF0; uniform vec2 uOutlet; uniform sampler2D uRefl; uniform sampler2D uShadowMap;
+out vec4 frag;
+float shadowSoft(vec3 sh){ vec3 sc = sh * 0.5 + 0.5; if (sc.x < 0.002 || sc.x > 0.998 || sc.y < 0.002 || sc.y > 0.998 || sc.z >= 1.0 || sc.z <= 0.0) return 1.0; float s = 0.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += step(sc.z - 0.0008, texture(uShadowMap, sc.xy + vec2(float(i), float(j)) * 0.0015).r); return s / 9.0; }
+// ring family from the submerged outlet: five wavelets start at t = 4 s of the 16 s cycle and travel out, fading before the coping
+vec2 ringGrad(vec2 p, float t){
+  vec2 g = vec2(0.0); vec2 dv = p - uOutlet; float r = length(dv); vec2 dir = dv / max(r, 1e-3);
+  for (int k = 0; k < 5; k++) { float tk = t - (4.0 + 0.75 * float(k)); if (tk <= 0.0 || tk > 4.2) continue;
+    float R = 0.3 + 1.15 * tk;
+    float amp = 0.011 * exp(-tk * 0.75) * (1.0 - smoothstep(1.9, 2.9, R)) * smoothstep(0.0, 0.25, tk);
+    float lam = 0.42, sig = 0.22; float x = r - R; float ph = 6.2832 * x / lam; float w = exp(-x * x / (sig * sig));
+    float dh = amp * (cos(ph) * 6.2832 / lam * w + sin(ph) * w * (-2.0 * x / (sig * sig)));
+    g += dir * dh; }
+  return g;
+}
+void main(){
+  vec2 p = vW.xz; float t = uTime; float river = vC.r;
+  vec2 g = vec2(0.0);
+  if (river < 0.5) {
+    g += vec2(0.86, 0.5) * 0.0016 * cos(dot(p, vec2(0.86, 0.5)) * 2.1 + t * 0.9163);
+    g += vec2(-0.5, 0.866) * 0.0013 * cos(dot(p, vec2(-0.5, 0.866)) * 3.4 + t * 1.3090);
+    g += vec2(0.3, -0.954) * 0.0011 * cos(dot(p, vec2(0.3, -0.954)) * 5.7 + t * 1.7017);
+    g += vec2(0.72, -0.69) * 0.0009 * cos(dot(p, vec2(0.72, -0.69)) * 8.3 + t * 2.2253);
+    g += ringGrad(p, mod(t, 16.0));
+  } else {
+    g += vec2(0.98, 0.2) * 0.007 * cos(dot(p, vec2(0.98, 0.2)) * 0.21 - t * 0.31);
+    g += vec2(0.8, -0.6) * 0.0055 * cos(dot(p, vec2(0.8, -0.6)) * 0.33 - t * 0.47 + 1.3);
+    g += vec2(-0.6, -0.8) * 0.0045 * cos(dot(p, vec2(-0.6, -0.8)) * 0.55 - t * 0.71 + 2.1);
+    g += vec2(0.95, 0.3) * 0.004 * cos(dot(p, vec2(0.95, 0.3)) * 1.3 - t * 1.1 + 0.7);
+    g += vec2(0.2, 0.98) * 0.003 * cos(dot(p, vec2(0.2, 0.98)) * 2.7 - t * 1.7 + 3.0);
+  }
+  vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+  vec2 uv = vRf.xy * 0.5 + 0.5 + g * (river < 0.5 ? 0.28 : 0.8);
+  vec3 refl = texture(uRefl, uv).rgb;
+  float cosT = clamp(dot(N, -uViewDir), 0.0, 1.0);
+  float F = mix(uF0, 1.0, pow(1.0 - cosT, 3.5));
+  vec3 deep = river < 0.5 ? uDeep : uDeepRiver;
+  vec3 col = mix(deep, refl, F);
+  float sh = shadowSoft(vSh);
+  vec3 H = normalize(uSunDir - uViewDir); float a = max(uSunAng, 0.0035); float ndh = max(dot(N, H), 0.0); float a2 = a * a;
+  float D = a2 / (PI * pow(ndh * ndh * (a2 - 1.0) + 1.0, 2.0));
+  col += uSunCol * D * F * 0.06 * sh * (river < 0.5 ? 1.0 : 0.45);
+  frag = vec4(col, 0.93);
+}`;
+
+const FS_POST = `#version 300 es
+precision highp float; in vec2 vNdc; out vec4 frag; uniform sampler2D uTex; uniform float uExposure;
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main(){ vec2 uv = vNdc * 0.5 + 0.5; vec3 c = texture(uTex, uv).rgb * uExposure; c = aces(c); frag = vec4(srgb(c), 1.0); }`;
+
+// ---------------------------------------------------------------- site constants (x east, z north, y up; home bearing 271° = just east of the garden axis, looking north)
+const BASE_X = 205, BASE_Z0 = -212, BASE_Z1 = 362, BASE_R = 36, BASE_BOTTOM = -40;
+const GARDEN_X = 150, GARDEN_Z0 = -140, GARDEN_Z1 = 140;
+const TERRACE_Y = 4, TERRACE_Z0 = 140, TERRACE_Z1 = 250;
+const RIVER_Y = -10, RIVER_BED = -14, RIVER_Z1 = 312, BANK_Z0 = 288;
+const PLINTH_Y = 10, PLINTH = 45, MAUS_Z = 195;
+const CH_HW = 3, CH_WATER_Y = -0.4, CH_BED = -1.6, COPING_Y = 0.35, COPING_W = 1.2, WALK_Y = 0.25;
+const TANK_HW = 13, TANK_TOP = 0.5, RIM_IN = 10.5, RIM_OUT = 11.7, RIM_Y = 1.0, TANK_WATER_Y = 0.35, TANK_FLOOR = -0.6;
+const CH_Z0 = -153, CH_Z1 = 139, CH_X = 146.5;
+const OUTLET = [0, 104], PHOTO = [7.6, 101];
+const WALL_Y = 3.5, FLOOR_Y = BASE_BOTTOM;
+const FORE_Z0 = -176, FORE_X = 70;
+const COL = {
+  marble: lin([0.88, 0.86, 0.82]), marbleShade: lin([0.80, 0.78, 0.75]), plinthTop: lin([0.82, 0.80, 0.76]), roof: lin([0.70, 0.68, 0.64]),
+  sand: lin([0.52, 0.24, 0.15]), sandDark: lin([0.40, 0.18, 0.11]), sandLight: lin([0.62, 0.31, 0.19]),
+  coping: lin([0.90, 0.88, 0.84]), inlay: lin([0.18, 0.14, 0.12]),
+  lawn: lin([0.30, 0.42, 0.14]), margin: lin([0.30, 0.36, 0.16]), earth: lin([0.45, 0.36, 0.24]),
+  path: lin([0.66, 0.36, 0.24]), pathLight: lin([0.72, 0.42, 0.28]),
+  basin: lin([0.80, 0.80, 0.78]), basinDark: lin([0.22, 0.24, 0.22]), bed: lin([0.10, 0.12, 0.11]),
+  floor: lin([0.86, 0.82, 0.75]), ivory: lin([0.90, 0.87, 0.80]), groove: lin([0.60, 0.56, 0.50]), low: lin([0.78, 0.74, 0.66]),
+  gold: lin([0.95, 0.76, 0.36]), dark: lin([0.12, 0.10, 0.09]), trunk: lin([0.30, 0.22, 0.15]), cypress: lin([0.10, 0.22, 0.09]), cypressLight: lin([0.16, 0.30, 0.11]),
+  broad: lin([0.20, 0.28, 0.11]), broadLight: lin([0.26, 0.34, 0.13]), mud: lin([0.56, 0.48, 0.34]), riverbed: lin([0.16, 0.15, 0.10]),
+  lamp: lin([0.95, 0.90, 0.80]), lampDark: lin([0.15, 0.15, 0.14]), wood: lin([0.40, 0.28, 0.16]), white: lin([0.95, 0.94, 0.90]),
+  skin: lin([0.62, 0.44, 0.32]), shirt: lin([0.20, 0.42, 0.45]), pants: lin([0.16, 0.17, 0.24]), hair: lin([0.10, 0.08, 0.07]), camera: lin([0.08, 0.08, 0.09]),
+};
+
+// ---------------------------------------------------------------- the display base: one watertight rounded-rectangle solid
+function baseOutline() {
+  const pts = [], X = BASE_X, Z0 = BASE_Z0, Z1 = BASE_Z1, R = BASE_R, NC = 12;
+  for (const [z, t] of [[Z0 + R, 0], [TERRACE_Z0, 0], [TERRACE_Z0, TERRACE_Y], [TERRACE_Z1, TERRACE_Y], [TERRACE_Z1, RIVER_Y], [RIVER_Z1, RIVER_Y], [RIVER_Z1, 0], [Z1 - R, 0]]) pts.push({ x: X, z, top: t });
+  for (let k = 1; k <= NC; k++) { const a = k / NC * 90 * DEG; pts.push({ x: X - R + R * Math.cos(a), z: Z1 - R + R * Math.sin(a), top: 0 }); }
+  pts.push({ x: -(X - R), z: Z1, top: 0 });
+  for (let k = 1; k <= NC; k++) { const a = (90 + k / NC * 90) * DEG; pts.push({ x: -(X - R) + R * Math.cos(a), z: Z1 - R + R * Math.sin(a), top: 0 }); }
+  for (const [z, t] of [[RIVER_Z1, 0], [RIVER_Z1, RIVER_Y], [TERRACE_Z1, TERRACE_Y], [TERRACE_Z0, TERRACE_Y], [TERRACE_Z0, 0], [Z0 + R, 0]]) pts.push({ x: -X, z, top: t });
+  for (let k = 1; k <= NC; k++) { const a = (180 + k / NC * 90) * DEG; pts.push({ x: -(X - R) + R * Math.cos(a), z: Z0 + R + R * Math.sin(a), top: 0 }); }
+  pts.push({ x: X - R, z: Z0, top: 0 });
+  for (let k = 1; k < NC; k++) { const a = (270 + k / NC * 90) * DEG; pts.push({ x: X - R + R * Math.cos(a), z: Z0 + R + R * Math.sin(a), top: 0 }); }
+  return pts;
+}
+let BASE_OL = null, BASE_RING = null;
+function baseIdx(x, z, top) { return BASE_OL.findIndex(p => Math.abs(p.x - x) < 1e-6 && Math.abs(p.z - z) < 1e-6 && p.top === top); }
+function buildBase(mb) {
+  const ol = BASE_OL = baseOutline(), n = ol.length;
+  const nn = []; for (let i = 0; i < n; i++) { const a = ol[(i - 1 + n) % n], b = ol[(i + 1) % n]; const dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; nn.push([dz / l, -dx / l]); }
+  const ring = BASE_RING = ol.map(p => mb.V([p.x, p.top, p.z], [0, 1, 0], COL.ivory, [0, 0]));
+  // side layers: chamfer, upper band, groove, lower band, bottom chamfer — hung from the local top edge (river zone starts vertical)
+  const profOf = p => { const riv = p.top === RIVER_Y; return [{ o: 0, dy: 0 }, { o: riv ? 0 : 0.9, dy: -0.9 }, { o: 0.9, dy: -17 }, { o: 0.25, dy: -17.8 }, { o: 0.25, dy: -22 }, { o: 0.9, dy: -22.8 }, { o: 0.9, dy: BASE_BOTTOM - p.top - 1.2 }, { o: 0, dy: BASE_BOTTOM - p.top }]; };
+  const profs = ol.map(profOf), us = [0]; for (let i = 0; i < n; i++) { const a = ol[i], b = ol[(i + 1) % n]; us.push(us[i] + Math.hypot(b.x - a.x, b.z - a.z)); }
+  const groups = ['plinthTop', 'plinthTop', 'plinthTop', 'plinthGroove', 'plinthGroove', 'plinthLow', 'plinthLow'], cols = [COL.ivory, COL.ivory, COL.ivory, COL.groove, COL.groove, COL.low, COL.low];
+  let v0 = 0, prev = ring, prevPos = ol.map(p => [p.x, p.top, p.z]);
+  for (let j = 0; j < 7; j++) {
+    const dO = profs[0][j + 1].o - profs[0][j].o, dl = Math.hypot(dO, profs[0][j + 1].dy - profs[0][j].dy);
+    const pos = ol.map((p, i) => { const P = profs[i][j + 1]; return [p.x + nn[i][0] * P.o, p.top + P.dy, p.z + nn[i][1] * P.o]; });
+    const cur = ol.map((p, i) => {
+      const i1 = (i + 1) % n, dY = profs[i][j + 1].dy - profs[i][j].dy; let nrm;
+      if (Math.hypot(ol[i1].x - p.x, ol[i1].z - p.z) < 1e-6) nrm = norm(cross(sub(prevPos[i1], prevPos[i]), sub(pos[i1], prevPos[i])));
+      else nrm = norm([-dY * nn[i][0], dO, -dY * nn[i][1]]);
+      return mb.V(pos[i], nrm, cols[j], [us[i] * 0.1, (v0 + dl) * 0.1]);
+    });
+    for (let i = 0; i < n; i++) { const i1 = (i + 1) % n; mb.face(groups[j], prev[i], prev[i1], cur[i1]); mb.face(groups[j], prev[i], cur[i1], cur[i]); }
+    prev = cur; prevPos = pos; v0 += dl;
+  }
+  // underside, sharing the bottom ring
+  const poly = ol.map(p => [p.x, p.z]); for (const t of triangulate(ensureCCW(poly))) mb.face('plinthLow', prev[t[0]], prev[t[2]], prev[t[1]]);
+  // studio floor
+  const F = 6000; mb.quad('floor', [-F, FLOOR_Y, -F], [-F, FLOOR_Y, F], [F, FLOOR_Y, F], [F, FLOOR_Y, -F], [0, 1, 0], COL.floor, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+  // ---- top caps, all sharing ring vertices
+  const iE140 = baseIdx(BASE_X, TERRACE_Z0, 0), iW140 = baseIdx(-BASE_X, TERRACE_Z0, 0), iE312 = baseIdx(BASE_X, RIVER_Z1, 0), iW312 = baseIdx(-BASE_X, RIVER_Z1, 0);
+  const walk = (from, to) => { const o = []; for (let i = from; ; i = (i + 1) % n) { o.push(i); if (i === to) break; } return o; };
+  // garden + forecourt + south margins (y = 0) with the channel cross as a hole
+  const sb = walk(iW140, iE140), outer = sb.map(i => [ol[i].x, ol[i].z]);
+  const hole = [[-CH_HW, CH_Z0], [CH_HW, CH_Z0], [CH_HW, -CH_HW], [CH_X, -CH_HW], [CH_X, CH_HW], [CH_HW, CH_HW], [CH_HW, CH_Z1], [-CH_HW, CH_Z1], [-CH_HW, CH_HW], [-CH_X, CH_HW], [-CH_X, -CH_HW], [-CH_HW, -CH_HW]];
+  const bridged = bridgeHole(outer, hole), vid = bridged.map(p => { const k = sb.findIndex(i => Math.abs(ol[i].x - p[0]) < 1e-9 && Math.abs(ol[i].z - p[1]) < 1e-9); return k >= 0 ? ring[sb[k]] : mb.V([p[0], 0, p[1]], [0, 1, 0], COL.lawn, [p[0] * 0.1, p[1] * 0.1]); });
+  for (const t of triangulate(bridged)) { const a = bridged[t[0]], b = bridged[t[1]], c = bridged[t[2]]; const cx = (a[0] + b[0] + c[0]) / 3, cz = (a[1] + b[1] + c[1]) / 3;
+    const g = (Math.abs(cx) <= GARDEN_X && cz >= GARDEN_Z0 && cz <= GARDEN_Z1) ? 'lawn' : (Math.abs(cx) <= FORE_X && cz >= FORE_Z0 && cz <= GARDEN_Z0) ? 'forecourt' : 'margin';
+    mb.face(g, vid[t[0]], vid[t[2]], vid[t[1]]); }
+  // far bank (y = 0)
+  const fb = walk(iE312, iW312), fpoly = fb.map(i => [ol[i].x, ol[i].z]); for (const t of triangulate(fpoly)) mb.face('margin', ring[fb[t[0]]], ring[fb[t[2]]], ring[fb[t[1]]]);
+  // riverfront terrace (y = 4)
+  const iE140b = baseIdx(BASE_X, TERRACE_Z0, TERRACE_Y), iE250 = baseIdx(BASE_X, TERRACE_Z1, TERRACE_Y), iW250 = baseIdx(-BASE_X, TERRACE_Z1, TERRACE_Y), iW140b = baseIdx(-BASE_X, TERRACE_Z0, TERRACE_Y);
+  const tb = [iE140b, iE250, iW250, iW140b], tpoly = tb.map(i => [ol[i].x, ol[i].z]); for (const t of triangulate(tpoly)) mb.face('sandPave', ring[tb[t[0]]], ring[tb[t[2]]], ring[tb[t[1]]]);
+}
+// blind arcades along a wall face from A to B (Rt = B − A; the face normal is Rt × up, so order A→B so that this points to the viewer)
+function blindArcades(mb, g, A, B, y0, y1, bayW, w, h, sy, depth, colDark, archN) {
+  const dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), Rt = [dx / L, 0, dz / L], Up = [0, 1, 0]; const nb = Math.max(1, Math.round(L / bayW)), bw = L / nb;
+  for (let k = 0; k < nb; k++) { const O = [A[0] + Rt[0] * bw * k, y0, A[1] + Rt[2] * bw * k]; const cx = bw / 2; const outline = archOutline(w, h, sy - y0, 0.3, archN || 8).map(p => [p[0] + cx, p[1], p[2], p[3]]);
+    archFace(mb, g, O, Rt, Up, [0, bw, 0, y1 - y0], outline, COL.sand, 1); archSweep(mb, g, O, Rt, Up, outline, depth, COL.sandDark, 1); archCap(mb, 'sand', O, Rt, Up, outline, depth, COL.sandDark, false); }
+}
+// garden wall with arcades on its inner face (A→B is the inner face line, Rt × up faces the garden); thickness toward the outside
+function gardenWall(mb, A, B, thick, y0, y1, bayW, w, h, sy, depth, merlon) {
+  const dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), Rt = [dx / L, 0, dz / L]; const N = [-Rt[2], 0, Rt[0]];
+  blindArcades(mb, 'sand', A, B, y0, y1, bayW, w, h, sy, depth);
+  const A2 = [A[0] - N[0] * thick, A[1] - N[2] * thick], B2 = [B[0] - N[0] * thick, B[1] - N[2] * thick];
+  mb.quad('sand', [A[0], y1, A[1]], [B[0], y1, B[1]], [B2[0], y1, B2[1]], [A2[0], y1, A2[1]], [0, 1, 0], COL.sandLight, [[0, 0], [L, 0], [L, thick], [0, thick]]);
+  mb.quad('sand', [B2[0], y0, B2[1]], [A2[0], y0, A2[1]], [A2[0], y1, A2[1]], [B2[0], y1, B2[1]], [-N[0], 0, -N[2]], COL.sand, [[0, y0], [0, y1], [L, y1], [L, y0]]);
+  mb.quad('sand', [A2[0], y0, A2[1]], [A[0], y0, A[1]], [A[0], y1, A[1]], [A2[0], y1, A2[1]], [-Rt[0], 0, -Rt[2]], COL.sand);
+  mb.quad('sand', [B[0], y0, B[1]], [B2[0], y0, B2[1]], [B2[0], y1, B2[1]], [B[0], y1, B[1]], [Rt[0], 0, Rt[2]], COL.sand);
+  if (merlon) merlons(mb, 'sand', [[(A[0] + A2[0]) / 2, (A[1] + A2[1]) / 2], [(B[0] + B2[0]) / 2, (B[1] + B2[1]) / 2]], y1, 0.8, 1.2, thick * 0.8, COL.sandLight, merlon, false);
+}
+// straight sweep of a [o, y] profile along an open segment (normal = Rt × up side gets +o); faces outward on both sides where the profile turns
+function sweepStraight(mb, g, A, B, prof, col, uvS) {
+  uvS = uvS || 1; const dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), Rt = [dx / L, 0, dz / L], N = [-Rt[2], 0, Rt[0]]; let v0 = 0;
+  for (let j = 0; j < prof.length - 1; j++) { const a = prof[j], b = prof[j + 1]; const dO = b[0] - a[0], dY = b[1] - a[1], dl = Math.hypot(dO, dY); if (dl < 1e-6) continue;
+    const P = (q, o, y) => [q[0] + N[0] * o, y, q[1] + N[2] * o]; const nrm = norm([-dY * N[0], dO, -dY * N[2]]);
+    mb.quad(g, P(A, a[0], a[1]), P(B, a[0], a[1]), P(B, b[0], b[1]), P(A, b[0], b[1]), nrm, col, [[0, v0 * uvS], [L * uvS, v0 * uvS], [L * uvS, (v0 + dl) * uvS], [0, (v0 + dl) * uvS]]); v0 += dl; }
+}
+function buildRiverAndTerrace(mb) {
+  const X = BASE_X;
+  // river bed, terrace river wall (north face), far-bank slope
+  rectCap(mb, 'riverbed', -X, TERRACE_Z1, X, BANK_Z0, RIVER_BED, COL.riverbed, 0.1);
+  mb.quadN('sand', [-X, RIVER_BED, TERRACE_Z1], [X, RIVER_BED, TERRACE_Z1], [X, TERRACE_Y, TERRACE_Z1], [-X, TERRACE_Y, TERRACE_Z1], [0, 0, 1], COL.sandDark, [[0, RIVER_BED], [2 * X, RIVER_BED], [2 * X, TERRACE_Y], [0, TERRACE_Y]]);
+  for (let x = -X + 10; x < X - 5; x += 20) box(mb, 'sand', x, TERRACE_Z1 + 0.35, 1.6, 0.7, RIVER_BED + 2, TERRACE_Y, COL.sand, 0, false, false);
+  mb.quadN('bank', [-X, RIVER_BED, BANK_Z0], [X, RIVER_BED, BANK_Z0], [X, 0, RIVER_Z1], [-X, 0, RIVER_Z1], norm([0, RIVER_Z1 - BANK_Z0, RIVER_BED]), COL.mud, [[0, 0], [2 * X, 0], [2 * X, 30], [0, 30]]);
+  // terrace cornice along the river edge + parapet rail
+  slab(mb, 'sandLight', -X, TERRACE_Z1 - 1.2, X, TERRACE_Z1 + 0.5, TERRACE_Y - 0.5, TERRACE_Y, COL.sandLight);
+  for (let x = -X + 2; x <= X - 2; x += 4) cyl(mb, 'sand', x, TERRACE_Z1 - 0.6, TERRACE_Y, TERRACE_Y + 1.0, 0.16, 0.14, 6, COL.sandLight, false, false);
+  slab(mb, 'sandLight', -X, TERRACE_Z1 - 0.75, X, TERRACE_Z1 - 0.45, TERRACE_Y + 1.0, TERRACE_Y + 1.2, COL.sandLight);
+  // terrace south wall facing the garden (y 0..4) with blind arcades
+  blindArcades(mb, 'sand', [X, TERRACE_Z0], [-X, TERRACE_Z0], 0, TERRACE_Y, 10, 4.5, 2.0, 1.8, 0.35);
+  slab(mb, 'sandLight', -X, TERRACE_Z0 - 0.6, X, TERRACE_Z0 + 0.4, TERRACE_Y - 0.45, TERRACE_Y, COL.sandLight);
+}
+// ---------------------------------------------------------------- the garden: walks, walls, channel, tank, lamps
+function channelNS(mb, z0, z1) {  // north-south channel piece between z0..z1 (trench walls, bed, copings)
+  for (const s of [-1, 1]) {
+    mb.quad('basin', [s * CH_HW, COPING_Y, z0], [s * CH_HW, COPING_Y, z1], [s * CH_HW, CH_BED, z1], [s * CH_HW, CH_BED, z0], [-s, 0, 0], COL.basin, [[z0, COPING_Y], [z1, COPING_Y], [z1, CH_BED], [z0, CH_BED]]);
+    slab(mb, 'coping', Math.min(s * CH_HW, s * (CH_HW + COPING_W)), z0, Math.max(s * CH_HW, s * (CH_HW + COPING_W)), z1, 0, COPING_Y, COL.coping);
+  }
+  rectCap(mb, 'bed', -CH_HW, z0, CH_HW, z1, CH_BED, COL.bed, 0.1);
+}
+function channelEW(mb, x0, x1) {
+  for (const s of [-1, 1]) {
+    mb.quad('basin', [x0, COPING_Y, s * CH_HW], [x1, COPING_Y, s * CH_HW], [x1, CH_BED, s * CH_HW], [x0, CH_BED, s * CH_HW], [0, 0, -s], COL.basin, [[x0, COPING_Y], [x1, COPING_Y], [x1, CH_BED], [x0, CH_BED]]);
+    slab(mb, 'coping', x0, Math.min(s * CH_HW, s * (CH_HW + COPING_W)), x1, Math.max(s * CH_HW, s * (CH_HW + COPING_W)), 0, COPING_Y, COL.coping);
+  }
+  rectCap(mb, 'bed', x0, -CH_HW, x1, CH_HW, CH_BED, COL.bed, 0.1);
+}
+function endCoping(mb, axis, at, inward) {  // closing slab across the channel on the far side of the end wall at z=at (axis 'z') or x=at; inward = direction toward the channel water
+  const w = CH_HW + COPING_W;
+  if (axis === 'z') { const z0 = inward > 0 ? at - 1 : at, z1 = inward > 0 ? at : at + 1; slab(mb, 'coping', -w, z0, w, z1, 0, COPING_Y, COL.coping); mb.quadN('basin', [-CH_HW, COPING_Y, at], [CH_HW, COPING_Y, at], [CH_HW, CH_BED, at], [-CH_HW, CH_BED, at], [0, 0, inward], COL.basin); }
+  else { const x0 = inward > 0 ? at - 1 : at, x1 = inward > 0 ? at : at + 1; slab(mb, 'coping', x0, -w, x1, w, 0, COPING_Y, COL.coping); mb.quadN('basin', [at, COPING_Y, -CH_HW], [at, COPING_Y, CH_HW], [at, CH_BED, CH_HW], [at, CH_BED, -CH_HW], [inward, 0, 0], COL.basin); }
+}
+function raisedTank(mb, cx, cz, hw, top, rimIn, rimOut, rimY, waterY, floorY, steps) {
+  // platform walls (down to the lawn, or to the channel bed where the channel passes under), top ring, rim, basin floor
+  const g = 'marble', bed = CH_BED, cut = CH_HW + COPING_W;
+  const walls = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  for (const [sx, sz] of walls) {
+    const spans = sx === 0 ? [[cx - hw, cx - cut, 0], [cx - cut, cx + cut, bed], [cx + cut, cx + hw, 0]] : [[cz - hw, cz - cut, 0], [cz - cut, cz + cut, bed], [cz + cut, cz + hw, 0]];
+    for (const [a, b, yb] of spans) { if (b - a < 1e-6) continue;
+      if (sx === 0) mb.quadN(g, [a, top, cz + sz * hw], [b, top, cz + sz * hw], [b, yb, cz + sz * hw], [a, yb, cz + sz * hw], [0, 0, sz], COL.marble, [[a, top], [b, top], [b, yb], [a, yb]]);
+      else mb.quadN(g, [cx + sx * hw, top, a], [cx + sx * hw, top, b], [cx + sx * hw, yb, b], [cx + sx * hw, yb, a], [sx, 0, 0], COL.marble, [[a, top], [b, top], [b, yb], [a, yb]]); }
+  }
+  // platform top: a ring between the platform edge and the rim outer edge
+  for (const s of [-1, 1]) { rectCap(mb, g, cx - hw, cz + s * rimOut, cx + hw, cz + s * hw, top, COL.marble, 0.2); rectCap(mb, g, cx + s * rimOut, cz - rimOut, cx + s * hw, cz + rimOut, top, COL.marble, 0.2); }
+  // rim: outer face, chamfer, top, inner face
+  for (const s of [-1, 1]) {
+    mb.quadN(g, [cx - rimOut, top, cz + s * rimOut], [cx + rimOut, top, cz + s * rimOut], [cx + rimOut, rimY - 0.15, cz + s * rimOut], [cx - rimOut, rimY - 0.15, cz + s * rimOut], [0, 0, s], COL.marble);
+    mb.quadN(g, [cx + s * rimOut, top, cz - rimOut], [cx + s * rimOut, top, cz + rimOut], [cx + s * rimOut, rimY - 0.15, cz + rimOut], [cx + s * rimOut, rimY - 0.15, cz - rimOut], [s, 0, 0], COL.marble);
+    mb.quadN(g, [cx - rimOut, rimY - 0.15, cz + s * rimOut], [cx + rimOut, rimY - 0.15, cz + s * rimOut], [cx + rimOut - 0.15, rimY, cz + s * (rimOut - 0.15)], [cx - rimOut + 0.15, rimY, cz + s * (rimOut - 0.15)], [0, 0.15, s * 0.15], COL.marble);
+    mb.quadN(g, [cx + s * rimOut, rimY - 0.15, cz - rimOut], [cx + s * rimOut, rimY - 0.15, cz + rimOut], [cx + s * (rimOut - 0.15), rimY, cz + rimOut - 0.15], [cx + s * (rimOut - 0.15), rimY, cz - rimOut + 0.15], [s * 0.15, 0.15, 0], COL.marble);
+    rectCap(mb, g, cx - rimOut + 0.15, cz + s * rimIn, cx + rimOut - 0.15, cz + s * (rimOut - 0.15), rimY, COL.marble, 0.2);
+    rectCap(mb, g, cx + s * rimIn, cz - rimOut + 0.15, cx + s * (rimOut - 0.15), cz + rimOut - 0.15, rimY, COL.marble, 0.2);
+    mb.quadN('basin', [cx - rimIn, rimY, cz + s * rimIn], [cx + rimIn, rimY, cz + s * rimIn], [cx + rimIn, floorY, cz + s * rimIn], [cx - rimIn, floorY, cz + s * rimIn], [0, 0, -s], COL.basin);
+    mb.quadN('basin', [cx + s * rimIn, rimY, cz - rimIn], [cx + s * rimIn, rimY, cz + rimIn], [cx + s * rimIn, floorY, cz + rimIn], [cx + s * rimIn, floorY, cz - rimIn], [-s, 0, 0], COL.basin);
+  }
+  rectCap(mb, 'bed', cx - rimIn, cz - rimIn, cx + rimIn, cz + rimIn, floorY, COL.bed, 0.1);
+  if (steps) for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const t = top * (k + 1) / 2, d = 0.6 * (2 - k); slab(mb, g, cx + s * (hw + d - 0.6), cz - 4, cx + s * (hw + d), cz + 4, 0, t, COL.marble); }
+}
+function lampPost(mb, x, z, y, h, lampList) {
+  cyl(mb, 'dark', x, z, y, y + h, 0.11, 0.08, 8, COL.lampDark, false, false);
+  box(mb, 'lamp', x, z, 0.46, 0.46, y + h, y + h + 0.45, COL.lamp, 0, false, false);
+  box(mb, 'dark', x, z, 0.6, 0.6, y + h + 0.45, y + h + 0.52, COL.lampDark, 0, true, true);
+  if (lampList) lampList.push([x, y + h + 0.22, z, 0.8]);
+}
+function buildGarden(mb, lampList) {
+  const X = GARDEN_X, Z0 = GARDEN_Z0, Z1 = GARDEN_Z1, wt = 2.5;
+  // walks (red sandstone slabs 0.25 above the beds)
+  for (const s of [-1, 1]) { slab(mb, 'path', s > 0 ? CH_HW + COPING_W : -(CH_HW + COPING_W + 6.8), -131.5, s > 0 ? CH_HW + COPING_W + 6.8 : -(CH_HW + COPING_W), -TANK_HW, 0, WALK_Y, COL.path);
+    slab(mb, 'path', s > 0 ? CH_HW + COPING_W : -(CH_HW + COPING_W + 6.8), TANK_HW, s > 0 ? CH_HW + COPING_W + 6.8 : -(CH_HW + COPING_W), 134, 0, WALK_Y, COL.path);
+    slab(mb, 'path', s > 0 ? TANK_HW : -(X - 8.5), CH_HW + COPING_W, s > 0 ? X - 8.5 : -TANK_HW, CH_HW + COPING_W + 6.8, 0, WALK_Y, COL.path);
+    slab(mb, 'path', s > 0 ? TANK_HW : -(X - 8.5), -(CH_HW + COPING_W + 6.8), s > 0 ? X - 8.5 : -TANK_HW, -(CH_HW + COPING_W), 0, WALK_Y, COL.path);
+    slab(mb, 'path', s > 0 ? X - 8.5 : -X, -131.5, s > 0 ? X : -(X - 8.5), 134, 0, WALK_Y, COL.path);
+    slab(mb, 'path', s > 0 ? CH_HW + COPING_W : -(CH_HW + COPING_W + 6.8), FORE_Z0, s > 0 ? CH_HW + COPING_W + 6.8 : -(CH_HW + COPING_W), Z0, 0, WALK_Y, COL.path);
+    slab(mb, 'path', s > 0 ? 11 : -60, -165, s > 0 ? 60 : -11, -158, 0, WALK_Y, COL.path);
+  }
+  slab(mb, 'path', -(X - 8.5), Z0 + wt, X - 8.5, -131.5, 0, WALK_Y, COL.path); slab(mb, 'path', -(X - 8.5), 134, X - 8.5, Z1, 0, WALK_Y, COL.path);
+  // quarter divisions and small raised tanks
+  const inW = CH_HW + COPING_W + 6.8, outW = X - 8.5;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const cx = sx * 76, cz = sz * 72; slab(mb, 'path', sx > 0 ? inW : cx - 5, cz - 1, sx > 0 ? cx - 5 : -inW, cz + 1, 0, 0.2, COL.path); slab(mb, 'path', sx > 0 ? cx + 5 : -outW, cz - 1, sx > 0 ? outW : cx + 5, cz + 1, 0, 0.2, COL.path);
+    slab(mb, 'path', cx - 1, sz > 0 ? inW : cz - 5, cx + 1, sz > 0 ? cz - 5 : -inW, 0, 0.2, COL.path); slab(mb, 'path', cx - 1, sz > 0 ? cz + 5 : -131.5, cx + 1, sz > 0 ? 134 : cz + 5, 0, 0.2, COL.path);
+    raisedTank(mb, cx, cz, 5, 0.3, 3.6, 4.6, 0.6, 0.15, 0.02, false); }
+  // channels with end copings
+  channelNS(mb, CH_Z0, -TANK_HW); channelNS(mb, TANK_HW, CH_Z1); channelEW(mb, -CH_X, -TANK_HW); channelEW(mb, TANK_HW, CH_X);
+  endCoping(mb, 'z', CH_Z0, 1); endCoping(mb, 'z', CH_Z1, -1); endCoping(mb, 'x', -CH_X, 1); endCoping(mb, 'x', CH_X, -1);
+  rectCap(mb, 'bed', -CH_HW, -TANK_HW, CH_HW, TANK_HW, CH_BED, COL.bed, 0.1);
+  // central raised tank
+  raisedTank(mb, 0, 0, TANK_HW, TANK_TOP, RIM_IN, RIM_OUT, RIM_Y, TANK_WATER_Y, TANK_FLOOR, true);
+  // the submerged bubbler outlet on the channel bed, below the waterline
+  cyl(mb, 'dark', OUTLET[0], OUTLET[1], CH_BED, CH_WATER_Y - 0.25, 0.5, 0.42, 12, COL.dark, true, false);
+  cyl(mb, 'dark', OUTLET[0], OUTLET[1], CH_WATER_Y - 0.25, CH_WATER_Y - 0.08, 0.2, 0.16, 8, COL.lampDark, true, false);
+  // garden walls with inner arcades and merlons
+  gardenWall(mb, [X - wt, Z0 + wt], [X - wt, Z1], wt, 0, WALL_Y, 8, 4, 2.2, 1.3, 0.25, 2.5);
+  gardenWall(mb, [-(X - wt), Z1], [-(X - wt), Z0 + wt], wt, 0, WALL_Y, 8, 4, 2.2, 1.3, 0.25, 2.5);
+  gardenWall(mb, [-X, Z0 + wt], [-20, Z0 + wt], wt, 0, WALL_Y, 8, 4, 2.2, 1.3, 0.25, 2.5);
+  gardenWall(mb, [20, Z0 + wt], [X, Z0 + wt], wt, 0, WALL_Y, 8, 4, 2.2, 1.3, 0.25, 2.5);
+  // lamp posts along the walks
+  for (const s of [-1, 1]) for (let z = -126; z <= 126; z += 20) { if (Math.abs(z) < 16) continue; lampPost(mb, s * 10.3, z, WALK_Y, 3.0, lampList); }
+  for (const s of [-1, 1]) for (let x = 20; x <= 140; x += 20) { lampPost(mb, x, s * 10.3, WALK_Y, 3.0, lampList); lampPost(mb, -x, s * 10.3, WALK_Y, 3.0, lampList); }
+}
+
+// ---------------------------------------------------------------- the mausoleum: plinth, chamfered chamber block with iwans, drum, bulbous dome, finial, chhatris, minarets
+const MUS = 56, MUS_C = 10, CORNICE_Y = 35, ROOF_Y = 36;
+function blockFootprint() { const h = MUS / 2, c = MUS_C; return [[-h + c, -h], [h - c, -h], [h, -h + c], [h, h - c], [h - c, h], [-h + c, h], [-h, h - c], [-h, -h + c]].map(p => [p[0], p[1] + MAUS_Z]); }
+// face frame for footprint edge i (CCW footprint): seen from outside the edge runs right→left, so O = B, Rt = A − B
+function edgeFrame(fp, i) { const A = fp[i], B = fp[(i + 1) % fp.length]; const dx = A[0] - B[0], dz = A[1] - B[1], L = Math.hypot(dx, dz); const Rt = [dx / L, 0, dz / L]; return { O: [B[0], 0, B[1]], Rt, N: [-Rt[2], 0, Rt[0]], W: L }; }
+// arched panel: frame face at O + N·proj around an opening (reaching depth back to a back wall, optionally with a door)
+function archPanel(mb, O, Rt, N, x0, x1, y0, y1, arch, opts) {
+  const Up = [0, 1, 0], proj = opts.proj || 0, depth = opts.depth || 0, F = [O[0] + N[0] * proj, y0, O[2] + N[2] * proj], cx = (x0 + x1) / 2, w = x1 - x0;
+  const outline = archOutline(arch.w, arch.h, arch.sy - y0, arch.sy0 - y0, arch.n || 10, arch.bulge || 0).map(p => [p[0] + cx, p[1], p[2], p[3]]);
+  archFace(mb, opts.gFace || 'inlay', F, Rt, Up, [x0, x1, 0, y1 - y0], outline, opts.colFace || COL.marble, 1);
+  if (depth > 0) {
+    archSweep(mb, opts.gSoffit || 'marble', F, Rt, Up, outline, depth, opts.colSoffit || COL.marbleShade, 1);
+    if (!opts.noSill) { const ys = arch.sy0 > y0 + 1e-6 ? arch.sy0 : y0 + 0.01, xs = cx - arch.w / 2, xe = cx + arch.w / 2;
+      mb.quadN(opts.gSill || 'marble', [F[0] + Rt[0] * xs, ys, F[2] + Rt[2] * xs], [F[0] + Rt[0] * xe, ys, F[2] + Rt[2] * xe], [F[0] + Rt[0] * xe - N[0] * depth, ys, F[2] + Rt[2] * xe - N[2] * depth], [F[0] + Rt[0] * xs - N[0] * depth, ys, F[2] + Rt[2] * xs - N[2] * depth], [0, 1, 0], COL.marbleShade); }
+    const Bk = [F[0] - N[0] * depth, y0, F[2] - N[2] * depth];
+    if (opts.through) { /* open passage: the vault runs through to the far side */ }
+    else if (opts.door) { const d = opts.door, dOut = archOutline(d.w, d.h, d.sy - y0, 0, 8, 0).map(p => [p[0] + cx, p[1], p[2], p[3]]);
+      archFace(mb, opts.gBack || 'inlay', Bk, Rt, Up, [cx - arch.w / 2, cx + arch.w / 2, 0, arch.sy + arch.h - y0], dOut, opts.colFace || COL.marble, 1);
+      const dd = d.depth || 1.5; archSweep(mb, 'shade', Bk, Rt, Up, dOut, dd, COL.marbleShade, 1); archCap(mb, 'dark', Bk, Rt, Up, dOut, dd, COL.dark, false);
+    } else archCap(mb, opts.gDark || 'shade', Bk, Rt, Up, outline, 0, opts.colDark || COL.marbleShade, false);
+  }
+  return { F, outline };
+}
+function railing(mb, g, a, b, y, h, posts, col) {  // posts + top rail between two points at the same height
+  for (let i = 0; i <= posts; i++) { const t = i / posts; cyl(mb, g, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, y, y + h, 0.07, 0.06, 5, col, false, false); }
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]); box(mb, g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, L, 0.12, y + h, y + h + 0.1, col, Math.atan2(b[1] - a[1], b[0] - a[0]), true, true);
+}
+function balcony(mb, F, Rt, N, cx, w, y) {  // projecting sill with corbels and a railing, in the face frame
+  const P = (x, k) => [F[0] + Rt[0] * x + N[0] * k, y, F[2] + Rt[2] * x + N[2] * k];
+  const a = P(cx - w / 2, 0), b = P(cx + w / 2, 0), a2 = P(cx - w / 2, 0.75), b2 = P(cx + w / 2, 0.75);
+  mb.quadN('coping', [a[0], y - 0.4, a[2]], [b[0], y - 0.4, b[2]], [b2[0], y - 0.4, b2[2]], [a2[0], y - 0.4, a2[2]], [0, -1, 0], COL.marbleShade);
+  mb.quadN('coping', [a2[0], y - 0.4, a2[2]], [b2[0], y - 0.4, b2[2]], [b2[0], y, b2[2]], [a2[0], y, a2[2]], N, COL.marble);
+  mb.quadN('coping', [a[0], y, a[2]], [b[0], y, b[2]], [b2[0], y, b2[2]], [a2[0], y, a2[2]], [0, 1, 0], COL.marble, [[0, 0], [w, 0], [w, 0.75], [0, 0.75]]);
+  for (const x of [cx - w / 2 + 0.8, cx + w / 2 - 0.8]) { const q = P(x, 0.3); box(mb, 'marble', q[0], q[2], 0.5, 0.6, y - 1.3, y - 0.4, COL.marbleShade, Math.atan2(Rt[2], Rt[0]), false, false); }
+  const ra = P(cx - w / 2 + 0.1, 0.65), rb = P(cx + w / 2 - 0.1, 0.65); railing(mb, 'marble', [ra[0], ra[2]], [rb[0], rb[2]], y, 0.75, Math.round(w / 0.9), COL.marble);
+}
+function buildChamberBlock(mb) {
+  const fp = blockFootprint(), Up = [0, 1, 0];
+  for (let i = 0; i < 8; i++) {
+    const { O, Rt, N, W } = edgeFrame(fp, i), main = i % 2 === 0;
+    if (main) {
+      const bw = (W - 14) / 2, xc = bw + 7;
+      // pishtaq: projecting frame 14 wide, vaulted recess 6.2 deep with a door
+      archPanel(mb, O, Rt, N, bw, bw + 14, PLINTH_Y, 35.4, { w: 10, h: 11, sy: 21, sy0: PLINTH_Y, n: 12, bulge: 0.35 }, { proj: 1.2, depth: 6.2, gFace: 'inlay', gSoffit: 'inlaySoft', door: { w: 6, h: 5.5, sy: 18, depth: 1.6 } });
+      const Fp = [O[0] + N[0] * 1.2, 0, O[2] + N[2] * 1.2];
+      for (const x of [bw, bw + 14]) { const a = [O[0] + Rt[0] * x, PLINTH_Y, O[2] + Rt[2] * x], b = [Fp[0] + Rt[0] * x, PLINTH_Y, Fp[2] + Rt[2] * x]; mb.quadN('marble', [a[0], PLINTH_Y, a[2]], [b[0], PLINTH_Y, b[2]], [b[0], 35.4, b[2]], [a[0], 35.4, a[2]], [Rt[0] * (x === bw ? -1 : 1), 0, Rt[2] * (x === bw ? -1 : 1)], COL.marble); }
+      mb.quadN('marble', [O[0] + Rt[0] * bw, 35.4, O[2] + Rt[2] * bw], [O[0] + Rt[0] * (bw + 14), 35.4, O[2] + Rt[2] * (bw + 14)], [Fp[0] + Rt[0] * (bw + 14), 35.4, Fp[2] + Rt[2] * (bw + 14)], [Fp[0] + Rt[0] * bw, 35.4, Fp[2] + Rt[2] * bw], [0, 1, 0], COL.marble);
+      // flanking bays: two stacked niches each, balcony under the lower one
+      for (const [b0, b1] of [[0, bw], [bw + 14, W]]) {
+        archPanel(mb, O, Rt, N, b0, b1, PLINTH_Y, 23, { w: 4.5, h: 4.6, sy: 17.2, sy0: 11.0, n: 8 }, { depth: 1.2, gFace: 'inlay' });
+        archPanel(mb, O, Rt, N, b0, b1, 23, CORNICE_Y, { w: 4.5, h: 4.4, sy: 29.2, sy0: 24.6, n: 8 }, { depth: 1.2, gFace: 'inlay' });
+        balcony(mb, O, Rt, N, (b0 + b1) / 2, 5.6, 11.0);
+      }
+    } else {
+      archPanel(mb, O, Rt, N, 0, W, PLINTH_Y, 23, { w: 5.5, h: 5.0, sy: 17.2, sy0: 11.0, n: 8 }, { depth: 1.2, gFace: 'inlay' });
+      archPanel(mb, O, Rt, N, 0, W, 23, CORNICE_Y, { w: 5.5, h: 4.6, sy: 29.0, sy0: 24.6, n: 8 }, { depth: 1.2, gFace: 'inlay' });
+      balcony(mb, O, Rt, N, W / 2, 6.2, 11.0);
+    }
+  }
+  // cornice + parapet swept around the footprint (profile downward so faces point outward), roof cap, merlons
+  const NN = curveNormals(fp); const per = curveLengths(fp, true)[fp.length];
+  sweepProfile(mb, fp, NN, [{ o: 0, y: 37.6, g: 'marble', c: COL.marble }, { o: 0.5, y: 37.6, c: COL.marble }, { o: 0.5, y: 36.3, c: COL.marble }, { o: 0.9, y: 36.0, c: COL.marble }, { o: 0.9, y: 35.4, c: COL.marble }, { o: 0, y: CORNICE_Y, c: COL.marble }], 0.2);
+  const inner = offsetCurve(fp, -0.45); capUp(mb, 'roof', inner, triangulate(inner), ROOF_Y, COL.roof);
+  merlons(mb, 'marble', fp.map(p => [p[0], p[1]]), 37.6, 0.7, 1.0, 0.5, COL.marble, 1.8, true);
+  // guldastas on the eight corners
+  for (const p of fp) guldasta(mb, p[0], p[1], 35.0, 0.75);
+}
+function guldasta(mb, x, z, y0, r) {
+  cyl(mb, 'marble', x, z, y0, y0 + 6.2, r, r * 0.85, 8, COL.marble, false, false);
+  cyl(mb, 'marble', x, z, y0 + 6.2, y0 + 6.7, r * 1.2, r * 1.15, 8, COL.marble, true, false);
+  latheSmooth(mb, [x, z], [[r * 0.85, y0 + 6.7], [r * 1.1, y0 + 7.2], [r * 0.95, y0 + 8.0], [r * 0.5, y0 + 8.7], [r * 0.15, y0 + 9.0]], 16, 'marble', COL.marble, 3, null, 1);
+  cyl(mb, 'gold', x, z, y0 + 8.9, y0 + 9.9, 0.07, 0.05, 6, COL.gold, true, false);
+}
+function buildDrumDome(mb) {
+  const C = [0, MAUS_Z];
+  box(mb, 'marble', 0, MAUS_Z, 24, 24, ROOF_Y, ROOF_Y + 0.8, COL.marble, 0, true, false);
+  cyl(mb, 'marble', 0, MAUS_Z, ROOF_Y + 0.8, ROOF_Y + 1.6, 11.6, 11.4, 8, COL.marble, true, false);
+  const drumTop = latheSmooth(mb, C, [[9.7, ROOF_Y + 1.5], [9.3, ROOF_Y + 2.2], [9.0, ROOF_Y + 3.5], [8.85, ROOF_Y + 6.0]], 64, 'marble', COL.marble, 4, null, 1);
+  latheSmooth(mb, C, [[8.85, ROOF_Y + 6.0], [9.4, ROOF_Y + 7.0], [10.0, ROOF_Y + 9.0], [10.2, ROOF_Y + 11.5], [9.9, ROOF_Y + 15.0], [9.1, ROOF_Y + 19.0], [7.9, ROOF_Y + 23.5], [6.2, ROOF_Y + 27.5], [4.3, ROOF_Y + 30.8], [2.6, ROOF_Y + 33.0], [1.3, ROOF_Y + 34.4], [0.9, ROOF_Y + 35.0]], 64, 'dome', COL.marble, 5, drumTop, 1);
+  // gilded finial: lathe from the top down (sharp discs)
+  const fy = ROOF_Y + 34.8; const fin = [[0.0, fy + 8.4], [0.22, fy + 8.0], [0.42, fy + 7.5], [0.3, fy + 7.0], [0.4, fy + 6.6], [0.12, fy + 6.2], [0.18, fy + 5.5], [0.55, fy + 5.3], [0.55, fy + 4.8], [0.22, fy + 4.6], [0.3, fy + 3.7], [0.8, fy + 3.5], [0.8, fy + 2.9], [0.35, fy + 2.7], [0.35, fy + 2.1], [0.95, fy + 1.9], [0.95, fy + 1.2], [0.35, fy + 1.0], [0.35, fy + 0.4], [0.6, fy], [1.1, fy - 0.4], [1.35, fy - 0.8]].map(p => ({ r: p[0], y: p[1], g: 'gold', c: COL.gold }));
+  lathe(mb, C, fin, 32);
+  return fy + 8.4;
+}
+function chhatri(mb, x, z, y0, R, col) {
+  const s = R / 4.0;
+  cyl(mb, 'marble', x, z, y0, y0 + 0.8 * s, R + 0.6 * s, R + 0.5 * s, 8, COL.marble, true, false);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + PI / 8, cx = x + Math.cos(a) * R, cz = z + Math.sin(a) * R; cyl(mb, 'marble', cx, cz, y0 + 0.8 * s, y0 + 1.3 * s, 0.45 * s + 0.1, 0.4 * s + 0.1, 8, COL.marble, false, false); cyl(mb, 'marble', cx, cz, y0 + 1.3 * s, y0 + 5.4 * s, 0.32 * s + 0.08, 0.28 * s + 0.08, 8, COL.marble, false, false); cyl(mb, 'marble', cx, cz, y0 + 5.4 * s, y0 + 5.9 * s, 0.4 * s + 0.1, 0.45 * s + 0.1, 8, COL.marble, false, false); }
+  cyl(mb, 'marble', x, z, y0 + 5.9 * s, y0 + 6.7 * s, R + 0.5 * s, R + 0.4 * s, 16, COL.marble, true, false);
+  const ring = latheSmooth(mb, [x, z], [[R * 0.85, y0 + 6.7 * s], [R * 0.82, y0 + 7.2 * s], [R * 0.78, y0 + 7.9 * s]], 32, 'marble', col, 3, null, 1);
+  latheSmooth(mb, [x, z], [[R * 0.78, y0 + 7.9 * s], [R * 0.92, y0 + 8.6 * s], [R * 0.98, y0 + 9.7 * s], [R * 0.95, y0 + 11.1 * s], [R * 0.8, y0 + 12.6 * s], [R * 0.55, y0 + 13.8 * s], [R * 0.32, y0 + 14.7 * s], [R * 0.16, y0 + 15.1 * s], [R * 0.11, y0 + 15.4 * s]], 32, 'dome', col, 4, ring, 1);
+  const fy = y0 + 15.2 * s, f = [[0.0, fy + 2.3 * s], [0.06, fy + 2.0 * s], [0.3, fy + 1.75 * s], [0.12, fy + 1.5 * s], [0.28, fy + 1.25 * s], [0.08, fy + 1.0 * s], [0.45, fy + 0.8 * s], [0.42, fy + 0.45 * s], [0.55, fy + 0.2 * s], [0.55, fy - 0.1 * s]].map(p => ({ r: p[0] * 1.3, y: p[1], g: 'gold', c: COL.gold }));
+  lathe(mb, [x, z], f, 16);
+  return fy + 2.3 * s;
+}
+function minaret(mb, x, z, y0) {
+  cyl(mb, 'marble', x, z, y0, y0 + 1.2, 3.6, 3.5, 8, COL.marble, true, false);
+  cyl(mb, 'marble', x, z, y0 + 1.2, y0 + 2.0, 3.2, 3.0, 8, COL.marble, true, false);
+  const rAt = y => 2.55 - (y - 12) * 0.0375;
+  for (const [a, b] of [[12, 21.5], [22.5, 31.5], [32.5, 41.5], [42.5, 46]]) latheSmooth(mb, [x, z], [[rAt(a), a], [rAt((a + b) / 2), (a + b) / 2], [rAt(b), b]], 32, 'marble', COL.marble, 3, null, 1);
+  // balcony rings: floor with a chamfered soffit, rail posts and a rail, all on the shaft axis
+  for (const yb of [22, 32, 42, 46]) {
+    lathe(mb, [x, z], [{ r: 3.05, y: yb + 0.45, g: 'coping', c: COL.coping }, { r: 3.05, y: yb + 0.05, g: 'coping', c: COL.coping }, { r: 2.3, y: yb - 0.6, g: 'coping', c: COL.marbleShade }], 32);
+    cyl(mb, 'coping', x, z, yb + 0.44, yb + 0.45, 3.05, 3.05, 32, COL.coping, true, false);
+    for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; cyl(mb, 'marble', x + Math.cos(a) * 2.85, z + Math.sin(a) * 2.85, yb + 0.45, yb + 1.25, 0.07, 0.06, 5, COL.marble, false, false); }
+    cyl(mb, 'marble', x, z, yb + 1.25, yb + 1.38, 2.95, 2.95, 32, COL.marble, true, false);
+  }
+  // kiosk: eight columns on the top platform, drum, bulbous crown, finial
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, cx = x + Math.cos(a) * 1.75, cz = z + Math.sin(a) * 1.75; cyl(mb, 'marble', cx, cz, 46.45, 49.6, 0.24, 0.2, 8, COL.marble, false, false); cyl(mb, 'marble', cx, cz, 49.2, 49.6, 0.3, 0.34, 8, COL.marble, false, false); }
+  const drum = latheSmooth(mb, [x, z], [[1.95, 49.6], [2.05, 50.0], [2.0, 50.6]], 32, 'marble', COL.marble, 3, null, 1);
+  latheSmooth(mb, [x, z], [[2.0, 50.6], [2.35, 51.3], [2.42, 52.3], [2.15, 53.6], [1.55, 54.7], [0.85, 55.4], [0.45, 55.7], [0.3, 56.0]], 32, 'dome', COL.marble, 4, drum, 1);
+  lathe(mb, [x, z], [[0.0, 58.6], [0.06, 58.3], [0.26, 58.0], [0.1, 57.7], [0.3, 57.4], [0.12, 57.1], [0.5, 56.9], [0.42, 56.4], [0.3, 56.0]].map(p => ({ r: p[0], y: p[1], g: 'gold', c: COL.gold })), 16);
+}
+function stairs(mb, cx, cz, dir, y0, y1, width, steps, tread) {  // dir: [dx, dz] outward direction of the descent
+  const rise = (y1 - y0) / steps; const ang = Math.atan2(dir[1], dir[0]);
+  for (let k = 0; k < steps; k++) { const run = tread * (steps - k); const mid = tread * (steps - k) / 2; box(mb, 'marble', cx + dir[0] * mid, cz + dir[1] * mid, run, width, y0, y1 - rise * k, COL.marble, ang, true, false, 1); }
+}
+function buildMausoleum(mb) {
+  // marble plinth with moulded profile, top, and stairs on four sides
+  const sq = [[-PLINTH, MAUS_Z - PLINTH], [PLINTH, MAUS_Z - PLINTH], [PLINTH, MAUS_Z + PLINTH], [-PLINTH, MAUS_Z + PLINTH]], nn = curveNormals(sq);
+  sweepProfile(mb, sq, nn, [{ o: 0, y: PLINTH_Y, g: 'plinthTop', c: COL.plinthTop }, { o: 0.7, y: PLINTH_Y - 0.2, g: 'marble', c: COL.marble }, { o: 0.7, y: PLINTH_Y - 0.6, c: COL.marble }, { o: 0.2, y: PLINTH_Y - 1.0, c: COL.marbleShade }, { o: 0.2, y: TERRACE_Y + 1.2, c: COL.marble }, { o: 0.6, y: TERRACE_Y + 0.8, c: COL.marble }, { o: 0.6, y: TERRACE_Y, c: COL.marbleShade }], 0.2);
+  capUp(mb, 'plinthTop', sq, triangulate(sq), PLINTH_Y, COL.plinthTop, q => [q[0] * 0.2, q[1] * 0.2]);
+  stairs(mb, 0, MAUS_Z - PLINTH - 0.6, [0, -1], TERRACE_Y, PLINTH_Y, 12, 12, 0.7); stairs(mb, 0, MAUS_Z + PLINTH + 0.6, [0, 1], TERRACE_Y, PLINTH_Y, 12, 12, 0.7);
+  stairs(mb, -PLINTH - 0.6, MAUS_Z, [-1, 0], TERRACE_Y, PLINTH_Y, 12, 12, 0.7); stairs(mb, PLINTH + 0.6, MAUS_Z, [1, 0], TERRACE_Y, PLINTH_Y, 12, 12, 0.7);
+  buildChamberBlock(mb);
+  const apex = buildDrumDome(mb);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) chhatri(mb, sx * 19, MAUS_Z + sz * 19, ROOF_Y, 4.0, COL.marble);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) minaret(mb, sx * 40, MAUS_Z + sz * 40, PLINTH_Y);
+  return apex;
+}
+// practicals: eight floodlight boxes on the plinth top aimed at the tomb, lit only at night
+function tombFloodlights(mb, lampList) {
+  const spots = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) spots.push([sx * 35, MAUS_Z + sz * 35, -sx, -sz]);
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) spots.push([sx * 12, MAUS_Z + sz * 43, 0, -sz]);
+  for (const [x, z, ax, az] of spots) {
+    const yaw = Math.atan2(az, ax);
+    box(mb, 'dark', x, z, 0.7, 0.5, PLINTH_Y, PLINTH_Y + 0.55, COL.lampDark, yaw, true, true);
+    const fx = x + ax * 0.28, fz = z + az * 0.28; box(mb, 'lamp', fx, fz, 0.5, 0.12, PLINTH_Y + 0.3, PLINTH_Y + 0.5, COL.lamp, yaw, false, false);
+    lampList.push([x, PLINTH_Y + 1.2, z, 3.2]);
+  }
+}
+
+// ---------------------------------------------------------------- companion buildings: mosque (west), jawab (east), great gate (south), forecourt, wall turrets
+function smallDome(mb, x, z, r, y0, k) {
+  const drum = latheSmooth(mb, [x, z], [[r * 1.04, y0 - 0.2], [r * 0.98, y0 + 0.4], [r * 0.95, y0 + 1.9 * k]], 40, 'sand', COL.sand, 3, null, 1);
+  latheSmooth(mb, [x, z], [[r * 0.95, y0 + 1.9 * k], [r * 1.08, y0 + 2.6 * k], [r * 1.12, y0 + 3.8 * k], [r * 1.03, y0 + 5.6 * k], [r * 0.82, y0 + 7.3 * k], [r * 0.52, y0 + 8.6 * k], [r * 0.25, y0 + 9.3 * k], [r * 0.13, y0 + 9.6 * k]], 40, 'dome', COL.marble, 4, drum, 1);
+  const fy = y0 + 9.5 * k; lathe(mb, [x, z], [[0.0, fy + 2.4 * k], [0.06, fy + 2.1 * k], [0.28, fy + 1.85 * k], [0.1, fy + 1.6 * k], [0.3, fy + 1.35 * k], [0.1, fy + 1.1 * k], [0.5, fy + 0.9 * k], [0.42, fy + 0.45 * k], [0.5, fy + 0.1 * k], [0.5, fy - 0.3 * k]].map(p => ({ r: p[0], y: p[1], g: 'gold', c: COL.gold })), 16);
+}
+function companion(mb, cx, front) {  // front: +1 → facade faces +x (mosque, west of the tomb); −1 → faces −x (jawab, east)
+  const cz = MAUS_Z, hw = 10, hd = 23;
+  slab(mb, 'sandPave', cx - hw - 2, cz - hd - 2, cx + hw + 2, cz + hd + 2, TERRACE_Y, TERRACE_Y + 1.2, COL.sand);
+  const y0 = TERRACE_Y + 1.2, y1 = 17;
+  const fp = [[cx - hw, cz - hd], [cx + hw, cz - hd], [cx + hw, cz + hd], [cx - hw, cz + hd]];
+  for (let i = 0; i < 4; i++) {
+    const { O, Rt, N, W } = edgeFrame(fp, i), isFront = Math.abs(N[0] * front - 1) < 1e-6;
+    if (isFront) {
+      archPanel(mb, O, Rt, N, 17, 29, y0, 19.5, { w: 7, h: 6.5, sy: 11.5, sy0: y0, n: 10, bulge: 0.2 }, { proj: 1.0, depth: 3.2, gFace: 'framed', colFace: COL.sand, door: { w: 3.6, h: 3.6, sy: 8.6, depth: 1.2 }, gBack: 'framed' });
+      const Fp = [O[0] + N[0], 0, O[2] + N[2]];
+      for (const x of [17, 29]) { const a = [O[0] + Rt[0] * x, y0, O[2] + Rt[2] * x], b = [Fp[0] + Rt[0] * x, y0, Fp[2] + Rt[2] * x]; mb.quadN('sand', [a[0], y0, a[2]], [b[0], y0, b[2]], [b[0], 19.5, b[2]], [a[0], 19.5, a[2]], [Rt[0] * (x === 17 ? -1 : 1), 0, Rt[2] * (x === 17 ? -1 : 1)], COL.sand); }
+      mb.quadN('sand', [O[0] + Rt[0] * 17, 19.5, O[2] + Rt[2] * 17], [O[0] + Rt[0] * 29, 19.5, O[2] + Rt[2] * 29], [Fp[0] + Rt[0] * 29, 19.5, Fp[2] + Rt[2] * 29], [Fp[0] + Rt[0] * 17, 19.5, Fp[2] + Rt[2] * 17], [0, 1, 0], COL.sand);
+      for (const [b0, b1] of [[0, 8.5], [8.5, 17], [29, 37.5], [37.5, 46]]) archPanel(mb, O, Rt, N, b0, b1, y0, y1, { w: 4.6, h: 5.0, sy: 10.5, sy0: y0 + 1.0, n: 8 }, { depth: 1.0, gFace: 'framed', colFace: COL.sand });
+    } else { const nb = W > 30 ? 3 : 2, bw = W / nb;
+      for (let k = 0; k < nb; k++) archPanel(mb, O, Rt, N, k * bw, (k + 1) * bw, y0, y1, { w: 4.6, h: 5.0, sy: 10.5, sy0: y0 + 1.0, n: 8 }, { depth: 1.0, gFace: 'framed', colFace: COL.sand }); }
+  }
+  const NN = curveNormals(fp);
+  sweepProfile(mb, fp, NN, [{ o: 0, y: 18.2, g: 'sand', c: COL.sandLight }, { o: 0.4, y: 18.2, c: COL.sandLight }, { o: 0.4, y: 17.5, c: COL.sandLight }, { o: 0.7, y: 17.3, c: COL.sandLight }, { o: 0.7, y: 17.0, c: COL.sandLight }, { o: 0, y: 16.7, c: COL.sand }], 0.2);
+  const inner = offsetCurve(fp, -0.35); capUp(mb, 'sandPave', inner, triangulate(inner), 17.0, COL.sand);
+  merlons(mb, 'sand', fp.map(p => [p[0], p[1]]), 18.2, 0.7, 1.0, 0.45, COL.sandLight, 1.8, true);
+  smallDome(mb, cx, cz, 5.3, 17.0, 1.0); smallDome(mb, cx, cz - 13.5, 2.9, 17.0, 0.55); smallDome(mb, cx, cz + 13.5, 2.9, 17.0, 0.55);
+}
+function greatGate(mb) {
+  const cz = -144.25, hw = 20, hd = 6.75, y0 = 0.5, y1 = 18;
+  for (const s of [-1, 1]) slab(mb, 'sandPave', s > 0 ? CH_HW + COPING_W : -(hw + 1), cz - hd - 0.5, s > 0 ? hw + 1 : -(CH_HW + COPING_W), cz + hd + 0.5, 0, y0, COL.sand);
+  const fp = [[-hw, cz - hd], [hw, cz - hd], [hw, cz + hd], [-hw, cz + hd]];
+  for (let i = 0; i < 4; i++) {
+    const { O, Rt, N, W } = edgeFrame(fp, i), isNS = Math.abs(N[2]) > 0.5;
+    if (isNS) { const north = N[2] > 0;
+      archPanel(mb, O, Rt, N, 13, 27, y0, 21.5, { w: 10, h: 9.5, sy: 8.5, sy0: y0, n: 12, bulge: 0.3 }, north ? { proj: 1.2, depth: 15.9, gFace: 'framed', colFace: COL.sand, through: true, noSill: true } : { proj: 1.2, depth: 0, gFace: 'framed', colFace: COL.sand });
+      const Fp = [O[0] + N[0] * 1.2, 0, O[2] + N[2] * 1.2];
+      for (const x of [13, 27]) { const a = [O[0] + Rt[0] * x, y0, O[2] + Rt[2] * x], b = [Fp[0] + Rt[0] * x, y0, Fp[2] + Rt[2] * x]; mb.quadN('sand', [a[0], y0, a[2]], [b[0], y0, b[2]], [b[0], 21.5, b[2]], [a[0], 21.5, a[2]], [Rt[0] * (x === 13 ? -1 : 1), 0, Rt[2] * (x === 13 ? -1 : 1)], COL.sand); }
+      mb.quadN('sand', [O[0] + Rt[0] * 13, 21.5, O[2] + Rt[2] * 13], [O[0] + Rt[0] * 27, 21.5, O[2] + Rt[2] * 27], [Fp[0] + Rt[0] * 27, 21.5, Fp[2] + Rt[2] * 27], [Fp[0] + Rt[0] * 13, 21.5, Fp[2] + Rt[2] * 13], [0, 1, 0], COL.sand);
+      for (const [b0, b1] of [[0, 13], [27, 40]]) { archPanel(mb, O, Rt, N, b0, b1, y0, 10.5, { w: 5, h: 5.0, sy: 5.0, sy0: y0 + 1.5, n: 8 }, { depth: 1.0, gFace: 'framed', colFace: COL.sand }); archPanel(mb, O, Rt, N, b0, b1, 10.5, y1, { w: 5, h: 4.4, sy: 12.6, sy0: 11.6, n: 8 }, { depth: 1.0, gFace: 'framed', colFace: COL.sand }); }
+    } else { archPanel(mb, O, Rt, N, 0, W, y0, 10.5, { w: 5.5, h: 5.0, sy: 5.0, sy0: y0 + 1.5, n: 8 }, { depth: 1.0, gFace: 'framed', colFace: COL.sand }); archPanel(mb, O, Rt, N, 0, W, 10.5, y1, { w: 5.5, h: 4.4, sy: 12.6, sy0: 11.6, n: 8 }, { depth: 1.0, gFace: 'framed', colFace: COL.sand }); }
+  }
+  const NN = curveNormals(fp);
+  sweepProfile(mb, fp, NN, [{ o: 0, y: 19.2, g: 'sand', c: COL.sandLight }, { o: 0.4, y: 19.2, c: COL.sandLight }, { o: 0.4, y: 18.5, c: COL.sandLight }, { o: 0.7, y: 18.3, c: COL.sandLight }, { o: 0.7, y: 18.0, c: COL.sandLight }, { o: 0, y: 17.7, c: COL.sand }], 0.2);
+  const inner = offsetCurve(fp, -0.35); capUp(mb, 'sandPave', inner, triangulate(inner), 18.0, COL.sand);
+  merlons(mb, 'sand', fp.map(p => [p[0], p[1]]), 19.2, 0.7, 1.0, 0.45, COL.sandLight, 1.8, true);
+  for (const sx of [-1, 1]) for (const dz of [-3.4, 3.4]) chhatri(mb, sx * 15, cz + dz, 18.0, 2.3, COL.marble);
+  guldasta(mb, 0, cz, 18.0, 0.9);
+}
+function turret(mb, x, z, y0, r, h) { cyl(mb, 'sand', x, z, y0, y0 + h, r, r * 0.92, 8, COL.sand, true, false); chhatri(mb, x, z, y0 + h, r * 0.78, COL.marble); }
+function forecourt(mb) {
+  const wt = 2.5, X = FORE_X - wt, Z = FORE_Z0 + wt;
+  gardenWall(mb, [X, Z], [X, -151.5], wt, 0, 3.0, 8, 3.5, 2.0, 1.2, 0.25, 2.5);
+  gardenWall(mb, [-X, -151.5], [-X, Z], wt, 0, 3.0, 8, 3.5, 2.0, 1.2, 0.25, 2.5);
+  gardenWall(mb, [-X, Z], [-8, Z], wt, 0, 3.0, 8, 3.5, 2.0, 1.2, 0.25, 2.5);
+  gardenWall(mb, [8, Z], [X, Z], wt, 0, 3.0, 8, 3.5, 2.0, 1.2, 0.25, 2.5);
+  // south entry portal with a vaulted passage
+  const zc = FORE_Z0 + 1.25, fp = [[-8, zc - 2.5], [8, zc - 2.5], [8, zc + 2.5], [-8, zc + 2.5]];
+  for (let i = 0; i < 4; i++) { const { O, Rt, N, W } = edgeFrame(fp, i); const north = N[2] > 0, isNS = Math.abs(N[2]) > 0.5;
+    if (isNS) archPanel(mb, O, Rt, N, 0, W, 0, 11, { w: 6, h: 5.0, sy: 5.0, sy0: 0, n: 10, bulge: 0.15 }, north ? { proj: 0.8, depth: 6.6, gFace: 'framed', colFace: COL.sand, through: true, noSill: true } : { proj: 0.8, depth: 0, gFace: 'framed', colFace: COL.sand });
+    else { mb.quadN('sand', [O[0], 0, O[2]], [O[0] + Rt[0] * W, 0, O[2] + Rt[2] * W], [O[0] + Rt[0] * W, 11, O[2] + Rt[2] * W], [O[0], 11, O[2]], N, COL.sand); } }
+  const inner = offsetCurve(fp, -0.3); capUp(mb, 'sandPave', inner, triangulate(inner), 11, COL.sand);
+  const NN = curveNormals(fp); sweepProfile(mb, fp, NN, [{ o: 0, y: 11.8, g: 'sand', c: COL.sandLight }, { o: 0.4, y: 11.8, c: COL.sandLight }, { o: 0.4, y: 11.3, c: COL.sandLight }, { o: 0, y: 11.0, c: COL.sand }], 0.2);
+  for (const sx of [-1, 1]) turret(mb, sx * X, Z, 0, 2.3, 5.2);
+}
+function buildCompanions(mb) { companion(mb, -70, 1); companion(mb, 70, -1); greatGate(mb); forecourt(mb); for (const sx of [-1, 1]) for (const sz of [-1, 1]) turret(mb, sx * 147, sz * 137, 0, 2.8, 7); }
+
+// ---------------------------------------------------------------- planting: formal cypress rows along the walks, broadleaf trees on the margins and the far bank
+function cypress(mb, x, z, h, seed) {
+  const r = mulberry32(seed), s = h / 12;
+  cyl(mb, 'trunk', x, z, 0, 1.8 * s, 0.24 * s, 0.16 * s, 6, COL.trunk, false, false);
+  // branching masses: a tapering spire with a noisy silhouette and a fine leader
+  const ctrl = [[0.06, 1.2], [1.15, 2.4], [1.65, 4.2], [1.55, 6.2], [1.15, 8.2], [0.62, 10.0], [0.22, 11.4], [0.02, 12.4]].map(p => [p[0] * s, p[1] * s]);
+  latheSmooth(mb, [x, z], ctrl, 10, 'cypress', COL.cypress, 3, null, 1, (i, k) => (hash2i(seed + i * 7, k * 13) - 0.5) * 0.45);
+  // fine outer sprays: thin fins tilted up and outward from the mass
+  for (let i = 0; i < 9; i++) { const a = r() * TAU, y = (2.2 + r() * 7.6) * s, L = (1.0 + r() * 0.9) * s, w = 0.3 * s; const rad = (1.35 - (y / s - 2.2) * 0.12) * s;
+    const bx = x + Math.cos(a) * rad * 0.6, bz = z + Math.sin(a) * rad * 0.6, tipx = x + Math.cos(a) * (rad + L), tipz = z + Math.sin(a) * (rad + L), tipy = y + L * 0.45, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+    mb.quad('cypressSpray', [bx + px, y - 0.05, bz + pz], [bx - px, y - 0.05, bz - pz], [tipx - px * 0.3, tipy, tipz - pz * 0.3], [tipx + px * 0.3, tipy, tipz + pz * 0.3], [0, 1, 0], COL.cypressLight, [[0, 0], [1, 0], [1, 1], [0, 1]]); }
+}
+function buildCypresses(mb) {
+  let seed = 1000;
+  for (const s of [-1, 1]) for (let k = 0; k < 44; k++) { const z = -129 + k * 6; if (Math.abs(z) < 17) continue; cypress(mb, s * 13.4, z + (hash2i(seed, 3) - 0.5) * 0.6, 10.5 + hash2i(seed, 5) * 2.5, seed++); }
+  for (const s of [-1, 1]) for (let k = 0; k < 47; k++) { const x = -138 + k * 6; if (Math.abs(x) < 17) continue; cypress(mb, x + (hash2i(seed, 3) - 0.5) * 0.6, s * 13.4, 10.5 + hash2i(seed, 5) * 2.5, seed++); }
+}
+function broadleaf(mb, x, z, h, seed) {
+  const s = h / 10;
+  cyl(mb, 'trunk', x, z, 0, 4.4 * s, 0.5 * s, 0.38 * s, 7, COL.trunk, true, false);
+  const ctrl = [[0.12, 3.4], [2.6, 4.6], [4.4, 6.2], [5.0, 7.6], [4.2, 9.2], [2.6, 10.3], [0.8, 10.9], [0.05, 11.3]].map(p => [p[0] * s, p[1] * s]);
+  latheSmooth(mb, [x, z], ctrl, 12, 'broadleaf', COL.broad, 3, null, 1, (i, k) => (hash2i(seed + i * 5, k * 11) - 0.5) * 0.55);
+}
+function buildMarginTrees(mb) {
+  let seed = 5000;
+  for (const s of [-1, 1]) for (const x of [166, 188]) for (let z = -190; z <= 340; z += 30) broadleaf(mb, s * x + (hash2i(seed, 1) - 0.5) * 6, z + (hash2i(seed, 2) - 0.5) * 6, 8 + hash2i(seed, 3) * 4, seed++);
+  for (const z of [330, 350]) for (let x = -180; x <= 180; x += 30) broadleaf(mb, x + (hash2i(seed, 1) - 0.5) * 8, z + (hash2i(seed, 2) - 0.5) * 4, 7 + hash2i(seed, 3) * 4, seed++);
+  for (const s of [-1, 1]) for (const z of [-200, -186]) broadleaf(mb, s * 105, z, 8 + hash2i(seed, 3) * 3, seed++);
+}
+
+// ---------------------------------------------------------------- life: visitors on the walks and terrace, a boat on the Yamuna, a photographer by the channel, pigeons over the dome
+const SHIRTS = [[0.92, 0.92, 0.95], [0.85, 0.2, 0.2], [0.2, 0.35, 0.7], [0.95, 0.85, 0.4], [0.3, 0.6, 0.35], [0.9, 0.5, 0.2], [0.75, 0.3, 0.5], [0.25, 0.25, 0.3], [0.95, 0.6, 0.65], [0.6, 0.7, 0.85], [0.98, 0.98, 0.98], [0.5, 0.4, 0.6], [0.95, 0.75, 0.3], [0.4, 0.55, 0.55]].map(c => lin(c));
+const people = [];
+const WALKS = [];
+for (const s of [-1, 1]) for (const [a, b] of [[-130, -17], [17, 130]]) WALKS.push({ p: [[s * 7.6, a], [s * 7.6, b]], y: WALK_Y });
+for (const s of [-1, 1]) for (const [a, b] of [[-145, -17], [17, 145]]) WALKS.push({ p: [[a, s * 7.6], [b, s * 7.6]], y: WALK_Y });
+for (const s of [-1, 1]) WALKS.push({ p: [[s * 57, 152], [s * 57, 238]], y: TERRACE_Y });
+for (const s of [-1, 1]) WALKS.push({ p: [[-30, MAUS_Z + s * 33], [30, MAUS_Z + s * 33]], y: PLINTH_Y });
+for (const s of [-1, 1]) WALKS.push({ p: [[s * 11, -161.5], [s * 55, -161.5]], y: WALK_Y });
+for (const s of [-1, 1]) WALKS.push({ p: [[s * 7.6, -172], [s * 7.6, -156]], y: WALK_Y });
+function personGeom(mb, inst, shirt, skin) {
+  const pants = lin([0.22, 0.24, 0.32]);
+  cyl(mb, 'people', 0, -0.1, 0.02, 0.8, 0.075, 0.07, 6, pants, false, false, 1, inst);
+  cyl(mb, 'people', 0, 0.1, 0.02, 0.8, 0.075, 0.07, 6, pants, false, false, 1, inst);
+  cyl(mb, 'people', 0, 0, 0.78, 1.42, 0.21, 0.17, 8, shirt, true, false, 1, inst);
+  cyl(mb, 'people', 0, 0, 1.42, 1.68, 0.13, 0.11, 8, skin, true, false, 1, inst);
+}
+function makeWalkers(mbI) {
+  let ci = 0;
+  for (const w of WALKS) { if (rnd() < 0.3 && Math.abs(w.p[0][0]) > 20) continue; const L = Math.hypot(w.p[1][0] - w.p[0][0], w.p[1][1] - w.p[0][1]); const path = { k: 'line', p: w.p, L: curveLengths(w.p, false), y: w.y, len: L }; const span = Math.min(34, L - 4), P = span > 20 ? 96 : 48;
+    const inst = people.length; people.push({ path, L: span, P, s0: 2 + rnd() * Math.max(1, L - 4 - span), phi0: rnd(), inst, scale: 1 });
+    personGeom(mbI, inst, SHIRTS[ci++ % SHIRTS.length], lin([0.82 + rnd() * 0.12, 0.62 + rnd() * 0.2, 0.5 + rnd() * 0.2])); }
+  return people.length;
+}
+function boatGeom(mb, inst) {
+  const k = 0.62, hull = ensureCCW([[4.5, 0], [2.5, 1.4], [-3.5, 1.5], [-4.5, 0], [-3.5, -1.5], [2.5, -1.4]].map(p => [p[0] * k, p[1] * k]));
+  extrudeWalls(mb, 'people', hull, -0.25, 0.55, COL.wood, 0, inst); capUp(mb, 'people', hull, triangulate(hull), 0.55, lin([0.5, 0.38, 0.24]), null, inst);
+  for (const x of [-1.6, 1.6]) for (const z of [-0.6, 0.6]) cyl(mb, 'people', x * k, z, 0.55, 0.95, 0.05, 0.05, 5, COL.wood, false, false, 1, inst);
+  box(mb, 'people', 0, 0, 3.4 * k, 2.0 * k, 0.95, 1.0, COL.wood, 0, true, true, 1, inst);
+  cyl(mb, 'people', 1.7 * k, 0, 1.0, 1.55, 0.17, 0.15, 8, lin([0.92, 0.9, 0.86]), true, false, 1, inst); cyl(mb, 'people', 1.7 * k, 0, 1.55, 1.78, 0.11, 0.1, 8, lin([0.6, 0.42, 0.3]), true, false, 1, inst);
+  limb(mb, 'people', [1.7 * k, 1.42, 0.1], [3.0 * k, 1.2, 0.9], 0.04, 0.035, 5, lin([0.92, 0.9, 0.86]), inst); // an oar
+}
+const BOAT = { inst: -1, z: 278, L: 60, P: 96 };
+function makeBoat(mbI) { BOAT.inst = people.length; boatGeom(mbI, BOAT.inst); return 1; }
+function setXf(xf, i, x, y, z, yaw, pitch, roll, scale) { xf[i * 8] = x; xf[i * 8 + 1] = y; xf[i * 8 + 2] = z; xf[i * 8 + 3] = yaw; xf[i * 8 + 4] = pitch; xf[i * 8 + 5] = roll; xf[i * 8 + 6] = scale; xf[i * 8 + 7] = 0; }
+function updateLife(T, xf) {
+  for (const p of people) {
+    const phi = (T / p.P + p.phi0) % 1; const tri = (1 - Math.cos(TAU * phi)) / 2; const s = p.s0 + p.L * tri;
+    const q = pointAt(p.path.p, p.path.L, s); const sw = Math.sin(TAU * phi); const fwd = sw > 0; const turn = 1 - smoothstep(0, 0.35, Math.abs(sw));
+    const u = fwd ? turn * 0.5 : 1 - turn * 0.5; const bob = 0.02 * Math.abs(Math.sin(s * 2.3));
+    setXf(xf, p.inst, q[0], p.path.y + bob, q[1], q[2] + PI * u, 0, 0.015 * Math.sin(s * 1.15), 1);
+  }
+  // boat: rows east then west along the Yamuna, turning in place before heading back
+  const phi = (T / BOAT.P + 0.2) % 1; const tri = (1 - Math.cos(TAU * phi)) / 2; const x = -BOAT.L / 2 + BOAT.L * tri; const sw = Math.sin(TAU * phi); const fwd = sw > 0; const turn = 1 - smoothstep(0, 0.3, Math.abs(sw));
+  const u = fwd ? turn * 0.5 : 1 - turn * 0.5;
+  setXf(xf, BOAT.inst, x, RIVER_Y + 0.02 * Math.sin(TAU * 14 * T / 96), BOAT.z, PI * u, 0.02 * Math.sin(TAU * 20 * T / 96 + 1), 0.03 * Math.sin(TAU * 26 * T / 96 + 2), 1);
+}
+// ---------------------------------------------------------------- the photographer: a small dynamic mesh rebuilt every frame (feet planted, arms articulate)
+const photoMB = new MB(); const PHOTO_POS = [PHOTO[0], WALK_Y, PHOTO[1]];
+function headMesh(mb, c, pitch) {
+  latheSmooth(mb, [c[0], c[2]], [[0.02, c[1] - 0.11], [0.08, c[1] - 0.08], [0.11, c[1] - 0.01], [0.105, c[1] + 0.06], [0.07, c[1] + 0.1], [0.02, c[1] + 0.12]], 10, 'people', COL.skin, 2, null, 1);
+  latheSmooth(mb, [c[0], c[2] - pitch * 0.12], [[0.1, c[1] + 0.025], [0.11, c[1] + 0.05], [0.08, c[1] + 0.1], [0.02, c[1] + 0.125]], 10, 'people', COL.hair, 2, null, 1);
+  box(mb, 'people', c[0], c[2] + 0.11, 0.03, 0.04, c[1] - 0.01 + pitch * 0.06, c[1] + 0.02 + pitch * 0.06, COL.skin, 0, false, false);
+}
+function gesture(T) {  // 16 s cycle: raise (0–1.5), hold (1.5–9), lower (9–10.5), rest and check the camera (10.5–16)
+  const tc = ((T % 16) + 16) % 16; let k;
+  if (tc < 1.5) k = smoothstep(0, 1.5, tc); else if (tc < 9) k = 1; else if (tc < 10.5) k = 1 - smoothstep(9, 10.5, tc); else k = 0;
+  const check = smoothstep(10.5, 12, tc) * (1 - smoothstep(14, 15.5, tc));
+  return { k, headPitch: k * 0.24 - check * 0.32 };
+}
+function buildPhotographer(T) {
+  const mb = photoMB; mb.v.length = 0; mb.groups.clear();
+  const { k, headPitch } = gesture(T); const breathe = 0.012 * Math.sin(TAU * T / 4);
+  const bx = PHOTO_POS[0], by = PHOTO_POS[1], bz = PHOTO_POS[2];
+  for (const s of [-1, 1]) { cyl(mb, 'people', bx + s * 0.11, bz, by, by + 0.86, 0.085, 0.075, 6, COL.pants, false, false); box(mb, 'people', bx + s * 0.11, bz + 0.07, 0.12, 0.3, by, by + 0.07, COL.dark, 0, true, false); }
+  cyl(mb, 'people', bx, bz, by + 0.84, by + 1.42 + breathe, 0.19, 0.17, 8, COL.shirt, true, false);
+  cyl(mb, 'people', bx, bz, by + 1.42 + breathe, by + 1.5 + breathe, 0.055, 0.05, 6, COL.skin, false, false);
+  headMesh(mb, [bx, by + 1.62 + breathe, bz], headPitch);
+  for (const s of [-1, 1]) {
+    const sh = [bx + s * 0.22, by + 1.4 + breathe, bz];
+    const elH = [bx + s * 0.26, by + 1.12 + breathe, bz + 0.02], hdH = [bx + s * 0.24, by + 0.82 + breathe, bz + 0.08];
+    const elU = [bx + s * 0.31, by + 1.24 + breathe, bz + 0.12], hdU = [bx + s * 0.10, by + 1.56 + breathe, bz + 0.30];
+    const el = mix3(elH, elU, k), hd = mix3(hdH, hdU, k);
+    limb(mb, 'people', sh, el, 0.055, 0.045, 6, COL.shirt); limb(mb, 'people', el, hd, 0.045, 0.035, 6, COL.skin);
+    cyl(mb, 'people', hd[0], hd[2], hd[1] - 0.04, hd[1] + 0.04, 0.04, 0.04, 6, COL.skin, true, true);
+  }
+  const cy = mix(by + 0.95, by + 1.58, k) + breathe, cz = bz + mix(0.2, 0.34, k);
+  box(mb, 'people', bx, cz, 0.15, 0.07, cy - 0.04, cy + 0.05, COL.camera, 0, true, true);
+  limb(mb, 'dark', [bx, cy, cz + 0.035], [bx, cy, cz + 0.085], 0.026, 0.03, 8, COL.dark, 0, true);
+}
+// ---------------------------------------------------------------- pigeons: a small dynamic mesh rebuilt each frame
+const birds = [{ r: 28, h: 84, phi: 0.1, P: 48 }, { r: 36, h: 90, phi: 0.45, P: 96 }, { r: 22, h: 80, phi: 0.7, P: 48 }, { r: 44, h: 96, phi: 0.85, P: 96 }, { r: 30, h: 88, phi: 0.3, P: 96 }];
+const birdData = new Float32Array(birds.length * 40 * STRIDE), birdIdx = (() => { const idx = []; for (let b = 0; b < birds.length; b++) { const base = b * 40; for (let q = 0; q < 10; q++) { const v = base + q * 4; idx.push(v, v + 1, v + 2, v, v + 2, v + 3); } } return new Uint32Array(idx); })();
+function updateBirds(T) {
+  let o = 0; const put = (p, n, c) => { birdData[o] = p[0]; birdData[o + 1] = p[1]; birdData[o + 2] = p[2]; birdData[o + 3] = n[0]; birdData[o + 4] = n[1]; birdData[o + 5] = n[2]; birdData[o + 6] = c[0]; birdData[o + 7] = c[1]; birdData[o + 8] = c[2]; birdData[o + 9] = 0; birdData[o + 10] = 0; birdData[o + 11] = 0; o += STRIDE; };
+  const white = lin([0.55, 0.55, 0.58]), grey = lin([0.3, 0.3, 0.33]), dark = lin([0.12, 0.12, 0.14]);
+  for (const b of birds) {
+    const a = TAU * T / b.P + b.phi; const cx = Math.cos(a) * b.r, cz = MAUS_Z + Math.sin(a) * b.r, cy = b.h + 2 * Math.sin(TAU * T / 24 + b.phi);
+    const fwd = norm([-Math.sin(a), 0, Math.cos(a)]), right = [fwd[2], 0, -fwd[0]], up = [0, 1, 0];
+    const P = (f, r, u) => [cx + fwd[0] * f + right[0] * r, cy + u, cz + fwd[2] * f + right[2] * r];
+    const corners = [[0.3, 0.09, 0.04], [0.3, -0.09, 0.04], [-0.3, -0.09, 0.04], [-0.3, 0.09, 0.04], [0.3, 0.09, -0.06], [0.3, -0.09, -0.06], [-0.3, -0.09, -0.06], [-0.3, 0.09, -0.06]].map(c => P(c[0], c[1], c[2]));
+    const faces = [[0, 1, 2, 3, up], [4, 7, 6, 5, [0, -1, 0]], [0, 4, 5, 1, right], [3, 2, 6, 7, [-right[0], 0, -right[2]]], [0, 3, 7, 4, fwd], [1, 5, 6, 2, [-fwd[0], 0, -fwd[2]]]];
+    for (const f of faces) { const n = f[4]; for (const kk of [0, 1, 2, 3]) put(corners[f[kk]], n, grey); }
+    const flap = 0.6 * Math.sin(TAU * 3 * T + b.phi * 7);
+    for (const side of [-1, 1]) {
+      const S = [0, side * 0.09, 0], M = [0.08, side * (0.09 + 0.5 * Math.cos(flap)), 0.5 * Math.sin(flap)], Tp = [0.3, side * (0.09 + 0.95 * Math.cos(flap * 1.25)), 0.5 * Math.sin(flap) + 0.45 * Math.sin(flap * 1.25)];
+      const chord = (p, c0, c1) => [P(p[0] + c0, p[1], p[2]), P(p[0] + c1, p[1], p[2])];
+      const s0 = chord(S, 0.12, -0.1), m0 = chord(M, 0.1, -0.1), t0 = chord(Tp, 0.03, -0.05);
+      const wn = norm(cross(sub(m0[0], s0[0]), sub(s0[1], s0[0])));
+      for (const [a1, b1, c1, d1, col] of [[s0[0], m0[0], m0[1], s0[1], grey], [m0[0], t0[0], t0[1], m0[1], dark]]) { put(a1, wn, col); put(b1, wn, col); put(c1, wn, col); put(d1, wn, col); }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- renderer: materials, light presets, programs, meshes, render targets, passes
+const MAT = {
+  marble: { rough: 0.38, metal: 0, pattern: 1 }, dome: { rough: 0.34, metal: 0, pattern: 1 }, inlay: { rough: 0.38, metal: 0, pattern: 5 }, inlaySoft: { rough: 0.38, metal: 0, pattern: 27 }, coping: { rough: 0.2, metal: 0, pattern: 21 },
+  plinthTop: { rough: 0.42, metal: 0, pattern: 15 }, plinthGroove: { rough: 0.6, metal: 0, pattern: 25 }, plinthLow: { rough: 0.55, metal: 0, pattern: 25 },
+  sand: { rough: 0.78, metal: 0, pattern: 2 }, framed: { rough: 0.7, metal: 0, pattern: 26 }, sandPave: { rough: 0.82, metal: 0, pattern: 16 }, roof: { rough: 0.6, metal: 0, pattern: 20 }, gold: { rough: 0.28, metal: 1, pattern: 7 },
+  lawn: { rough: 0.95, metal: 0, pattern: 3 }, margin: { rough: 0.95, metal: 0, pattern: 17 }, forecourt: { rough: 0.9, metal: 0, pattern: 18 }, path: { rough: 0.9, metal: 0, pattern: 4 }, bank: { rough: 0.92, metal: 0, pattern: 19 }, riverbed: { rough: 0.9, metal: 0, pattern: 23 }, bed: { rough: 0.8, metal: 0, pattern: 24 },
+  basin: { rough: 0.45, metal: 0, pattern: 12 }, shade: { rough: 0.5, metal: 0, pattern: 14 }, floor: { rough: 0.85, metal: 0, pattern: 10 }, lamp: { rough: 0.3, metal: 0, pattern: 13 }, dark: { rough: 0.75, metal: 0, pattern: 14 },
+  cypress: { rough: 0.75, metal: 0, pattern: 8 }, cypressSpray: { rough: 0.75, metal: 0, pattern: 22, twoSided: true }, broadleaf: { rough: 0.8, metal: 0, pattern: 8 }, trunk: { rough: 0.9, metal: 0, pattern: 9 },
+  people: { rough: 0.6, metal: 0, pattern: 11 }, birds: { rough: 0.7, metal: 0, pattern: 11, twoSided: true },
+};
+// Local Light presets: Dawn = the clear early daylight from the east (default), Midday, Golden Hour, Night (moonlight + garden lamps)
+const PRESETS = {
+  dawn: { az: 330, el: 28, sun: lin([1.0, 0.94, 0.84]), sunI: 2.3, zen: lin([0.40, 0.56, 0.84]), hor: lin([0.66, 0.76, 0.90]), haze: lin([0.70, 0.76, 0.82]), glow: lin([1.0, 0.90, 0.75]), ambSky: lin([0.44, 0.46, 0.64]), ambGnd: lin([0.34, 0.30, 0.28]), pract: 0, expo: 1.0, back: lin([0.88, 0.86, 0.82]), deep: lin([0.03, 0.08, 0.08]), deepRiver: lin([0.10, 0.09, 0.05]), ang: 0.02 },
+  midday: { az: 200, el: 62, sun: lin([1.0, 0.98, 0.94]), sunI: 3.2, zen: lin([0.56, 0.68, 0.86]), hor: lin([0.84, 0.86, 0.88]), haze: lin([0.76, 0.78, 0.80]), glow: lin([1.0, 0.97, 0.9]), ambSky: lin([0.58, 0.64, 0.78]), ambGnd: lin([0.50, 0.46, 0.40]), pract: 0, expo: 0.95, back: lin([0.86, 0.87, 0.88]), deep: lin([0.03, 0.08, 0.09]), deepRiver: lin([0.10, 0.10, 0.07]), ang: 0.015 },
+  golden: { az: 255, el: 9, sun: lin([1.0, 0.62, 0.32]), sunI: 2.6, zen: lin([0.40, 0.44, 0.60]), hor: lin([0.92, 0.66, 0.44]), haze: lin([0.66, 0.50, 0.40]), glow: lin([1.0, 0.55, 0.25]), ambSky: lin([0.50, 0.44, 0.54]), ambGnd: lin([0.40, 0.30, 0.22]), pract: 0.6, expo: 1.05, back: lin([0.88, 0.74, 0.60]), deep: lin([0.04, 0.05, 0.06]), deepRiver: lin([0.09, 0.07, 0.05]), ang: 0.025 },
+  night: { az: 305, el: 42, sun: lin([0.55, 0.65, 0.95]), sunI: 0.22, zen: lin([0.03, 0.04, 0.10]), hor: lin([0.17, 0.18, 0.26]), haze: lin([0.08, 0.08, 0.12]), glow: lin([0.6, 0.7, 1.0]), ambSky: lin([0.2, 0.22, 0.34]), ambGnd: lin([0.09, 0.09, 0.13]), pract: 1, expo: 1.6, back: lin([0.09, 0.095, 0.12]), deep: lin([0.01, 0.012, 0.02]), deepRiver: lin([0.012, 0.012, 0.016]), ang: 0.006 },
+};
+let presetName = 'dawn', presetFrom = null, presetT = 1;
+const light = { sunDir: [0, 1, 0], sunCol: [1, 1, 1], zen: [0, 0, 0], hor: [0, 0, 0], haze: [0, 0, 0], glow: [0, 0, 0], ambSky: [0, 0, 0], ambGnd: [0, 0, 0], pract: 0, expo: 1, back: [0, 0, 0], deep: [0, 0, 0], deepRiver: [0, 0, 0], ang: 0.02, sunI: 3, az: 330, el: 22 };
+function setPreset(name) { if (!PRESETS[name] || (name === presetName && presetT >= 1)) return; presetFrom = Object.assign({}, light); presetName = name; presetT = 0; document.body.classList.toggle('night', name === 'night'); document.querySelectorAll('.light').forEach(b => b.classList.toggle('on', b.dataset.l === name)); }
+function updateLight(dt) {
+  const P = Object.assign({}, PRESETS[presetName]); P.sunCol = P.sun;
+  let az, el;
+  if (presetT < 1) { presetT = Math.min(1, presetT + dt / 1.5); const k = smoothstep(0, 1, presetT); const F = presetFrom || light;
+    for (const key of ['sunCol', 'zen', 'hor', 'haze', 'glow', 'ambSky', 'ambGnd', 'back', 'deep', 'deepRiver']) light[key] = mix3(F[key], P[key], k);
+    light.sunI = mix(F.sunI, P.sunI, k); light.pract = mix(F.pract, P.pract, k); light.expo = mix(F.expo, P.expo, k); light.ang = mix(F.ang, P.ang, k); az = mix(F.az, P.az, k); el = mix(F.el, P.el, k);
+  } else { light.sunCol = P.sun; light.zen = P.zen; light.hor = P.hor; light.haze = P.haze; light.glow = P.glow; light.ambSky = P.ambSky; light.ambGnd = P.ambGnd; light.back = P.back; light.deep = P.deep; light.deepRiver = P.deepRiver; light.sunI = P.sunI; light.pract = P.pract; light.expo = P.expo; light.ang = P.ang; az = P.az; el = P.el; }
+  light.az = az; light.el = el; az *= DEG; el *= DEG; light.sunDir = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)];
+}
+setPreset('dawn'); presetT = 1; updateLight(0);
+
+const progMain = makeProgram(VS_STATIC, FS_MAIN, 'main'), progGround = makeProgram(VS_STATIC, FS_GROUND, 'ground'), progInst = makeProgram(VS_INST, FS_INST, 'inst');
+const progDepth = makeProgram(VS_DEPTH, FS_DEPTH, 'depth'), progDepthInst = makeProgram(VS_DEPTH_INST, FS_DEPTH, 'depthInst');
+const progSky = makeProgram(VS_FULL, FS_SKY, 'sky'), progWater = makeProgram(VS_STATIC, FS_WATER, 'water'), progPost = makeProgram(VS_FULL, FS_POST, 'post');
+const VAO_EMPTY = gl.createVertexArray();
+
+function uploadMesh(m, dynamic) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.STATIC_DRAW);
+  const S = STRIDE * 4; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, S, 24); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, S, 36); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, S, 44);
+  gl.bindVertexArray(null); return { vao, vbo, ibo, count: m.indices.length, groups: m.groups, data: m.data, indices: m.indices };
+}
+const SHADOW_RES = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), SHADOW_HALF = 395, LIGHT_NEAR = 700, LIGHT_FAR = 2300, LIGHT_C = [0, -10, 75];
+const shadowTex = makeTex(SHADOW_RES, SHADOW_RES, gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT, gl.NEAREST);
+const shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+let lightVP = new Float32Array(16);
+function updateLightVP() { const eye = add(LIGHT_C, scale(light.sunDir, 1500)); const view = m4lookAt(eye, LIGHT_C, [0, 1, 0]); lightVP = m4mul(m4ortho(-SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, SHADOW_HALF, LIGHT_NEAR, LIGHT_FAR), view); }
+const SAMPLES = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+let W = 1, H = 1, targets = null;
+function makeTargets(w, h) {
+  if (targets) { gl.deleteFramebuffer(targets.msaa); gl.deleteFramebuffer(targets.resolveFB); gl.deleteFramebuffer(targets.reflFB); gl.deleteRenderbuffer(targets.msColor); gl.deleteRenderbuffer(targets.msDepth); gl.deleteRenderbuffer(targets.reflDepth); gl.deleteTexture(targets.resolveTex); gl.deleteTexture(targets.reflTex); }
+  const msaa = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, msaa);
+  const msColor = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msColor); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msColor);
+  const msDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msDepth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msDepth);
+  const resolveTex = makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR); const resolveFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, resolveFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resolveTex, 0);
+  const rw = Math.max(8, Math.round(w / 2)), rh = Math.max(8, Math.round(h / 2));
+  const reflTex = makeTex(rw, rh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR); const reflFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, reflFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflTex, 0);
+  const reflDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, reflDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, rw, rh); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, reflDepth);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); targets = { msaa, msColor, msDepth, resolveTex, resolveFB, reflFB, reflTex, reflDepth, rw, rh };
+}
+const lampArr = new Float32Array(32 * 4);
+const XF_W = 1024; const xfTex = makeTex(XF_W, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+function setCommon(p, T) {
+  const u = p.u, s = (n, v) => { if (u[n]) gl.uniform3fv(u[n], v); }, f = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
+  s('uSunDir', light.sunDir); s('uSunCol', mulc(light.sunCol, light.sunI)); s('uAmbSky', light.ambSky); s('uAmbGnd', light.ambGnd); s('uSkyZen', light.zen); s('uSkyHor', light.hor); s('uHaze', light.haze); s('uGlow', mulc(light.glow, light.sunI * 0.3)); s('uBackdrop', light.back); s('uDeep', light.deep); s('uDeepRiver', light.deepRiver);
+  f('uSunAng', light.ang); f('uTime', T); f('uPract', light.pract); f('uSearch', Math.tan(light.ang) * (LIGHT_FAR - LIGHT_NEAR) / (2 * SHADOW_HALF));
+  if (u.uLamps) gl.uniform4fv(u.uLamps, lampArr);
+}
+const hiddenGroups = new Set();
+const GROUND_GROUPS = new Set(['lawn', 'margin', 'forecourt', 'path', 'bank', 'riverbed', 'cypress', 'cypressSpray', 'broadleaf', 'trunk', 'sandPave']);
+function drawGroups(mesh, prog, progAlt, skip) {
+  for (const g of mesh.groups) { if (skip && skip.has(g.name)) continue; if (hiddenGroups.has(g.name)) continue; const m = MAT[g.name] || MAT.marble;
+    const p = (progAlt && GROUND_GROUPS.has(g.name)) ? progAlt : prog; gl.useProgram(p);
+    if (p.u.uAlbedo) gl.uniform3f(p.u.uAlbedo, 1, 1, 1); if (p.u.uRough) gl.uniform1f(p.u.uRough, m.rough); if (p.u.uMetal) gl.uniform1f(p.u.uMetal, m.metal); if (p.u.uPattern) gl.uniform1i(p.u.uPattern, m.pattern); if (p.u.uTwoSided) gl.uniform1f(p.u.uTwoSided, m.twoSided ? 1 : 0); if (p.u.uSSS) gl.uniform1f(p.u.uSSS, 1);
+    gl.cullFace(gl.BACK); gl.enable(gl.CULL_FACE); if (m.twoSided) gl.disable(gl.CULL_FACE);
+    gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4); }
+  gl.enable(gl.CULL_FACE);
+}
+function drawScene(progStatic, progGround, vp, viewDir, reflVP, T, staticMesh, instMesh, dyn, clipOn) {
+  const setup = p => { gl.useProgram(p); gl.uniformMatrix4fv(p.u.uVP, false, vp); gl.uniformMatrix4fv(p.u.uLightVP, false, lightVP); if (p.u.uReflVP) gl.uniformMatrix4fv(p.u.uReflVP, false, reflVP); gl.uniform3fv(p.u.uViewDir, viewDir); setCommon(p, T); if (p.u.uClipOn) gl.uniform1f(p.u.uClipOn, clipOn); if (p.u.uClipY) gl.uniform1f(p.u.uClipY, RIVER_Y); };
+  setup(progStatic); setup(progGround); gl.bindVertexArray(staticMesh.vao); drawGroups(staticMesh, progStatic, progGround);
+  for (const d of dyn) { gl.bindVertexArray(d.vao); drawGroups(d, progStatic); }
+  setup(progInst); gl.bindVertexArray(instMesh.vao); drawGroups(instMesh, progInst);
+}
+function render(T, camM, xf, instMesh, staticMesh, waterMesh, dyn) {
+  updateLightVP();
+  // 1. shadow pass (static + instanced + dynamic life)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SHADOW_RES, SHADOW_RES); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false); gl.disable(gl.CULL_FACE);
+  gl.useProgram(progDepth); gl.uniformMatrix4fv(progDepth.u.uLightVP, false, lightVP); gl.bindVertexArray(staticMesh.vao); gl.drawElements(gl.TRIANGLES, staticMesh.count, gl.UNSIGNED_INT, 0);
+  for (const d of dyn) { gl.bindVertexArray(d.vao); gl.drawElements(gl.TRIANGLES, d.count, gl.UNSIGNED_INT, 0); }
+  gl.useProgram(progDepthInst); gl.uniformMatrix4fv(progDepthInst.u.uLightVP, false, lightVP); gl.uniformMatrix4fv(progDepthInst.u.uLightVP, false, lightVP); gl.bindVertexArray(instMesh.vao); gl.drawElements(gl.TRIANGLES, instMesh.count, gl.UNSIGNED_INT, 0);
+  gl.colorMask(true, true, true, true); gl.enable(gl.CULL_FACE);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, xfTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, XF_W, 1, gl.RGBA, gl.FLOAT, xf);
+  for (const p of [progMain, progGround, progInst, progDepthInst, progWater]) { gl.useProgram(p); if (p.u.uShadowMap) gl.uniform1i(p.u.uShadowMap, 1); if (p.u.uXfTex) gl.uniform1i(p.u.uXfTex, 2); }
+  // 2. reflection pass: camera mirrored under the river plane, clipped at the lowest water level (ortho lookups stay valid for every basin height)
+  const reflM = camM.refl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.reflFB); gl.viewport(0, 0, targets.rw, targets.rh); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(progSky); setCommon(progSky, T); gl.uniform3fv(progSky.u.uRayDir, reflM.viewDir); gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  drawScene(progMain, progGround, reflM.vp, reflM.viewDir, reflM.vp, T, staticMesh, instMesh, dyn, 1);
+  // 3. main pass (multisampled HDR)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa); gl.viewport(0, 0, W, H); gl.clearColor(light.back[0], light.back[1], light.back[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  drawScene(progMain, progGround, camM.vp, camM.viewDir, reflM.vp, T, staticMesh, instMesh, dyn, 0);
+  // water (blended, after all opaque geometry)
+  gl.useProgram(progWater); gl.uniformMatrix4fv(progWater.u.uVP, false, camM.vp); gl.uniformMatrix4fv(progWater.u.uLightVP, false, lightVP); gl.uniformMatrix4fv(progWater.u.uReflVP, false, reflM.vp); gl.uniform3fv(progWater.u.uViewDir, camM.viewDir); setCommon(progWater, T);
+  gl.uniform2f(progWater.u.uOutlet, OUTLET[0], OUTLET[1]); gl.uniform1f(progWater.u.uF0, 0.45); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.reflTex); gl.uniform1i(progWater.u.uRefl, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+  gl.bindVertexArray(waterMesh.vao); gl.drawElements(gl.TRIANGLES, waterMesh.count, gl.UNSIGNED_INT, 0);
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE);
+  // 4. resolve + tone map to the canvas
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.resolveFB); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(progPost); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.resolveTex); gl.uniform1i(progPost.u.uTex, 0); gl.uniform1f(progPost.u.uExposure, light.expo);
+  gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---------------------------------------------------------------- camera (orthographic, 35° elevation) and UI
+const HOME_AZ = 271 * DEG, CAM_EL = 35 * DEG, CAM_DIST = 2200, LOOP = 96, FRAME_HALF_H = 230, FRAME_HALF_W = 296, REFL_OVER = 90;
+const CAM_TARGET = [0, 16, 75]; let camTarget = CAM_TARGET.slice();
+const cam = { az: HOME_AZ, zoom: 1, zoomTarget: 1, cine: true, cineBase: HOME_AZ, vel: 0, anim: null, dragging: false };
+function cameraMatrices(az, zoom, aspect) {
+  const dir = [Math.cos(CAM_EL) * Math.cos(az), Math.sin(CAM_EL), Math.cos(CAM_EL) * Math.sin(az)];
+  const T = camTarget;
+  const eye = add(T, scale(dir, CAM_DIST)), view = m4lookAt(eye, T, [0, 1, 0]);
+  const halfH = Math.max(FRAME_HALF_H, FRAME_HALF_W / aspect) / zoom, halfW = halfH * aspect, proj = m4ortho(-halfW, halfW, -halfH, halfH, 800, 3800), vp = m4mul(proj, view);
+  const viewDir = scale(dir, -1);
+  // camera mirrored under the river plane for the planar reflection (same orthographic box, taller so lookups for the raised garden water stay covered)
+  const eye2 = [eye[0], 2 * RIVER_Y - eye[1], eye[2]], tgt2 = [T[0], 2 * RIVER_Y - T[1], T[2]];
+  const view2 = m4lookAt(eye2, tgt2, [0, -1, 0]), proj2 = m4ortho(-halfW - REFL_OVER, halfW + REFL_OVER, -halfH - REFL_OVER, halfH + REFL_OVER, 800, 3800), vp2 = m4mul(proj2, view2);
+  return { vp, viewDir, refl: { vp: vp2, viewDir: [viewDir[0], -viewDir[1], viewDir[2]] } };
+}
+function startAnim(to) { cam.cine = false; cam.anim = { from: cam.az, to, t: 0, dur: 0.9 }; cam.vel = 0; syncButtons(); }
+function syncButtons() { $('#cine').classList.toggle('on', cam.cine); }
+function setCine(on) { cam.cine = on; if (on) { cam.cineBase = cam.az - TAU * (scene.T / LOOP); cam.anim = null; cam.vel = 0; } syncButtons(); }
+function resetView() { scene.T = 0; scene.prevT = 0; camTarget = CAM_TARGET.slice(); cam.az = HOME_AZ; cam.zoom = 1; cam.zoomTarget = 1; cam.vel = 0; cam.anim = null; cam.cine = true; cam.cineBase = HOME_AZ; scene.paused = false; $('#paused').classList.remove('show'); audioResync(); syncButtons(); }
+function updateCamera(dt, T) {
+  if (cam.anim) { cam.anim.t += dt / cam.anim.dur; const k = smoothstep(0, 1, Math.min(1, cam.anim.t)); cam.az = mix(cam.anim.from, cam.anim.to, k); if (cam.anim.t >= 1) cam.anim = null; }
+  else if (cam.cine) cam.az = cam.cineBase + TAU * (T / LOOP);
+  else if (!cam.dragging) { cam.az += cam.vel * dt; cam.vel *= Math.pow(0.03, dt); if (Math.abs(cam.vel) < 0.002) cam.vel = 0; }
+  cam.zoom += (cam.zoomTarget - cam.zoom) * (1 - Math.pow(0.0005, dt));
+}
+function projectNdc(p, vp) { const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13], w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15]; return [x / w, y / w]; }
+// pointer input
+let lastInput = performance.now(), pointers = new Map(), pinchDist = 0, lastMove = null;
+function wake() { lastInput = performance.now(); $('#ui').classList.remove('idle'); }
+canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); audioUnlock(); if (pointers.size === 1) { cam.dragging = true; cam.cine = false; cam.anim = null; cam.vel = 0; canvas.classList.add('dragging'); lastMove = { x: e.clientX, t: performance.now() }; syncButtons(); } else if (pointers.size === 2) { const p = [...pointers.values()]; pinchDist = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); cam.dragging = false; } });
+canvas.addEventListener('pointermove', e => { wake(); if (!pointers.has(e.pointerId)) return; const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) { const p = [...pointers.values()]; const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (pinchDist > 0) cam.zoomTarget = clamp(cam.zoomTarget * d / pinchDist, 0.35, 14); pinchDist = d; return; }
+  if (cam.dragging && lastMove) { const daz = (e.clientX - prev[0]) / canvas.clientWidth * PI * 1.1; cam.az += daz; const now = performance.now(); const dt = Math.max(1, now - lastMove.t) / 1000; cam.vel = mix(cam.vel, daz / dt, 0.5); lastMove = { x: e.clientX, t: now }; } });
+const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size === 0) { cam.dragging = false; canvas.classList.remove('dragging'); if (lastMove && performance.now() - lastMove.t > 90) cam.vel = 0; } else if (pointers.size === 1) { cam.dragging = true; pinchDist = 0; lastMove = { x: e.clientX, t: performance.now() }; } };
+canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => { wake(); e.preventDefault(); cam.zoomTarget = clamp(cam.zoomTarget * Math.exp(-e.deltaY * 0.0012), 0.35, 14); }, { passive: false });
+window.addEventListener('keydown', e => { wake(); if (e.code === 'Space' && e.target && /BUTTON/.test(e.target.tagName)) e.preventDefault();
+  if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+  else if (e.key === 'r' || e.key === 'R') resetView();
+  else if (e.key === 'h' || e.key === 'H') toggleUI();
+  else if (e.key === 'm' || e.key === 'M') toggleMute();
+  else if (e.key === 'ArrowLeft') startAnim(cam.az - PI / 2);
+  else if (e.key === 'ArrowRight') startAnim(cam.az + PI / 2); });
+window.addEventListener('pointermove', wake, { passive: true }); window.addEventListener('touchstart', wake, { passive: true }); window.addEventListener('focusin', wake);
+function toggleUI() { $('#ui').classList.toggle('hidden'); }
+function togglePause() { scene.paused = !scene.paused; $('#paused').classList.toggle('show', scene.paused); audioPause(scene.paused); }
+const blurBtn = e => e.currentTarget.blur();
+$('#cine').addEventListener('click', e => { audioUnlock(); setCine(!cam.cine); blurBtn(e); });
+$('#reset').addEventListener('click', e => { audioUnlock(); resetView(); blurBtn(e); });
+$('#left').addEventListener('click', e => { audioUnlock(); startAnim(cam.az - PI / 2); blurBtn(e); });
+$('#right').addEventListener('click', e => { audioUnlock(); startAnim(cam.az + PI / 2); blurBtn(e); });
+$('#snap').addEventListener('click', e => { audioUnlock(); startAnim(HOME_AZ + Math.round((cam.az - HOME_AZ) / (PI / 2)) * (PI / 2)); blurBtn(e); });
+document.querySelectorAll('.light').forEach(b => b.addEventListener('click', e => { audioUnlock(); setPreset(b.dataset.l); blurBtn(e); }));
+$('#mute').addEventListener('click', e => { audioUnlock(); toggleMute(); blurBtn(e); });
+
+// ---------------------------------------------------------------- original sound: Web Audio, synthesized, started silently on the first click/tap
+const audio = { ctx: null, master: null, analyser: null, muted: false, paused: false, unlocked: false, schedUntil: 0, schedBirds: 0, musicStarted: false, ambienceStarted: false, lastCueCycle: -1, events: [], noiseBuf: null, ks: {} };
+const NOTE = { D2: 73.42, A2: 110.0, D3: 146.83, A3: 220.0, D4: 293.66, E4: 329.63, Fs4: 369.99, G4: 392.0, A4: 440.0, B4: 493.88, Cs5: 554.37, D5: 587.33, E5: 659.25 };
+const PHRASE = 16;
+// airy flute line (time, note, length) with a gap around the bubbler at 4 s; the soft plucked answer enters after the flute
+const FLUTE = [[0.4, 'A4', 1.5], [2.1, 'B4', 0.9], [5.4, 'D5', 1.7], [7.3, 'Cs5', 0.8], [8.2, 'B4', 1.2], [9.5, 'A4', 0.9], [10.5, 'Fs4', 1.3], [12.0, 'E4', 0.8]];
+const ANSWER = [[12.9, 'D4'], [13.35, 'Fs4'], [13.8, 'A4'], [14.4, 'D5']];
+// drone strings plucked in rotation (staggered envelopes), avoiding the bubbler window
+const DRONE = [[0.3, 'D2'], [1.6, 'A2'], [2.9, 'D3'], [5.8, 'D2'], [7.1, 'A2'], [8.4, 'D3'], [10.7, 'D2'], [12.0, 'A2'], [13.3, 'D3'], [14.6, 'D2']];
+const BIRDS = (() => { const r = mulberry32(4242), out = []; for (let i = 0; i < 14; i++) out.push({ t: r() * 96, pan: r() * 1.6 - 0.8, n: 2 + Math.floor(r() * 2), f: 2500 + r() * 1200 }); return out; })();
+function alog(msg) { audio.events.push(msg); console.log('[audio] ' + msg); }
+function audioUnlock() {
+  if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
+  try { audioUnlockImpl(); } catch (e) { console.error('[audio] unlock failed', e); audio.ctx = null; }
+}
+function ksBuffer(ctx, freq, dur, decay, seed) {  // Karplus-Strong plucked string
+  const sr = ctx.sampleRate, n = Math.round(sr * dur), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0), N = Math.max(2, Math.round(sr / freq)), r = mulberry32(seed), ring = new Float32Array(N);
+  for (let i = 0; i < N; i++) ring[i] = r() * 2 - 1;
+  let idx = 0; for (let i = 0; i < n; i++) { const cur = ring[idx], nxt = ring[(idx + 1) % N]; ring[idx] = decay * 0.5 * (cur + nxt); d[i] = cur * (1 - i / n); idx = (idx + 1) % N; }
+  return buf;
+}
+function audioUnlockImpl() {
+  if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const ctx = new AC(); audio.ctx = ctx;
+  const master = ctx.createGain(); master.gain.value = 0; const analyser = ctx.createAnalyser(); analyser.fftSize = 1024; audio.analyser = analyser;
+  master.connect(analyser); analyser.connect(ctx.destination); audio.master = master;
+  const music = ctx.createGain(); music.gain.value = 1; music.connect(master); audio.music = music;
+  // space around the flute and plucks: a stereo delay with feedback through a dark filter
+  const delay = ctx.createDelay(1.0); delay.delayTime.value = 0.31; const fb = ctx.createGain(); fb.gain.value = 0.3; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+  delay.connect(fb); fb.connect(lp); lp.connect(delay); const wet = ctx.createGain(); wet.gain.value = 0.3; delay.connect(wet); wet.connect(music); audio.delay = delay;
+  // noise beds
+  const mkNoise = (len, seed, k) => { const b = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(seed); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * (1 - k) + (i ? d[i - 1] * k : 0); return b; };
+  const nbuf = mkNoise(4, 777, 0.4), nbuf2 = mkNoise(5, 991, 0.7); audio.noiseBuf = mkNoise(2, 313, 0.2);
+  const mkBed = (buf, type, freq, q) => { const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(master); src.start(); return g; };
+  audio.airA = mkBed(nbuf, 'lowpass', 420, 0.5); audio.airB = mkBed(nbuf2, 'lowpass', 380, 0.5);
+  audio.leafA = mkBed(nbuf, 'bandpass', 1900, 0.9); audio.leafB = mkBed(nbuf2, 'bandpass', 2300, 0.9);
+  // drone bed: detuned triangles through a slowly moving lowpass (sympathetic strings)
+  const droneGain = ctx.createGain(); droneGain.gain.value = 0.045; const droneF = ctx.createBiquadFilter(); droneF.type = 'lowpass'; droneF.frequency.value = 420; droneF.Q.value = 1.2; droneF.connect(droneGain); droneGain.connect(music); audio.droneF = droneF; audio.droneGain = droneGain; audio.droneOsc = [];
+  for (const [nm, det] of [['D2', -5], ['D2', 6], ['A2', 3], ['D3', -3], ['A3', 4]]) { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = NOTE[nm]; o.detune.value = det; const g = ctx.createGain(); g.gain.value = nm === 'A2' || nm === 'A3' ? 0.5 : 1; o.connect(g); g.connect(droneF); o.start(); if (nm === 'A2' || nm === 'A3') audio.droneOsc.push(g); }
+  // plucked-string buffers
+  for (const nm of ['D2', 'A2', 'D3']) audio.ks[nm] = ksBuffer(ctx, NOTE[nm], 3.6, 0.997, 11 + NOTE[nm]);
+  for (const nm of ['D4', 'Fs4', 'A4', 'D5']) audio.ks[nm] = ksBuffer(ctx, NOTE[nm], 1.6, 0.9925, 71 + NOTE[nm]);
+  audio.unlocked = true; alog('unlock · context ' + ctx.state);
+  master.gain.setTargetAtTime(1.0, ctx.currentTime, 0.4);
+  audio.ambienceStarted = true; alog('ambience start at scene t=' + scene.T.toFixed(2));
+  $('#soundHint').classList.add('wake'); $('#mute').textContent = 'Mute';
+}
+function toggleMute() { if (!audio.ctx) return; audio.muted = !audio.muted; $('#mute').textContent = audio.muted ? 'Unmute' : 'Mute'; applyGain(); alog(audio.muted ? 'mute' : 'unmute'); }
+function audioPause(p) { audio.paused = p; applyGain(); if (!p) audioResync(); if (audio.ctx) alog(p ? 'pause' : 'resume at scene t=' + scene.T.toFixed(2)); }
+function applyGain() { if (!audio.ctx) return; const on = !audio.muted && !audio.paused; audio.master.gain.setTargetAtTime(on ? 1.0 : 0.0, audio.ctx.currentTime, 0.15); }
+function audioResync() { audio.schedUntil = scene.T; audio.schedBirds = scene.T; const c = Math.floor(scene.T / PHRASE); audio.lastCueCycle = (scene.T - c * PHRASE) >= 4 ? c : c - 1; }
+function fluteNote(freq, when, vel, dur, pan) {
+  const ctx = audio.ctx; const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = freq; const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = freq; o2.detune.value = 4;
+  const vib = ctx.createOscillator(); vib.frequency.value = 5.2; const vg = ctx.createGain(); vg.gain.setValueAtTime(0, when); vg.gain.linearRampToValueAtTime(freq * 0.0045, when + 0.5); vib.connect(vg); vg.connect(o1.frequency); vg.connect(o2.frequency);
+  const g2 = ctx.createGain(); g2.gain.value = 0.3; const breath = ctx.createBufferSource(); breath.buffer = audio.noiseBuf; breath.loop = true; const bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = freq * 2; bf.Q.value = 1.2; const bg = ctx.createGain(); bg.gain.value = 0.07;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vel, when + 0.14); g.gain.setValueAtTime(vel * 0.92, when + Math.max(0.15, dur - 0.25)); g.gain.linearRampToValueAtTime(0.0001, when + dur + 0.25);
+  o1.connect(g); o2.connect(g2); g2.connect(g); breath.connect(bf); bf.connect(bg); bg.connect(g);
+  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) { p.pan.value = pan; g.connect(p); p.connect(audio.music); p.connect(audio.delay); } else { g.connect(audio.music); g.connect(audio.delay); }
+  const end = when + dur + 0.5; o1.start(when); o2.start(when); vib.start(when); breath.start(when); o1.stop(end); o2.stop(end); vib.stop(end); breath.stop(end);
+  // the drone's strings ring in sympathy with the flute
+  audio.droneF.frequency.setTargetAtTime(520 + freq * 0.4, when, 0.25); audio.droneF.frequency.setTargetAtTime(420, when + dur, 1.2);
+}
+function pluck(nm, when, vel, pan) {
+  const ctx = audio.ctx; const src = ctx.createBufferSource(); src.buffer = audio.ks[nm]; const g = ctx.createGain(); g.gain.value = vel; src.connect(g);
+  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) { p.pan.value = pan; g.connect(p); p.connect(audio.music); p.connect(audio.delay); } else { g.connect(audio.music); g.connect(audio.delay); }
+  src.start(when);
+}
+function birdNote(freq, when, pan) {
+  const ctx = audio.ctx; const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(freq, when); o.frequency.exponentialRampToValueAtTime(freq * 1.35, when + 0.06); o.frequency.exponentialRampToValueAtTime(freq * 0.9, when + 0.11);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.045, when + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, when + 0.13);
+  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; o.connect(g); if (p) { p.pan.value = pan; g.connect(p); p.connect(audio.master); } else g.connect(audio.master); o.start(when); o.stop(when + 0.16);
+}
+function bubblerCue(when, pan) {  // a tiny pitched water pop as the first ring leaves the outlet
+  const ctx = audio.ctx;
+  const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(1250, when); o.frequency.exponentialRampToValueAtTime(480, when + 0.07);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.26, when + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, when + 0.16);
+  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; o.connect(g); if (p) { p.pan.value = pan; g.connect(p); p.connect(audio.master); } else g.connect(audio.master); o.start(when); o.stop(when + 0.2);
+  const nb = ctx.createBuffer(1, ctx.sampleRate * 0.06, ctx.sampleRate); const d = nb.getChannelData(0); const r = mulberry32(31); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * Math.exp(-i / d.length * 7);
+  const src = ctx.createBufferSource(); src.buffer = nb; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3100; bp.Q.value = 1.6; const tg = ctx.createGain(); tg.gain.value = 0.12;
+  const p2 = ctx.createStereoPanner ? ctx.createStereoPanner() : null; src.connect(bp); bp.connect(tg); if (p2) { p2.pan.value = pan; tg.connect(p2); p2.connect(audio.master); } else tg.connect(audio.master); src.start(when + 0.03);
+}
+function updateAudio(T, prevT, vp) {
+  if (!audio.ctx || !audio.airA) return;
+  const ctx = audio.ctx, now = ctx.currentTime;
+  if (T < prevT) { if (audio.schedUntil > LOOP) audio.schedUntil -= LOOP; if (audio.schedBirds > LOOP) audio.schedBirds -= LOOP; }
+  // ambience: crossfade over the 96 s seam so the seam is quiet, air swelling slowly
+  const k = 0.5 - 0.5 * Math.cos(TAU * T / LOOP), swell = 0.6 + 0.4 * Math.pow(0.5 + 0.5 * Math.sin(TAU * T / 37), 2), q = 0.05;
+  audio.airA.gain.setTargetAtTime(0.16 * k * swell, now, q); audio.airB.gain.setTargetAtTime(0.14 * (1 - k) * (2 - swell), now, q);
+  audio.leafA.gain.setTargetAtTime(0.05 * k * swell, now, q); audio.leafB.gain.setTargetAtTime(0.045 * (1 - k) * (2 - swell), now, q);
+  // drone settles onto the opening harmony (D) at the end of each phrase, then reopens
+  const tp = ((T % PHRASE) + PHRASE) % PHRASE; const settle = Math.max(smoothstep(13.8, 15.0, tp), 1 - smoothstep(0.0, 0.8, tp));
+  for (const g of audio.droneOsc) g.gain.setTargetAtTime(0.5 * (1 - 0.85 * settle), now, 0.3);
+  audio.droneGain.gain.setTargetAtTime(0.045 * (1 - 0.35 * settle), now, 0.4);
+  // leave space around the bubbler: duck the music between 3.4 and 4.8 s of each 16 s cycle
+  const duck = smoothstep(3.2, 3.7, tp) * (1 - smoothstep(4.5, 5.1, tp));
+  audio.music.gain.setTargetAtTime(1 - 0.6 * duck, now, 0.08);
+  if (audio.paused) return;
+  if (!audio.musicStarted) { audio.musicStarted = true; alog('music start at scene t=' + T.toFixed(2)); }
+  if (audio.schedUntil < T) audio.schedUntil = T;
+  const LA = 0.8;
+  for (let ph = Math.floor(audio.schedUntil / PHRASE); ph <= Math.floor((T + LA) / PHRASE); ph++) {
+    for (const n of FLUTE) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; fluteNote(NOTE[n[1]], now + Math.max(0, tn - T), 0.085, n[2], -0.25); }
+    for (const n of ANSWER) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; pluck(n[1], now + Math.max(0, tn - T), 0.16, 0.2); }
+    for (const n of DRONE) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; pluck(n[1], now + Math.max(0, tn - T), 0.12, -0.1); }
+  }
+  audio.schedUntil = T + LA;
+  if (audio.schedBirds < T) audio.schedBirds = T;
+  for (const b of BIRDS) for (let c = 0; c < Math.ceil((T + LA) / LOOP) - Math.floor(audio.schedBirds / LOOP) + 1; c++) { const tn = (Math.floor(audio.schedBirds / LOOP) + c) * LOOP + b.t; if (tn < audio.schedBirds || tn >= T + LA) continue; for (let i = 0; i < b.n; i++) birdNote(b.f * (1 + 0.08 * i), now + Math.max(0, tn - T) + i * 0.17, b.pan); }
+  audio.schedBirds = T + LA;
+  // action cue: the submerged outlet releases the ring family at second 4 of every 16 s cycle, once per crossing
+  const cyc = Math.floor(prevT / PHRASE), tc = 4 + cyc * PHRASE;
+  if (tc > prevT && tc <= T && audio.lastCueCycle !== cyc) { audio.lastCueCycle = cyc; const nd = projectNdc([OUTLET[0], CH_WATER_Y, OUTLET[1]], vp); const pan = clamp(nd[0] * 0.8, -1, 1); bubblerCue(now + Math.max(0, tc - T), pan); alog('bubbler_pulse at scene t=' + tc.toFixed(2) + ' (cycle ' + cyc + ') · outlet [' + OUTLET[0] + ', ' + OUTLET[1] + '] · pan ' + pan.toFixed(2)); }
+}
+
+// ---------------------------------------------------------------- assemble the world, the fixed water object, main loop, test hooks
+const scene = { T: 0, prevT: 0, paused: false };
+const t0 = performance.now(); const mb = new MB(), lampList = [];
+const TIMED = fn => { const t = performance.now(); const r = fn(); return [Math.round(performance.now() - t), r]; };
+let APEX = 0; const times = [];
+times.push(['base', TIMED(() => buildBase(mb))[0]]); times.push(['river', TIMED(() => buildRiverAndTerrace(mb))[0]]); times.push(['garden', TIMED(() => buildGarden(mb, lampList))[0]]);
+{ const [ms, r] = TIMED(() => buildMausoleum(mb)); times.push(['mausoleum', ms]); APEX = r; }
+times.push(['companions', TIMED(() => buildCompanions(mb))[0]]); times.push(['cypresses', TIMED(() => buildCypresses(mb))[0]]); times.push(['margins', TIMED(() => buildMarginTrees(mb))[0]]);
+tombFloodlights(mb, lampList); lampList.sort((a, b) => b[3] - a[3]);
+// sanity: no vertex may fly off (a ray that missed its rectangle would end at infinity)
+{ let bad = 0, first = -1; for (let i = 0; i < mb.v.length; i += STRIDE) { const x = mb.v[i], y = mb.v[i + 1], z = mb.v[i + 2]; if (!isFinite(x) || ((Math.abs(x) > 1500 || Math.abs(z) > 1500) && y !== FLOOR_Y) || Math.abs(y) > 200) { bad++; if (first < 0) first = i / STRIDE; } }
+  if (bad) { let grp = '?'; for (const [name, arr] of mb.groups) { if (arr.includes(first)) { grp = name; break; } } log('WARNING: runaway vertices', bad, 'first in group', grp, 'at', first, mb.v.slice(first * STRIDE, first * STRIDE + 3)); } }
+lampList.slice(0, 32).forEach((l, i) => { lampArr[i * 4] = l[0]; lampArr[i * 4 + 1] = l[1]; lampArr[i * 4 + 2] = l[2]; lampArr[i * 4 + 3] = l[3]; });
+const staticMesh = uploadMesh(mb.build());
+// one fixed, connected water object: garden channels, raised tank, quarter tanks and the Yamuna, with hidden connectors
+const mbW = new MB(), GARDEN = [0, 0, 0], RIVER = [1, 0, 0];
+rectCap(mbW, 'water', -CH_HW - 0.4, CH_Z0 - 0.6, CH_HW + 0.4, CH_Z1 + 0.6, CH_WATER_Y, GARDEN);
+rectCap(mbW, 'water', -CH_X - 0.6, -CH_HW - 0.4, CH_X + 0.6, CH_HW + 0.4, CH_WATER_Y, GARDEN);
+rectCap(mbW, 'water', -(RIM_IN + 0.5), -(RIM_IN + 0.5), RIM_IN + 0.5, RIM_IN + 0.5, TANK_WATER_Y, GARDEN);
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const cx = sx * 76, cz = sz * 72; rectCap(mbW, 'water', cx - 4.1, cz - 4.1, cx + 4.1, cz + 4.1, 0.15, GARDEN);
+  mbW.quadN('water', [cx - 0.5, CH_WATER_Y, cz], [cx + 0.5, CH_WATER_Y, cz], [cx + 0.5, 0.15, cz], [cx - 0.5, 0.15, cz], [0, 0, 1], GARDEN); rectCap(mbW, 'water', cx - 0.5, Math.min(cz, sz * (CH_HW + 0.4)), cx + 0.5, Math.max(cz, sz * (CH_HW + 0.4)), CH_WATER_Y, GARDEN); }
+rectCap(mbW, 'water', -BASE_X, TERRACE_Z1 - 0.3, BASE_X, 306.5, RIVER_Y, RIVER);
+mbW.quadN('water', [RIM_IN + 0.3, CH_WATER_Y, -CH_HW], [RIM_IN + 0.3, CH_WATER_Y, CH_HW], [RIM_IN + 0.3, TANK_WATER_Y, CH_HW], [RIM_IN + 0.3, TANK_WATER_Y, -CH_HW], [-1, 0, 0], GARDEN);
+rectCap(mbW, 'water', -CH_HW, CH_Z1 + 0.6, CH_HW, TERRACE_Z1 - 0.3, CH_WATER_Y, GARDEN);
+mbW.quadN('water', [-CH_HW, RIVER_Y, TERRACE_Z1 - 0.3], [CH_HW, RIVER_Y, TERRACE_Z1 - 0.3], [CH_HW, CH_WATER_Y, TERRACE_Z1 - 0.3], [-CH_HW, CH_WATER_Y, TERRACE_Z1 - 0.3], [0, 0, -1], RIVER);
+const waterMesh = uploadMesh(mbW.build());
+// instanced life
+const mbI = new MB(); makeWalkers(mbI); makeBoat(mbI);
+{ const d = mbI.v, built = mbI.groups.get('people') || []; let bad = 0, mixed = 0; for (let i = 0; i < d.length; i += STRIDE) if (Math.abs(d[i]) > 12 || Math.abs(d[i + 1]) > 5 || Math.abs(d[i + 2]) > 12) bad++;
+  for (let k = 0; k + 2 < built.length; k += 3) { const a = d[built[k] * STRIDE + 11], b = d[built[k + 1] * STRIDE + 11], c = d[built[k + 2] * STRIDE + 11]; if (a !== b || a !== c) mixed++; }
+  if (bad || mixed) log('instanced mesh check: outliers', bad, 'mixed faces', mixed); }
+const instMesh = uploadMesh(mbI.build()); const instCount = people.length; const xf = new Float32Array(XF_W * 4);
+// dynamic meshes: photographer and pigeons (fixed topology, vertices rewritten each frame)
+buildPhotographer(0); const photoBuilt = photoMB.build(); const photoMesh = uploadMesh(photoBuilt, true); const photoVerts = photoBuilt.data.length / STRIDE;
+const birdMB = new MB(); for (let b = 0; b < birds.length; b++) for (let q = 0; q < 10; q++) birdMB.quad('birds', [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 1]);
+const birdBuilt = birdMB.build(); birdBuilt.indices = birdIdx; const birdMesh = uploadMesh(birdBuilt, true);
+const dyn = [photoMesh, birdMesh];
+log('geometry: static verts', staticMesh.data.length / STRIDE, 'groups', staticMesh.groups.length, '| water verts', waterMesh.data.length / STRIDE, '| instanced verts', instMesh.data.length / STRIDE, 'instances', instCount, '| photographer verts', photoVerts, '| lamps', Math.min(32, lampList.length), '| dome apex y', APEX.toFixed(1), '| built in', Math.round(performance.now() - t0), 'ms', times.map(t => t[0] + ' ' + t[1]).join(', '));
+log('renderer:', gl.getParameter(gl.RENDERER), '| samples', SAMPLES, '| shadow', SHADOW_RES, '| EXT_color_buffer_float', !!gl.getExtension('EXT_color_buffer_float'));
+
+function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, Math.round(canvas.clientWidth * dpr)); H = Math.max(1, Math.round(canvas.clientHeight * dpr)); canvas.width = W; canvas.height = H; makeTargets(W, H); }
+window.addEventListener('resize', resize); resize();
+
+let last = performance.now(), frameCount = 0, fpsT = 0, fpsN = 0, frameErrors = 0, fps = 0;
+function frame(now) {
+  try {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    scene.prevT = scene.T;
+    if (!scene.paused) { scene.T += dt; if (scene.T >= LOOP) { scene.T -= LOOP; scene.prevT = scene.T - dt; } }
+    updateLight(dt); updateCamera(dt, scene.T); updateLife(scene.T, xf); updateBirds(scene.T); buildPhotographer(scene.T);
+    gl.bindBuffer(gl.ARRAY_BUFFER, birdMesh.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, birdData);
+    gl.bindBuffer(gl.ARRAY_BUFFER, photoMesh.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(photoMB.v));
+    const cm = cameraMatrices(cam.az, cam.zoom, W / H);
+    updateAudio(scene.T, scene.prevT, cm.vp);
+    render(scene.T, cm, xf, instMesh, staticMesh, waterMesh, dyn);
+    if (now - lastInput > 10000) $('#ui').classList.add('idle');
+    frameCount++; fpsN++; if (now - fpsT > 1000) { fps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now; }
+  } catch (e) { if (frameErrors++ < 3) console.error('[taj] frame error', e); }
+  requestAnimationFrame(frame);
+}
+// test hooks (deterministic seek, view control, state dump)
+window.__taj = {
+  seek(t) { scene.T = ((t % LOOP) + LOOP) % LOOP; scene.prevT = scene.T; audioResync(); },
+  view(o) { if (o.az !== undefined) { cam.az = o.az; cam.cineBase = o.az - TAU * (scene.T / LOOP); } if (o.zoom !== undefined) { cam.zoom = o.zoom; cam.zoomTarget = o.zoom; } if (o.cine !== undefined) setCine(!!o.cine); cam.anim = null; cam.vel = 0; if (o.target) camTarget = o.target; if (o.resetTarget) camTarget = CAM_TARGET.slice(); },
+  pause(p) { if (scene.paused !== !!p) togglePause(); },
+  light(name) { setPreset(name); },
+  hideUI(h) { $('#ui').classList.toggle('hidden', !!h); },
+  debug(o) { if (o.hide) o.hide.forEach(g => hiddenGroups.add(g)); if (o.show) o.show.forEach(g => hiddenGroups.delete(g)); return staticMesh.groups.map(g => g.name); },
+  audio() { if (!audio.analyser) return null; const a = new Float32Array(audio.analyser.fftSize); audio.analyser.getFloatTimeDomainData(a); let s = 0; for (const v of a) s += v * v; return { rms: Math.sqrt(s / a.length), state: audio.ctx.state, events: audio.events.slice(), muted: audio.muted }; },
+  gesture() { const g = gesture(scene.T); return { T: scene.T, raise: g.k, headPitch: g.headPitch, photo: PHOTO, outlet: OUTLET }; },
+  project(pts) { const cm = cameraMatrices(cam.az, cam.zoom, W / H); return pts.map(p => { const n = projectNdc(p, cm.vp); return [Math.round((n[0] * 0.5 + 0.5) * W), Math.round((0.5 - n[1] * 0.5) * H)]; }); },
+  state() { return { T: scene.T, paused: scene.paused, az: cam.az, home: HOME_AZ, zoom: cam.zoom, cine: cam.cine, preset: presetName, fps: Math.round(fps), W, H, frames: frameCount, people: people.length, lamps: lampList.length, apex: APEX, tris: (staticMesh.count + instMesh.count + waterMesh.count + photoMesh.count + birdMesh.count) / 3 }; },
+};
+requestAnimationFrame(frame);
+log('scene ready · loop', LOOP, 's · home bearing', HOME_AZ / DEG, '° · press Space to pause, R to reset, H to hide UI');
+})();
+
+</script>
+</body>
+</html>
