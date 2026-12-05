@@ -222,6 +222,7 @@ MODEL_SPLIT = {"Hy4 Flash": {"api": "Hy4 Flash - API", "maya": "Hy4 Flash - Maya
 MODEL_LABEL = {
     "qwen/qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b": "Qwen 4 35B A3B",
+    "qwen4-35b-a3b-ud-q4_k_xl": "Qwen 4 35B A3B (UD Q4_K_XL)",
 }
 
 
