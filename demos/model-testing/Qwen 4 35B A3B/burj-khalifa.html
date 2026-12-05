@@ -1,0 +1,2384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>Burj Khalifa — Downtown Dubai</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#ece4d4;}
+  #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;}
+  #cv.dragging{cursor:grabbing;}
+  #ui{position:fixed;inset:0;pointer-events:none;z-index:10;
+      font-family:"Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+      transition:opacity .8s ease;}
+  #ui.faded{opacity:0;}
+  #ui.gone{opacity:0;visibility:hidden;}
+  #titleblock{position:absolute;left:34px;bottom:30px;pointer-events:none;user-select:none;}
+  #title{font-size:clamp(30px,4.6vw,54px);line-height:1.02;color:#37322a;letter-spacing:.015em;
+         font-weight:400;text-shadow:0 1px 0 rgba(255,255,255,.45);}
+  #subtitle{margin-top:9px;font-size:clamp(10px,1.15vw,13px);letter-spacing:.24em;text-transform:uppercase;
+            color:#6d6455;}
+  #hint{margin-top:6px;font-size:clamp(10px,1.1vw,12.5px);letter-spacing:.06em;color:#8a8172;font-style:italic;}
+  #paused{margin-top:10px;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:#a05a2c;
+          opacity:0;transition:opacity .3s;}
+  #paused.on{opacity:1;}
+  #controls{position:absolute;right:22px;bottom:24px;display:flex;flex-wrap:wrap;gap:7px;
+            justify-content:flex-end;max-width:min(72vw,640px);pointer-events:auto;}
+  .btn{pointer-events:auto;cursor:pointer;border:1px solid rgba(72,62,48,.38);border-radius:3px;
+       background:rgba(255,252,245,.55);color:#42392c;font-family:inherit;
+       font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;padding:7px 11px;
+       transition:background .2s,color .2s,border-color .2s;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);}
+  .btn:hover{background:rgba(255,252,245,.9);}
+  .btn.active{background:#42392c;color:#f4eee1;border-color:#42392c;}
+  #soundhint{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);pointer-events:none;
+             font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;color:#7c7361;
+             background:rgba(255,252,245,.5);border:1px solid rgba(72,62,48,.25);border-radius:999px;
+             padding:6px 16px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+             transition:opacity .6s;}
+  #soundhint.off{opacity:0;}
+  #err{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);color:#7a2f20;font-size:14px;
+       max-width:80vw;display:none;white-space:pre-wrap;font-family:monospace;}
+  @media (max-width:760px){
+    #titleblock{top:16px;bottom:auto;left:18px;}
+    #title{font-size:26px;}
+    #controls{right:12px;bottom:12px;max-width:calc(100vw - 24px);}
+    .btn{font-size:9.5px;padding:6px 8px;}
+    #soundhint{bottom:auto;top:16px;right:12px;left:auto;transform:none;}
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="ui">
+  <div id="titleblock">
+    <div id="title">Burj Khalifa</div>
+    <div id="subtitle">Downtown Dubai, United Arab Emirates</div>
+    <div id="hint">Drag to orbit &middot; Scroll to zoom</div>
+    <div id="paused">Paused</div>
+  </div>
+  <div id="controls">
+    <button class="btn active" id="bCine" title="Automatic 360° orbit (96 s)">&#9675; Cinematic</button>
+    <button class="btn" id="bLeft" title="Quarter turn left">&#10226; 90&deg;</button>
+    <button class="btn" id="bSnap" title="Snap to nearest quarter of home bearing">Snap 90&deg;</button>
+    <button class="btn" id="bRight" title="Quarter turn right">90&deg; &#10227;</button>
+    <button class="btn" id="bLight" title="Cycle light preset">Light &middot; Midday</button>
+    <button class="btn" id="bSound" title="Mute / unmute">Sound &middot; Off</button>
+    <button class="btn" id="bReset" title="Return to home shot (R)">Reset View</button>
+  </div>
+  <div id="soundhint">Click for sound</div>
+  <div id="err"></div>
+</div>
+<script>
+'use strict';
+/* ============================================================================
+   BURJ KHALIFA — real-time photoreal miniature, fully self-contained.
+   Native WebGL2, procedural geometry/textures/audio, deterministic 96 s loop.
+   ==========================================================================*/
+
+/* ---------------------------------------------------------------- math --- */
+const TAU = Math.PI*2, DEG = Math.PI/180, RAD = 180/Math.PI;
+const clamp=(x,a,b)=>x<a?a:(x>b?b:x);
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const fract=x=>x-Math.floor(x);
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const RND = mulberry32(0x5EED1204);           // seeded: every variation is reproducible
+const srnd = (a,b)=>a+(b-a)*RND();
+
+/* vec3 (plain arrays) */
+const v3=(x=0,y=0,z=0)=>[x,y,z];
+const v3add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const v3sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const v3mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const v3dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const v3cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const v3len=a=>Math.hypot(a[0],a[1],a[2]);
+const v3norm=a=>{const l=v3len(a)||1;return[a[0]/l,a[1]/l,a[2]/l];};
+
+/* mat4, column-major (WebGL convention) */
+function m4Ident(){const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;}
+function m4Mul(a,b){ // a*b
+  const o=new Float32Array(16);
+  for(let c=0;c<4;c++)for(let r=0;r<4;r++){
+    o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];
+  }
+  return o;
+}
+function m4Ortho(l,r,b,t,n,f){
+  const m=m4Ident();
+  m[0]=2/(r-l);m[5]=2/(t-b);m[10]=-2/(f-n);
+  m[12]=-(r+l)/(r-l);m[13]=-(t+b)/(t-b);m[14]=-(f+n)/(f-n);
+  return m;
+}
+function m4LookAt(eye,ctr,up){
+  const z=v3norm(v3sub(eye,ctr));          // camera looks down -z
+  const x=v3norm(v3cross(up,z));
+  const y=v3cross(z,x);
+  const m=m4Ident();
+  m[0]=x[0];m[1]=y[0];m[2]=z[0];
+  m[4]=x[1];m[5]=y[1];m[6]=z[1];
+  m[8]=x[2];m[9]=y[2];m[10]=z[2];
+  m[12]=-v3dot(x,eye);m[13]=-v3dot(y,eye);m[14]=-v3dot(z,eye);
+  return m;
+}
+function m4Point(m,p){
+  return [m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],
+          m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],
+          m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14]];
+}
+function m4Dir(m,p){
+  return [m[0]*p[0]+m[4]*p[1]+m[8]*p[2],
+          m[1]*p[0]+m[5]*p[1]+m[9]*p[2],
+          m[2]*p[0]+m[6]*p[1]+m[10]*p[2]];
+}
+/* reflection matrix about horizontal plane y = wy */
+function m4ReflectY(wy){
+  const m=m4Ident();m[5]=-1;m[13]=2*wy;return m;
+}
+/* transform local matrix: translate * rotY * rotX * rotZ * scale */
+function m4TRS(t,rx,ry,rz,s){
+  const cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry),cz=Math.cos(rz),sz=Math.sin(rz);
+  // R = Ry * Rx * Rz, column-major storage
+  const m00=cy*cz+sy*sx*sz, m01=-cy*sz+sy*sx*cz, m02=sy*cx;
+  const m10=cx*sz,          m11=cx*cz,           m12=-sx;
+  const m20=-sy*cz+cy*sx*sz,m21=sy*sz+cy*sx*cz,  m22=cy*cx;
+  const o=new Float32Array(16);
+  o[0]=m00*s[0];o[1]=m01*s[0];o[2]=m02*s[0];
+  o[4]=m10*s[1];o[5]=m11*s[1];o[6]=m12*s[1];
+  o[8]=m20*s[2];o[9]=m21*s[2];o[10]=m22*s[2];
+  o[12]=t[0];o[13]=t[1];o[14]=t[2];o[15]=1;
+  return o;
+}
+
+/* ------------------------------------------------------------- page/GL --- */
+const cv=document.getElementById('cv');
+const errBox=document.getElementById('err');
+function fail(msg){errBox.style.display='block';errBox.textContent='Render error:\n'+msg;
+  console.error(msg);throw new Error(msg);}
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,
+  powerPreference:'high-performance',preserveDrawingBuffer:false});
+if(!gl) fail('WebGL2 is not available in this browser.');
+const extCF=gl.getExtension('EXT_color_buffer_float');
+const HDR_INT=extCF?gl.RGBA16F:gl.RGBA8;
+const HDR_TYPE=extCF?gl.HALF_FLOAT:gl.UNSIGNED_BYTE;
+if(!extCF) console.warn('EXT_color_buffer_float missing: falling back to RGBA8 linear buffer.');
+/* MSAA support for float renderbuffers */
+const msaaSamples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)||1);
+
+function makeTex(w,h,internal,format,type,filter){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,internal,w,h,0,format,type,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeFBO(w,h,{depth=false,msaa=0,internal=HDR_INT,type=HDR_TYPE,filter=gl.LINEAR}={}){
+  const fbo=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  let colorTex=null, colorRB=null;
+  if(msaa>0){
+    colorRB=gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER,colorRB);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER,msaa,internal,w,h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,colorRB);
+  }else{
+    colorTex=makeTex(w,h,internal,gl.RGBA,type,filter);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,colorTex,0);
+  }
+  let depthRB=null;
+  if(depth){
+    depthRB=gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depthRB);
+    if(msaa>0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER,msaa,gl.DEPTH_COMPONENT24,w,h);
+    else gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthRB);
+  }
+  const st=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if(st!==gl.FRAMEBUFFER_COMPLETE) fail('Framebuffer incomplete: 0x'+st.toString(16));
+  return {fbo,tex:colorTex,rb:colorRB,depthRB,w,h,msaa};
+}
+/* depth texture for the shadow map */
+function makeDepthTex(w,h){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,w,h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+  // depth textures must sample with NEAREST unless a compare mode is set
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+/* ============================================================== shaders === */
+const GLSL_NOISE = `
+float hash13(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float vnoise(vec3 p){ vec3 i=floor(p); vec3 f=fract(p); f=f*f*(3.0-2.0*f);
+  float a=hash13(i),        b=hash13(i+vec3(1,0,0));
+  float c=hash13(i+vec3(0,1,0)), d=hash13(i+vec3(1,1,0));
+  float e=hash13(i+vec3(0,0,1)), g=hash13(i+vec3(1,0,1));
+  float h=hash13(i+vec3(0,1,1)), k=hash13(i+vec3(1,1,1));
+  return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y), mix(mix(e,g,f.x),mix(h,k,f.x),f.y), f.z); }
+float fbm(vec3 p){ return 0.55*vnoise(p)+0.30*vnoise(p*2.13)+0.15*vnoise(p*4.71); }
+`;
+const GLSL_SKY = `
+vec3 skyGrad(float y, vec3 zen, vec3 hor){ return mix(hor, zen, pow(smoothstep(-0.08,0.60,y),0.72)); }
+vec3 skyDisk(vec3 dir, vec3 sunDir, vec3 sunCol, float glow){
+  float ca = dot(dir, sunDir);
+  float ang = acos(clamp(ca,-1.0,1.0));
+  float disk = 1.0 - smoothstep(0.0040, 0.0062, ang);   // finite angular size ~0.53 deg
+  float halo = exp(-ang*24.0)*0.5 + exp(-ang*6.0)*0.16;
+  return sunCol*(disk*3.4 + halo*glow);
+}
+`;
+const SKY_VS = `#version 300 es
+layout(location=0) in vec2 aP;
+out vec2 vUv;
+void main(){ vUv=aP*0.5+0.5; gl_Position=vec4(aP,0.9999,1.0); }`;
+const SKY_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform int uMode;            // 0 screen-space, 1 direction (cubemap / probe)
+uniform vec3 uCamDir, uUp, uRight;
+uniform vec3 uZen, uHor, uHazeCol, uSunDir, uSunCol;
+uniform float uHaze, uNight, uAspect, uSunVis;
+uniform vec2 uSunScreen;
+${GLSL_NOISE}
+${GLSL_SKY}
+void main(){
+  vec3 col;
+  if(uMode==0){
+    float sy=vUv.y;
+    col = skyGrad(sy, uZen, uHor);
+    col += uHazeCol * uHaze * exp(-pow((sy-0.30)/0.20,2.0)) * 0.55;
+    if(uSunVis>0.5){
+      vec2 d=(vUv-uSunScreen)*vec2(uAspect,1.0);
+      float r=length(d);
+      col += uSunCol*( (1.0-smoothstep(0.0052,0.0080,r))*3.2 + exp(-r*30.0)*0.4 + exp(-r*7.0)*0.14 )*uHaze;
+    }
+    if(uNight>0.01){
+      vec2 g=floor(vUv*vec2(420.0*uAspect,420.0));
+      float h=hash12(g);
+      float st=step(0.9974,h)* (0.35+0.65*hash12(g+7.7));
+      col += vec3(0.8,0.85,1.0)*st*uNight*0.55*(1.0-uHaze*0.6);
+    }
+  }else{
+    vec2 ndc=vUv*2.0-1.0;
+    vec3 dir=normalize(uCamDir + ndc.x*uRight + ndc.y*uUp);
+    col = skyGrad(dir.y, uZen, uHor);
+    col += uHazeCol * uHaze * exp(-pow(max(dir.y,0.0)*3.2,2.0)) * 0.5;
+    col += skyDisk(dir, uSunDir, uSunCol, uHaze);
+    if(uNight>0.01){
+      vec3 ad=abs(dir); vec2 g=floor(vec2(atan(dir.z,dir.x),asin(clamp(dir.y,-1.0,1.0)))*vec2(90.0,120.0));
+      float h=hash12(g);
+      float st=step(0.9972,h)*(0.3+0.7*hash12(g+3.1));
+      col += vec3(0.8,0.85,1.0)*st*uNight*0.5*smoothstep(0.0,0.25,dir.y);
+    }
+  }
+  o=vec4(col,1.0);
+}`;
+const SURF_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in vec3 aCol;
+layout(location=3) in vec4 aMat;   // roughness, metalness, emissiveAmount, flags
+layout(location=4) in vec3 aEmit;
+layout(location=5) in vec2 aAux;   // x: shoreDist / spare, y: variety seed
+uniform mat4 uVP;
+out vec3 vW; out vec3 vN; out vec3 vC; out vec4 vM; out vec3 vE; out vec2 vA;
+void main(){ vW=aPos; vN=aNrm; vC=aCol; vM=aMat; vE=aEmit; vA=aAux;
+  gl_Position=uVP*vec4(aPos,1.0); }`;
+const SURF_FS = `#version 300 es
+precision highp float;
+in vec3 vW; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vE; in vec2 vA;
+out vec4 o;
+uniform vec3 uSunDir, uSunCol, uCamDir, uEye;
+uniform vec3 uZen, uHor, uGroundCol, uHazeCol;
+uniform float uAmbI, uNight, uHaze, uBandRefl;
+uniform sampler2D uShadowMap; uniform mat4 uLightVP; uniform vec2 uShadowTexel;
+uniform samplerCube uReflCube; uniform float uHasCube;
+uniform vec3 uAvgGlass;
+uniform float uDbgMask;   // bit1 off amb, bit2 off haze, bit3 off spec, bit4 off emissive
+${GLSL_NOISE}
+${GLSL_SKY}
+float shadowF(vec3 wp, vec3 n, vec3 L){
+  vec4 lp=uLightVP*vec4(wp+n*0.5,1.0);
+  vec3 pc=lp.xyz/lp.w*0.5+0.5;
+  if(pc.x<0.002||pc.x>0.998||pc.y<0.002||pc.y>0.998||pc.z>0.999) return 1.0;
+  float bias=0.0011+0.0028*(1.0-max(dot(n,L),0.0));
+  float z=pc.z-bias;
+  float s=0.0, w=0.0;
+  // two-radius PCF: tight contact core + wider penumbra taps (penumbra widens
+  // away from contact because the wide taps dominate once the core is shadowed)
+  for(int i=0;i<9;i++){
+    float a=float(i)*2.399963; float r=sqrt((float(i)+0.5)/9.0)*1.55;
+    vec2 off=vec2(cos(a),sin(a))*r*uShadowTexel;
+    float d=texture(uShadowMap,pc.xy+off).r;
+    float c1=step(z,d);
+    float d2=texture(uShadowMap,pc.xy+off*2.6).r;
+    float c2=step(z,d2);
+    s+=c1*0.62+c2*0.38; w+=1.0;
+  }
+  return s/w;
+}
+vec3 envFallback(vec3 R){
+  vec3 zen=uZen, hor=uHor;
+  vec3 c=skyGrad(R.y,zen,hor);
+  c+=skyDisk(R,uSunDir,uSunCol,0.7)*0.55;
+  return c;
+}
+void main(){
+  vec3 N=normalize(vN);
+  vec3 V=normalize(-uCamDir);
+  vec3 L=uSunDir;
+  float rough=clamp(vM.x+(fbm(vW*0.55+vA.y*17.0)-0.5)*0.05,0.035,1.0);
+  float metal=vM.y;
+  vec3 alb=vC*(0.90+0.20*fbm(vW*0.9+vA.y*31.0));
+  if(vM.w>31.5) alb*=mix(1.0,0.28,uNight);   // studio floor falls dark at night
+  float ndl=max(dot(N,L),0.0);
+  float sh=shadowF(vW,N,L);
+  // hemispherical sky fill: soft, keeps deep open shade readable
+  vec3 amb=mix(uGroundCol,uZen,N.y*0.5+0.5)*uAmbI;
+  if(uDbgMask>=2.0) amb=vec3(0.0);
+  vec3 diff=alb*uSunCol*ndl*sh*(1.0-metal*0.65)+alb*amb;
+  // direct GGX specular (sun treated as having finite angular size: a small
+  // roughness floor softens the highlight cone)
+  float rgh=max(rough,0.030);
+  vec3 H=normalize(L+V);
+  float ndh=max(dot(N,H),0.0), hdh=max(dot(H,V),0.0);
+  float a=max(rgh*rgh,0.02);
+  float dd=ndh*ndh*(a*a-1.0)+1.0;
+  float D=min(a*a/(3.14159265*dd*dd),24.0);   // cap the spike on sliver faces
+  vec3 F0=mix(vec3(0.04),alb,metal);
+  vec3 F=F0+(1.0-F0)*pow(1.0-hdh,5.0);
+  vec3 spec=uSunCol*sh*D*F*ndl*0.28;
+  if(uDbgMask>=8.0) spec=vec3(0.0);
+  // environment reflection (glass + fins sample the real surrounding cubemap)
+  vec3 env=vec3(0.0);
+  bool isFloor=(vM.w>31.5);
+  bool reflective=(vM.w>3.5&&!isFloor); // FIN or GLASS bit set
+  if(uHasCube>0.5&&reflective){
+    vec3 R=reflect(-V,N);
+    env=texture(uReflCube,R).rgb;
+    env=mix(env,envFallback(R),clamp(rough*1.15,0.0,0.85));
+  }else if(reflective){
+    env=envFallback(reflect(-V,N))*0.8;
+  }
+  float fres=pow(1.0-max(dot(N,V),0.0),5.0);
+  vec3 Fenv=F0+(max(vec3(1.0-rough),F0)-F0)*fres;
+  vec3 col=diff+spec+env*Fenv*(reflective?1.0:0.12);
+  if(!isFloor&&vM.w>7.5) col+=env*(0.10+0.50*fres)*0.50; // curtain wall reads the surroundings
+  // storey bands on the tower: filter into a soft tonal gradient at distance
+  if(!isFloor&&(vM.w>0.5&&vM.w<1.5||vM.w>8.5)){
+    float fy=fract(vW.y/3.6);
+    float band=smoothstep(0.30,0.44,fy)*smoothstep(0.94,0.80,fy);
+    float vd=dot(uEye-vW,uCamDir);
+    float filt=1.0/(1.0+vd*0.0042+uBandRefl*1.5);
+    col=mix(col,mix(col,uAvgGlass,0.55),band*filt*0.62);
+    col*=1.0-band*filt*0.06;
+  }
+  // night practicals (windows, lamps, crown) fade in with the light preset
+  if(vM.z>0.001&&uDbgMask<16.0){
+    float cell=hash13(floor(vW*vec3(0.34,0.30,0.34))+vA.y*7.31);
+    float on=step(0.86-0.14*fract(vA.y*5.7),cell);
+    col+=vE*uNight*vM.z*(0.35+0.65*on);
+  }
+  // hazy air
+  float vd=dot(uEye-vW,uCamDir);
+  float hz=1.0-exp(-vd*uHaze*0.00028);
+  if(uDbgMask<4.0) col=mix(col,uHazeCol,clamp(hz,0.0,0.62));
+  o=vec4(col,1.0);
+}`;
+const WATER_VS = SURF_VS;
+const WATER_FS = `#version 300 es
+precision highp float;
+in vec3 vW; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vE; in vec2 vA;
+out vec4 o;
+uniform vec3 uSunDir, uSunCol, uCamDir, uEye, uZen, uHor, uHazeCol;
+uniform float uAmbI, uNight, uHaze, uTime;
+uniform float uPulseAge;      // seconds since nozzle pulse, <0 = inactive
+uniform vec2 uPulseOrigin;
+uniform sampler2D uReflTex; uniform mat4 uReflVP;
+uniform sampler2D uShadowMap; uniform mat4 uLightVP; uniform vec2 uShadowTexel;
+uniform vec3 uDeep, uShallow;
+uniform float uSimpleWater;
+${GLSL_NOISE}
+${GLSL_SKY}
+float rippleH(vec2 p){
+  float t=uTime;
+  float h=0.016*sin(dot(p,vec2(0.83,0.55))*0.21+t*0.7853982)   // 12 cycles per 96 s
+         +0.010*sin(dot(p,vec2(-0.42,0.91))*0.34-t*1.0471976)  // 16 cycles per 96 s
+         +0.005*sin(dot(p,vec2(0.99,-0.17))*0.61+t*1.5707963);// 24 cycles per 96 s
+  if(uPulseAge>=0.0){
+    float d=length(p-uPulseOrigin);
+    float r=11.0*uPulseAge;
+    float w=6.5+uPulseAge*1.3;
+    float amp=0.50*smoothstep(0.0,0.7,uPulseAge)*exp(-uPulseAge*0.09)*exp(-d/320.0);
+    float x=(d-r)/w;
+    h+=amp*( exp(-x*x)*cos(x*2.6)*0.90
+           +exp(-(x+0.55)*(x+0.55))*cos((x+0.55)*2.6)*0.42
+           +exp(-(x+1.10)*(x+1.10))*cos((x+1.10)*2.6)*0.18 );
+  }
+  return h;
+}
+float shadowW(vec3 wp){
+  vec4 lp=uLightVP*vec4(wp,1.0);
+  vec3 pc=lp.xyz/lp.w*0.5+0.5;
+  if(pc.x<0.002||pc.x>0.998||pc.y<0.002||pc.y>0.998||pc.z>0.999) return 1.0;
+  float z=pc.z-0.0012;
+  float s=0.0;
+  for(int i=0;i<5;i++){
+    float a=float(i)*2.399963; float r=sqrt((float(i)+0.5)/5.0)*1.7;
+    s+=step(z,texture(uShadowMap,pc.xy+vec2(cos(a),sin(a))*r*uShadowTexel).r);
+  }
+  return s/5.0;
+}
+void main(){
+  float e=0.42;
+  float h0=rippleH(vW.xz), hx=rippleH(vW.xz+vec2(e,0.0)), hz=rippleH(vW.xz+vec2(0.0,e));
+  vec3 N=normalize(vec3(-(hx-h0)/e*1.6,1.0,-(hz-h0)/e*1.6));
+  vec3 V=normalize(-uCamDir);
+  vec3 L=uSunDir;
+  float shore=vA.x;                       // 0 at the waterline, 1 away from every edge
+  vec3 deep=mix(uShallow,uDeep,smoothstep(0.0,30.0,shore));
+  vec3 refl;
+  if(uSimpleWater>0.5){
+    refl=skyGrad(reflect(-V,N).y,uZen,uHor)*0.75+uDeep*0.25; // probe fallback
+  }else{
+    vec3 pS=vW+N*1.2;
+    vec4 rc=uReflVP*vec4(pS,1.0);
+    vec2 ruv=clamp(rc.xy*0.5+0.5,vec2(0.002),vec2(0.998));
+    refl=texture(uReflTex,ruv).rgb;
+  }
+  float F=0.055+0.90*pow(1.0-max(dot(N,V),0.0),4.0);
+  F=clamp(F,0.05,0.90);           // dark from above, facade readable at 35 deg
+  F*=0.80+0.20*smoothstep(0.0,6.0,shore); // no bright seam hugging the coping
+  float ndl=max(dot(N,L),0.0);
+  float shw=shadowW(vW);
+  vec3 col=mix(deep*(0.22+0.78*ndl*shw)*uAmbI*1.6+deep*0.06,refl,clamp(F,0.0,1.0));
+  vec3 H=normalize(L+V);
+  float sp=pow(max(dot(N,H),0.0),260.0);
+  col+=uSunCol*sp*shw*0.85*(1.0-uNight*0.75);
+  col=mix(col,col*vec3(0.30,0.36,0.50),uNight*0.6);
+  float vd=dot(uEye-vW,uCamDir);
+  float hze=1.0-exp(-vd*uHaze*0.00028);
+  col=mix(col,uHazeCol,clamp(hze,0.0,0.55));
+  o=vec4(col,1.0);
+}`;
+const DEPTH_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+uniform mat4 uVP;
+void main(){ gl_Position=uVP*vec4(aPos,1.0); }`;
+const DEPTH_FS = `#version 300 es
+precision highp float; out vec4 o; void main(){ o=vec4(1.0); }`;
+const POST_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D uTex; uniform float uExposure;
+vec3 aces(vec3 x){
+  return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);
+}
+void main(){
+  vec3 c=texture(uTex,vUv).rgb*uExposure;
+  c=aces(c);
+  c=pow(c,vec3(1.0/2.2));   // single tone-map + output conversion
+  o=vec4(c,1.0);
+}`;
+
+function compileStage(type,src,name){
+  const s=gl.createShader(type);
+  gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+    const log=gl.getShaderInfoLog(s)||'';
+    const lines=src.split('\n').map((l,i)=>(i+1)+': '+l).join('\n');
+    console.error('Shader '+name+' compile error:\n'+log+'\n'+lines);
+    fail(name+' shader: '+log);
+  }
+  return s;
+}
+function makeProg(vsSrc,fsSrc,name){
+  const vs=compileStage(gl.VERTEX_SHADER,vsSrc,name+'.vs');
+  const fs=compileStage(gl.FRAGMENT_SHADER,fsSrc,name+'.fs');
+  const p=gl.createProgram();
+  gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) fail(name+' link: '+gl.getProgramInfoLog(p));
+  const u={};
+  const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){
+    const info=gl.getActiveUniform(p,i);
+    const nm=info.name.replace('[0]','');
+    u[nm]=gl.getUniformLocation(p,info.name);
+  }
+  return {p,u,name};
+}
+const progSky  = makeProg(SKY_VS,SKY_FS,'sky');
+const progSurf = makeProg(SURF_VS,SURF_FS,'surface');
+const progWater= makeProg(WATER_VS,WATER_FS,'water');
+const progDepth= makeProg(DEPTH_VS,DEPTH_FS,'depth');
+const progPost = makeProg(SKY_VS,POST_FS,'post');
+
+/* fullscreen triangle */
+const quadVAO=gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+{
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+}
+gl.bindVertexArray(null);
+
+/* ========================================================== geometry kit === */
+/* Vertex layout: pos3 nrm3 col3 mat4(rough,metal,emitAmt,flags) emit3 aux2 = 18 floats.
+   flags: 1=BAND (storey band filtering) 2=EMIT 4=FIN 8=GLASS                        */
+const F_BAND=1, F_EMIT=2, F_FIN=4, F_GLASS=8;
+class MB{
+  constructor(){ this.p=[];this.c=[];this.m=[];this.e=[];this.a=[];this.idx=[];this.n=[]; }
+  vert(p,c,mat,emit,aux){
+    emit=emit||[0,0,0]; aux=aux||[0,RND()];
+    this.p.push(p[0],p[1],p[2]);
+    this.c.push(c[0],c[1],c[2]);
+    this.m.push(mat[0],mat[1],mat[2],mat[3]);
+    this.e.push(emit[0],emit[1],emit[2]);
+    this.a.push(aux[0],aux[1]);
+    this.n.push(0,0,0);
+    return this.p.length/3-1;
+  }
+  tri(a,b,c){ this.idx.push(a,b,c); }
+  quad(a,b,c,d){ this.idx.push(a,b,c,a,c,d); }
+  /* accumulate smooth normals over shared vertices (watertight solids blend) */
+  finish(){
+    const nv=this.p.length/3;
+    const pos=new Float32Array(this.p), nor=new Float32Array(this.n);
+    const P=this.idx;
+    for(let i=0;i<P.length;i+=3){
+      const a=P[i]*3,b=P[i+1]*3,c=P[i+2]*3;
+      const ax=pos[a],ay=pos[a+1],az=pos[a+2];
+      const e1x=pos[b]-ax,e1y=pos[b+1]-ay,e1z=pos[b+2]-az;
+      const e2x=pos[c]-ax,e2y=pos[c+1]-ay,e2z=pos[c+2]-az;
+      const nx=e1y*e2z-e1z*e2y, ny=e1z*e2x-e1x*e2z, nz=e1x*e2y-e1y*e2x;
+      nor[a]+=nx;nor[a+1]+=ny;nor[a+2]+=nz;
+      nor[b]+=nx;nor[b+1]+=ny;nor[b+2]+=nz;
+      nor[c]+=nx;nor[c+1]+=ny;nor[c+2]+=nz;
+    }
+    for(let i=0;i<nor.length;i+=3){
+      const l=Math.hypot(nor[i],nor[i+1],nor[i+2])||1;
+      nor[i]/=l;nor[i+1]/=l;nor[i+2]/=l;
+    }
+    const out=new Float32Array(nv*18);
+    for(let i=0;i<nv;i++){
+      const o=i*18, p3=i*3;
+      out[o]=pos[p3];out[o+1]=pos[p3+1];out[o+2]=pos[p3+2];
+      out[o+3]=nor[p3];out[o+4]=nor[p3+1];out[o+5]=nor[p3+2];
+      out[o+6]=this.c[p3];out[o+7]=this.c[p3+1];out[o+8]=this.c[p3+2];
+      out[o+9]=this.m[i*4];out[o+10]=this.m[i*4+1];out[o+11]=this.m[i*4+2];out[o+12]=this.m[i*4+3];
+      out[o+13]=this.e[p3];out[o+14]=this.e[p3+1];out[o+15]=this.e[p3+2];
+      out[o+16]=this.a[i*2];out[o+17]=this.a[i*2+1];
+    }
+    return {verts:out, idx:new Uint32Array(this.idx), n:nv};
+  }
+}
+function uploadMesh(m,dynamic=false){
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  const vb=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb);
+  gl.bufferData(gl.ARRAY_BUFFER,m.verts,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);
+  const ib=gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.idx,gl.STATIC_DRAW);
+  const S=72;
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,S,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,S,12);
+  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.FLOAT,false,S,24);
+  gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,4,gl.FLOAT,false,S,36);
+  gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,3,gl.FLOAT,false,S,52);
+  gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,2,gl.FLOAT,false,S,64);
+  gl.bindVertexArray(null);
+  return {vao,count:m.idx.length,dynBuf:dynamic?vb:null,verts:m.verts};
+}
+/* primitive helpers (transform M is a m4) */
+function xformPt(M,p){return m4Point(M,p);}
+function xformDir(M,p){return v3norm(m4Dir(M,p));}
+function addBox(mb,M,cx,cy,cz,sx,sy,sz,col,rough,metal,emit,flags,aux,emitCol){
+  aux=aux||[0,RND()];emitCol=emitCol||[0,0,0];
+  const x=sx/2,y=sy/2,z=sz/2;
+  const loc=[[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z],[-x,y,-z],[x,y,-z],[x,y,z],[-x,y,z]];
+  const ids=loc.map(l=>mb.vert(xformPt(M,[l[0]+cx,l[1]+cy,l[2]+cz]),col,[rough,metal,emit||0,flags||0],aux));
+  const F=[[0,1,2,3,[0,-1,0]],[4,7,6,5,[0,1,0]],[3,2,6,7,[0,0,1]],[1,0,4,5,[0,0,-1]],[2,1,5,6,[1,0,0]],[0,3,7,4,[-1,0,0]]];
+  for(const f of F){
+    const n=xformDir(M,f[4]);
+    // split normals per face so box edges stay crisp: duplicate verts on demand
+    mb.quad(ids[f[0]],ids[f[1]],ids[f[2]],ids[f[3]]);
+  }
+  return ids;
+}
+/* crisp-normal box: unique verts per face (used where edges must read sharply) */
+function addBoxC(mb,M,cx,cy,cz,sx,sy,sz,col,rough,metal,emit,flags,aux,emitCol){
+  aux=aux||[0,RND()];emitCol=emitCol||[0,0,0];
+  const x=sx/2,y=sy/2,z=sz/2;
+  const F=[
+    {n:[0,-1,0],q:[[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z]]},
+    {n:[0,1,0], q:[[-x,y,-z],[-x,y,z],[x,y,z],[x,y,-z]]},
+    {n:[0,0,1], q:[[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]]},
+    {n:[0,0,-1],q:[[x,-y,-z],[-x,-y,-z],[-x,y,-z],[x,y,-z]]},
+    {n:[1,0,0], q:[[x,-y,z],[x,-y,-z],[x,y,-z],[x,y,z]]},
+    {n:[-1,0,0],q:[[-x,-y,-z],[-x,-y,z],[-x,y,z],[-x,y,-z]]}
+  ];
+  for(const f of F){
+    const n=xformDir(M,f.n);
+    const ids=[];
+    for(const q of f.q){
+      const i=mb.vert(xformPt(M,[q[0]+cx,q[1]+cy,q[2]+cz]),col,[rough,metal,emit||0,flags||0],aux);
+      mb.n[i*3]=n[0];mb.n[i*3+1]=n[1];mb.n[i*3+2]=n[2]; // override: crisp
+      ids.push(i);
+    }
+    mb.quad(ids[0],ids[1],ids[2],ids[3]);
+  }
+}
+function addCyl(mb,M,r0,r1,y0,y1,seg,col,rough,metal,emit,flags,aux,emitCol,caps=true){
+  aux=aux||[0,RND()]; emitCol=emitCol||[0,0,0];
+  const mat=[rough,metal,emit||0,flags||0];
+  const ring0=[],ring1=[];
+  for(let i=0;i<=seg;i++){
+    const a=i/seg*TAU, ca=Math.cos(a), sa=Math.sin(a);
+    ring0.push(mb.vert(xformPt(M,[r0*ca,y0,r0*sa]),col,mat,emitCol,aux));
+    ring1.push(mb.vert(xformPt(M,[r1*ca,y1,r1*sa]),col,mat,emitCol,aux));
+  }
+  for(let i=0;i<seg;i++){
+    if(r0>1e-4) mb.tri(ring0[i],ring1[i],ring1[i+1]), mb.tri(ring0[i],ring1[i+1],ring0[i+1]);
+    else mb.tri(ring0[i],ring1[i+1],ring1[i+1]);
+    if(r1>1e-4) mb.tri(ring0[i],ring0[i+1],ring1[i+1]);
+  }
+  if(caps){
+    if(r1>1e-4){
+      const ctr=mb.vert(xformPt(M,[0,y1,0]),col,mat,emitCol,aux);
+      for(let i=0;i<seg;i++) mb.tri(ctr,ring1[i+1],ring1[i]);
+    }
+    if(r0>1e-4){
+      const ctr=mb.vert(xformPt(M,[0,y0,0]),col,mat,emitCol,aux);
+      for(let i=0;i<seg;i++) mb.tri(ctr,ring0[i],ring0[i+1]);
+    }
+  }
+}
+/* ------------------------------------------------------- site constants --- */
+const WATER_Y=-0.7, BASIN_FLOOR=-2.6, BASE_TOP=0, BASE_BOT=-45;
+const BASE_C=[260,0], BASE_AX=460, BASE_AZ=380, BASE_N=4.2;
+const LAKE_C=[330,10];
+const ISLE_C=[235,-70], ISLE_R=58;
+
+function superpoint(th){ // boundary of rounded display base at angle th
+  const ca=Math.cos(th), sa=Math.sin(th);
+  let lo=0, hi=1400;
+  for(let i=0;i<42;i++){
+    const s=(lo+hi)/2;
+    const x=Math.abs(s*ca/BASE_AX), z=Math.abs(s*sa/BASE_AZ);
+    if(Math.pow(x,BASE_N)+Math.pow(z,BASE_N)<1) lo=s; else hi=s;
+  }
+  return [BASE_C[0]+ca*lo, BASE_C[1]+sa*lo];
+}
+function catmull(pts,N){
+  const out=[],n=pts.length;
+  for(let i=0;i<N;i++){
+    const t=i/N*n, i0=Math.floor(t), f=t-i0;
+    const p0=pts[(i0-1+n)%n],p1=pts[i0%n],p2=pts[(i0+1)%n],p3=pts[(i0+2)%n];
+    const f2=f*f,f4=f2*f2;
+    out.push([
+      0.5*((2*p1[0])+(-p0[0]+p2[0])*f+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*f2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*f4),
+      0.5*((2*p1[1])+(-p0[1]+p2[1])*f+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*f2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*f4)
+    ]);
+  }
+  return out;
+}
+const LAKE_CTRL=[
+  [505,60],[512,-10],[498,-80],[460,-140],[400,-175],[330,-190],[260,-170],
+  [200,-140],[140,-90],[122,-20],[128,50],[150,110],[200,155],[280,180],[370,175],[470,148],[500,118]
+];
+const LAKE_N=192;
+const LAKE=catmull(LAKE_CTRL,LAKE_N);
+function islePoint(th){
+  const r=ISLE_R*(1+0.10*Math.sin(2*th+0.8)+0.07*Math.sin(3*th+2.4)+0.04*Math.sin(5*th+0.5));
+  return [ISLE_C[0]+Math.cos(th)*r, ISLE_C[1]+Math.sin(th)*r];
+}
+const ISLE=[]; for(let i=0;i<LAKE_N;i++) ISLE.push(islePoint(i/LAKE_N*TAU));
+/* 2D signed distance to a closed polygon (negative inside) */
+function sdPoly(px,pz,poly){
+  let inside=false, best=1e9;
+  const n=poly.length;
+  for(let i=0,j=n-1;i<n;j=i++){
+    const xi=poly[i][0],zi=poly[i][1],xj=poly[j][0],zj=poly[j][1];
+    if(((zi>pz)!==(zj>pz)) && (px < (xj-xi)*(pz-zi)/(zj-zi)+xi)) inside=!inside;
+    const ax=xj-xi, az=zj-zi;
+    const t=clamp(((px-xi)*ax+(pz-zi)*az)/(ax*ax+az*az||1),0,1);
+    const dx=px-(xi+ax*t), dz=pz-(zi+az*t);
+    const d=dx*dx+dz*dz; if(d<best) best=d;
+  }
+  const d=Math.sqrt(best);
+  return inside?-d:d;
+}
+function polyNormals(poly){
+  const n=poly.length, out=[];
+  for(let i=0;i<n;i++){
+    const a=poly[(i-1+n)%n], b=poly[(i+1)%n];
+    const tx=b[0]-a[0], tz=b[1]-a[1];
+    const l=Math.hypot(tx,tz)||1;
+    out.push([tz/l,-tx/l]); // outward for CCW-in-screen layout; verified below
+  }
+  // ensure normals point away from centroid
+  let cx=0,cz=0; for(const p of poly){cx+=p[0];cz+=p[1];} cx/=n;cz/=n;
+  let agree=0;
+  for(let i=0;i<n;i++) agree+= (poly[i][0]-cx)*out[i][0]+(poly[i][1]-cz)*out[i][1];
+  if(agree<0) for(let i=0;i<n;i++){out[i][0]*=-1;out[i][1]*=-1;}
+  return out;
+}
+const LAKE_NRM=polyNormals(LAKE);
+const ISLE_NRM=polyNormals(ISLE);
+function offsetPoly(poly,nrm,off){
+  return poly.map((p,i)=>[p[0]+nrm[i][0]*off, p[1]+nrm[i][1]*off]);
+}
+/* ground cover zones on the base top */
+function groundZone(x,z,sdLake){
+  const dPlaza=Math.hypot(x-10,z-10);
+  if(sdLake<-2) return sdIsleZone(x,z);
+  if(dPlaza<165) return {c:[0.550,0.520,0.460],r:0.84};          // tower plaza
+  if(sdLake<26)  return {c:[0.500,0.475,0.420],r:0.82};           // promenade paving
+  // seeded planted belts
+  const b1=Math.hypot(x+60,z-230)<120, b2=Math.hypot(x-620,z+240)<110,
+        b3=Math.hypot(x+140,z+250)<95,  b4=Math.hypot(x-560,z-260)<90;
+  if(b1||b2||b3||b4) return {c:[0.140,0.235,0.090],r:0.93};       // grass belts
+  if(x>470&&z>-170&&z<190) return {c:[0.64,0.60,0.53],r:0.83};    // mall front apron
+  if(z>185&&x>360&&x<560) return {c:[0.62,0.575,0.50],r:0.84};    // souk forecourt
+  return {c:[0.550,0.500,0.400],r:0.95};                          // desert plaza sand
+}
+function sdIsleZone(x,z){ return null; } // island handled by its own mesh
+
+/* ---------------------------------------------------------- base solid --- */
+/* one watertight solid: top sheet (polar grid) + side layers + underside,
+   joined at shared boundary vertices. */
+function buildBase(){
+  const mb=new MB();
+  const SEG=256, RINGS=44;
+  const bnd=[]; for(let j=0;j<SEG;j++) bnd.push(superpoint(j/SEG*TAU));
+  const top=[], ringIds=[];
+  // centre vertex
+  const cTop=mb.vert([BASE_C[0],BASE_TOP,BASE_C[1]],[0.69,0.63,0.51],[0.95,0,0,0],[0,0,0],[0,RND()]);
+  for(let i=1;i<=RINGS;i++){
+    const s=i/RINGS, row=[];
+    for(let j=0;j<SEG;j++){
+      const b=bnd[j];
+      const x=BASE_C[0]+(b[0]-BASE_C[0])*s, z=BASE_C[1]+(b[1]-BASE_C[1])*s;
+      const sdL=sdPoly(x,z,LAKE);
+      let y=BASE_TOP;
+      const colR=[0.695,0.635,0.515]; let rough=0.95;
+      if(sdL>-3){ // outside lake: ground cover
+        const g=groundZone(x,z,sdL);
+        if(g){ colR[0]=g.c[0];colR[1]=g.c[1];colR[2]=g.c[2]; rough=g.r; }
+      }else{
+        y=-2.9*smooth(6,-4,sdL); // lake depression (hidden by basin + water)
+        colR[0]=0.20;colR[1]=0.22;colR[2]=0.20;
+      }
+      const id=mb.vert([x,y,z],colR,[rough,0,0,0],[0,0,0],[0,RND()]);
+      row.push(id);
+    }
+    ringIds.push(row);
+  }
+  // centre fan (wound for +Y normal)
+  for(let j=0;j<SEG;j++) mb.tri(cTop, ringIds[0][(j+1)%SEG], ringIds[0][j]);
+  // ring quads
+  for(let i=0;i<RINGS-1;i++)
+    for(let j=0;j<SEG;j++){
+      const a=ringIds[i][j], b=ringIds[i][(j+1)%SEG], c=ringIds[i+1][(j+1)%SEG], d=ringIds[i+1][j];
+      mb.quad(a,b,c,d);
+    }
+  const topBoundary=ringIds[RINGS-1];
+  /* side layers: chamfer, stone band, step, concrete band, step, plinth band.
+     Ring 0 is the top sheet boundary (shared verts -> watertight solid). */
+  function sideRing(off,y,col){
+    const ring=[];
+    for(let j=0;j<SEG;j++){
+      const b=bnd[j];
+      const dx=b[0]-BASE_C[0], dz=b[1]-BASE_C[1];
+      const l=Math.hypot(dx,dz)||1;
+      ring.push(mb.vert([b[0]+dx/l*off, y, b[1]+dz/l*off],col,[0.9,0,0,0],[0,0,0],[0,RND()]));
+    }
+    return ring;
+  }
+  function band(r0,r1,col0){
+    for(let j=0;j<SEG;j++){
+      const a=r0[j],b=r0[(j+1)%SEG],c=r1[(j+1)%SEG],d=r1[j];
+      mb.quad(a,b,c,d);
+    }
+  }
+  const rA=sideRing(1.6,-1.8,[0.78,0.74,0.68]);
+  const rA2=sideRing(1.6,-10,[0.78,0.74,0.68]);
+  const rS1=sideRing(1.0,-10,[0.55,0.52,0.47]);
+  const rB=sideRing(1.0,-32,[0.60,0.565,0.51]);
+  const rS2=sideRing(0.45,-32,[0.44,0.41,0.37]);
+  const rC=sideRing(0.45,BASE_BOT,[0.385,0.355,0.325]);
+  band(topBoundary,rA);      // chamfer
+  band(rA,rA2);              // layer 1
+  band(rA2,rS1);             // step face
+  band(rS1,rB);              // layer 2
+  band(rB,rS2);              // step face
+  band(rS2,rC);              // layer 3
+  // underside fan (wound for -Y normal)
+  const cBot=mb.vert([BASE_C[0],BASE_BOT,BASE_C[1]],[0.30,0.28,0.26],[0.95,0,0,0],[0,0,0],[0,RND()]);
+  for(let j=0;j<SEG;j++) mb.tri(cBot,rC[j],rC[(j+1)%SEG]);
+  return mb.finish();
+}
+
+/* ------------------------------------------------- lake basin + island --- */
+/* one connected basin mesh: rim tucked under coping, walls, floor, island skirt */
+function buildBasin(){
+  const mb=new MB();
+  const rim=offsetPoly(LAKE,LAKE_NRM,0.95);
+  const wall=LAKE;
+  const floor=[]; for(let i=0;i<LAKE_N;i++){
+    floor.push([LAKE_C[0]+(LAKE[i][0]-LAKE_C[0])*0.80, LAKE_C[1]+(LAKE[i][1]-LAKE_C[1])*0.80]);
+  }
+  const isleFloor=ISLE.map(p=>[ISLE_C[0]+(p[0]-ISLE_C[0])*1.0, ISLE_C[1]+(p[1]-ISLE_C[1])*1.0]);
+  const R0=[],R1=[],R2=[],R3=[];
+  const cBasin=[0.085,0.115,0.11], rough=0.9;
+  for(let i=0;i<LAKE_N;i++){
+    R0.push(mb.vert([rim[i][0],0.06,rim[i][1]],cBasin,[rough,0,0,0],[0,0,0],[0,0]));
+    R1.push(mb.vert([wall[i][0],-0.55,wall[i][1]],[0.16,0.19,0.16],[0.88,0,0,0],[0,0,0],[0,0]));
+    R2.push(mb.vert([floor[i][0],BASIN_FLOOR,floor[i][1]],cBasin,[rough,0,0,0],[0,0,0],[0,0]));
+    R3.push(mb.vert([isleFloor[i][0],BASIN_FLOOR,isleFloor[i][1]],[0.10,0.12,0.10],[0.9,0,0,0],[0,0,0],[0,0]));
+  }
+  for(let i=0;i<LAKE_N;i++){
+    const j=(i+1)%LAKE_N;
+    mb.quad(R1[i],R1[j],R0[j],R0[i]);   // rim -> wall (normal faces into lake)
+    mb.quad(R2[i],R2[j],R1[j],R1[i]);   // wall -> floor (up)
+    mb.quad(R3[i],R3[j],R2[j],R2[i]);   // floor -> island skirt foot (up)
+  }
+  return mb.finish();
+}
+function buildIsle(){
+  const mb=new MB();
+  const SEG=128, RINGS=16;
+  const apex=mb.vert([ISLE_C[0],1.35,ISLE_C[1]],[0.175,0.285,0.115],[0.93,0,0,0],[0,0,0],[0,RND()]);
+  const rows=[];
+  for(let i=1;i<=RINGS;i++){
+    const t=i/RINGS, row=[];
+    for(let j=0;j<SEG;j++){
+      const th=j/SEG*TAU;
+      const p=islePoint(th);
+      const r=t; // radial parameter
+      const x=ISLE_C[0]+(p[0]-ISLE_C[0])*r, z=ISLE_C[1]+(p[1]-ISLE_C[1])*r;
+      let y=1.35*Math.pow(1-smooth(0.42,1.0,r),1.15)-2.75*smooth(0.90,1.0,r);
+      let c=[0.175,0.285,0.115];
+      if(y<0.5) c=[0.42,0.36,0.26];
+      if(y<-0.3) c=[0.16,0.15,0.12];
+      row.push(mb.vert([x,y,z],c,[0.92,0,0,0],[0,0,0],[0,RND()]));
+    }
+    rows.push(row);
+  }
+  for(let j=0;j<SEG;j++) mb.tri(apex,rows[0][(j+1)%SEG],rows[0][j]);
+  for(let i=0;i<RINGS-1;i++)
+    for(let j=0;j<SEG;j++){
+      const a=rows[i][j],b=rows[i][(j+1)%SEG],c=rows[i+1][(j+1)%SEG],d=rows[i+1][j];
+      mb.quad(a,b,c,d);
+    }
+  // bottom cap (submerged, closes the mound; -Y normal)
+  const cB=mb.vert([ISLE_C[0],-2.75,ISLE_C[1]],[0.12,0.11,0.09],[0.95,0,0,0],[0,0,0],[0,0]);
+  for(let j=0;j<SEG;j++) mb.tri(cB,rows[RINGS-1][j],rows[RINGS-1][(j+1)%SEG]);
+  // walking path: a light paving ring following the lawn contour
+  {
+    const PR=48, ra=0.50, rb=0.66;
+    const iy=r=>1.35*Math.pow(1-smooth(0.42,1.0,r),1.15)-2.75*smooth(0.90,1.0,r)+0.05;
+    const in0=[],in1=[];
+    for(let j=0;j<PR;j++){
+      const th=j/PR*TAU, p=islePoint(th);
+      const dx=p[0]-ISLE_C[0], dz=p[1]-ISLE_C[1];
+      in0.push(mb.vert([ISLE_C[0]+dx*ra,iy(ra),ISLE_C[1]+dz*ra],[0.62,0.585,0.52],[0.85,0,0,0],null,[0,0]));
+      in1.push(mb.vert([ISLE_C[0]+dx*rb,iy(rb),ISLE_C[1]+dz*rb],[0.62,0.585,0.52],[0.85,0,0,0],null,[0,0]));
+    }
+    for(let j=0;j<PR;j++){
+      const k=(j+1)%PR;
+      mb.quad(in0[j],in0[k],in1[k],in1[j]);
+    }
+  }
+  return mb.finish();
+}
+/* water: one connected ring mesh, lake outline (tucked under coping) to island
+   outline (tucked under the island bank). aux.x = distance to nearest edge. */
+function buildWater(){
+  const mb=new MB();
+  const outer=offsetPoly(LAKE,LAKE_NRM,0.55);          // 0.55 m under the coping
+  const inner=ISLE.map(p=>[ISLE_C[0]+(p[0]-ISLE_C[0])*0.90, ISLE_C[1]+(p[1]-ISLE_C[1])*0.90]);
+  const R0=[],R1=[];
+  for(let i=0;i<LAKE_N;i++){
+    const dOut=Math.abs(sdPoly(outer[i][0],outer[i][1],LAKE));      // ~0.55
+    const dIn =Math.abs(sdPoly(inner[i][0],inner[i][1],ISLE));      // ~5-6
+    R0.push(mb.vert([outer[i][0],WATER_Y,outer[i][1]],[0.4,0.5,0.5],[0.1,0,0,0],[0,0,0],
+      [clamp(dOut,0,40),RND()]));
+    R1.push(mb.vert([inner[i][0],WATER_Y,inner[i][1]],[0.4,0.5,0.5],[0.1,0,0,0],[0,0,0],
+      [clamp(dIn,0,40),RND()]));
+  }
+  for(let i=0;i<LAKE_N;i++){
+    const j=(i+1)%LAKE_N;
+    mb.quad(R1[i],R1[j],R0[j],R0[i]);   // up-facing, +Y normal
+  }
+  return mb.finish();
+}
+
+/* winding-safe quad: outward normal n */
+function quadOut(mb,A,B,C,D,n,col,mat,emit,aux){
+  const e1=v3sub(B,A),e2=v3sub(C,A);
+  const rev=v3dot(v3cross(e1,e2),n)<0;
+  const P=[A,B,C,D].map(q=>mb.vert(q,col,mat,emit||[0,0,0],aux||[0,RND()]));
+  if(rev) mb.quad(P[0],P[3],P[2],P[1]); else mb.quad(P[0],P[1],P[2],P[3]);
+}
+/* ------------------------------------------------------------- tower -----
+   Footprint table: for each of the three wings, the wing length at every
+   successive setback level (heights in metres). Each wing steps back at a
+   different level so the setbacks spiral around the tower.               */
+const PODIUM_H=28;
+const WING_DEFS=[
+  {ang: 60, W:30, segs:[{h:210,L:96},{h:330,L:76},{h:450,L:58},{h:540,L:42}]},
+  {ang:180, W:28, segs:[{h:250,L:88},{h:390,L:68},{h:500,L:50},{h:585,L:36}]},
+  {ang:300, W:26, segs:[{h:170,L:80},{h:300,L:62},{h:420,L:46},{h:470,L:33}]},
+];
+const CORE_R0=17, CORE_R1=10.5, CORE_TOP=620;
+const FLOOR_H=3.6;
+function coreR(y){ return lerp(CORE_R0,CORE_R1,clamp((y-PODIUM_H)/(CORE_TOP-PODIUM_H),0,1)); }
+const GLASS_COL=[0.055,0.070,0.090];
+const STONE_COL=[0.70,0.66,0.59];
+const SILVER=[0.62,0.64,0.67];
+function buildTower(){
+  const mb=new MB();
+  const IDENT=m4Ident();
+  for(const wing of WING_DEFS){
+    const a=wing.ang*DEG, d=[Math.cos(a),0,Math.sin(a)], p=[-Math.sin(a),0,Math.cos(a)];
+    const M=m4TRS([0,0,0],0,-a,0,[1,1,1]);      // local +X -> wing direction
+    const W2=wing.W/2;
+    const P=(u,y,v)=>[u*d[0]+v*p[0], y, u*d[2]+v*p[2]];
+    let hBot=PODIUM_H;
+    for(let k=0;k<wing.segs.length;k++){
+      const seg=wing.segs[k], hTop=seg.h, L=seg.L;
+      const u0=coreR(hTop)-3;
+      const jit=(RND()-0.5)*0.014;
+      const gcol=[GLASS_COL[0]+jit,GLASS_COL[1]+jit,GLASS_COL[2]+jit];
+      const gmat=[0.085,0.0,F_GLASS|F_BAND];
+      // glass long-side faces (recessed between projecting fins)
+      for(const s of [1,-1]){
+        quadOut(mb,P(u0,hBot,s*W2),P(L,hBot,s*W2),P(L,hTop,s*W2),P(u0,hTop,s*W2),
+          v3mul(p,s),gcol,[0.085,0,0.16,F_GLASS|F_BAND],[1.0,0.72,0.42],[0,RND()]);
+      }
+      // glass end face
+      quadOut(mb,P(L,hBot,-W2),P(L,hBot,W2),P(L,hTop,W2),P(L,hTop,-W2),
+        d,gcol,[0.085,0,0.16,F_GLASS|F_BAND],[1.0,0.72,0.42],[0,RND()]);
+      // storey-band ribbons (project 0.18 m), carried across floor joints
+      const nFl=Math.floor((hTop-hBot)/FLOOR_H);
+      for(let f=1;f<=nFl;f++){
+        const y=hBot+f*FLOOR_H; if(y>hTop-0.6) break;
+        for(const s of [1,-1])
+          addBoxC(mb,M,(u0+L)/2,y,s*(W2+0.09),L-u0,0.24,0.18,[0.45,0.465,0.48],
+            0.34,0.85,0,F_BAND|F_FIN,[0,0],[0.72,0.74,0.78]);
+        addBoxC(mb,M,L+0.09,y,0,0.18,0.24,wing.W,[0.45,0.465,0.48],
+          0.34,0.85,0,F_BAND|F_FIN,[0,0],[0.72,0.74,0.78]);
+      }
+      // silver fins: one shared u-grid per wing so ribs align through setbacks
+      const finMat=[0.22,1.0,0,F_FIN];
+      for(let u=u0+4;u<=L-1.5;u+=5.5){
+        for(const s of [1,-1])
+          addBoxC(mb,M,u,(hBot+hTop)/2,s*(W2+0.28),0.34,hTop-hBot,0.56,SILVER,finMat[0],finMat[1],0,finMat[3],[0,RND()]);
+      }
+      for(let m=-3;m<=3;m++){
+        const v=m*5.0; if(Math.abs(v)>W2-1.8) continue;
+        addBoxC(mb,M,L+0.28,(hBot+hTop)/2,v,0.56,hTop-hBot,0.34,SILVER,finMat[0],finMat[1],0,finMat[3],[0,RND()]);
+      }
+      if(k<wing.segs.length-1){
+        const L2=wing.segs[k+1].L;
+        if(L2<L){
+          // real terrace roof where the wing shortens (annulus at hTop)
+          quadOut(mb,P(L2,hTop+0.03,-W2),P(L,hTop+0.03,-W2),P(L,hTop+0.03,W2),P(L2,hTop+0.03,W2),
+            [0,1,0],[0.64,0.61,0.55],[0.82,0,0,0],null,[0,RND()]);
+          // parapet with real thickness on the old facade line
+          addBoxC(mb,M,L-0.20,hTop+0.62,0,0.40,1.25,wing.W,[0.68,0.645,0.585],0.72,0,0,0,[0,RND()]);
+          addBoxC(mb,M,L-0.20,hTop+1.28,0,0.52,0.10,wing.W+0.1,[0.75,0.72,0.66],0.6,0,0,0,[0,RND()]);
+        }
+      }else{
+        // wing-top roof cap + parapet + plant
+        quadOut(mb,P(u0,hTop+0.03,-W2),P(L,hTop+0.03,-W2),P(L,hTop+0.03,W2),P(u0,hTop+0.03,W2),
+          [0,1,0],[0.62,0.59,0.53],[0.85,0,0,0],null,[0,RND()]);
+        addBoxC(mb,M,L-0.2,hTop+0.6,0,0.4,1.2,wing.W,[0.66,0.63,0.57],0.75,0,0,0,[0,RND()]);
+        for(const s of [1,-1])
+          addBoxC(mb,M,(u0+L)/2,hTop+0.6,s*(W2-0.2),L-u0,1.2,0.4,[0.66,0.63,0.57],0.75,0,0,0,[0,RND()]);
+        addBoxC(mb,M,L*0.55,hTop+1.6,0,6,2.6,8,[0.5,0.5,0.5],0.7,0.3,0,0,[0,RND()]);
+      }
+      hBot=hTop;
+    }
+  }
+  /* central core: own width, continues above every wing top */
+  {
+    const M=IDENT;
+    addCyl(mb,M,CORE_R0,CORE_R1,PODIUM_H,CORE_TOP,16,GLASS_COL,0.09,0,0.5,F_GLASS|F_BAND,[0,0],[1.0,0.72,0.42]);
+    // core fins follow the taper
+    for(let i=0;i<16;i++){
+      const th=i/16*TAU, c=Math.cos(th), s=Math.sin(th);
+      for(let y0=PODIUM_H;y0<CORE_TOP;y0+=60){
+        const y1=Math.min(y0+60,CORE_TOP);
+        const r0=coreR(y0), r1=coreR(y1);
+        const pt=(r,y)=>[c*r,y,s*r];
+        const pt2=(r,y)=>[c*(r+0.4),y,s*(r+0.4)];
+        quadOut(mb,pt(r0,y0),pt(r0,y1),pt2(r1,y1),pt2(r1,y0),
+          [c,0,s],SILVER,[0.24,1.0,0,F_FIN],null,[0,RND()]);
+      }
+    }
+    // core band ribbons every storey
+    for(let y=PODIUM_H+FLOOR_H;y<CORE_TOP;y+=FLOOR_H){
+      const r=coreR(y);
+      addCyl(mb,M,r+0.12,r+0.12,y-0.11,y+0.11,16,[0.45,0.465,0.48],0.34,0.85,0,F_BAND|F_FIN,[0,0],false);
+    }
+    /* shoulder + spire: visible shoulder in silhouette */
+    addCyl(mb,M,CORE_R1+0.4,14.6,CORE_TOP,CORE_TOP+7,20,SILVER,0.28,1.0,0,F_FIN,[0,0]);
+    addCyl(mb,M,14.6,8.2,CORE_TOP+7,CORE_TOP+14,20,[0.72,0.74,0.77],0.3,1.0,0,F_FIN,[0,0]);
+    addCyl(mb,M,6.6,1.1,CORE_TOP+14,818,18,SILVER,0.26,1.0,0,F_FIN,[0,0]);
+    addCyl(mb,M,1.1,0.12,818,828,10,[0.8,0.82,0.85],0.3,1.0,0,F_FIN,[0,0]);
+    addCyl(mb,M,3.4,2.6,690,694,14,SILVER,0.3,1.0,0,F_FIN,[0,0]);
+    addCyl(mb,M,2.4,1.9,748,752,12,SILVER,0.3,1.0,0,F_FIN,[0,0]);
+    // aviation obstruction lights (practical fixtures at night)
+    for(const [y,r] of [[648,12.5],[706,4.4],[768,2.6]]){
+      addBoxC(mb,M,0,y,r*0.2,0.7,0.7,0.7,[0.4,0.05,0.04],0.5,0,1.0,F_EMIT,[0,y],[1.0,0.10,0.06]);
+    }
+  }
+  /* substantial podium at the base */
+  {
+    const M=IDENT;
+    addCyl(mb,M,37,35,0,24,24,[0.71,0.665,0.585],0.75,0,0,0,[0,0]);
+    addCyl(mb,M,37.4,37.4,9,17,24,GLASS_COL,0.1,0,0.7,F_GLASS|F_BAND|F_EMIT,[0,0],[1.0,0.75,0.45]);
+    addCyl(mb,M,35.5,34,24,26,24,[0.66,0.63,0.57],0.8,0,0,0,[0,0]);
+    for(const wing of WING_DEFS){
+      const a=wing.ang*DEG;
+      const Mw=m4TRS([0,0,0],0,-a,0,[1,1,1]);
+      addBoxC(mb,Mw,56,9,0,66,18,42,[0.71,0.665,0.585],0.75,0,0,0,[0,RND()]);
+      addBoxC(mb,Mw,56,13.5,0,66.6,7,42.6,GLASS_COL,0.1,0,0,F_GLASS|F_BAND,[0,RND()],[1.0,0.75,0.45]);
+      addBoxC(mb,Mw,52,19.5,0,56,3,34,[0.68,0.64,0.575],0.78,0,0,0,[0,RND()]);
+      addBoxC(mb,Mw,88,20.6,0,0.5,1.3,42,[0.66,0.63,0.57],0.8,0,0,0,[0,RND()]);
+      for(const s of [1,-1]) addBoxC(mb,Mw,56,20.6,s*20.5,66,1.3,0.5,[0.66,0.63,0.57],0.8,0,0,0,[0,RND()]);
+    }
+    // east entrance volume toward the lake + projecting canopy on columns
+    addBoxC(mb,M,58,8,0,112,16,46,[0.72,0.675,0.60],0.74,0,0,0,[0,RND()]);
+    addBoxC(mb,M,58,11,0,112.6,7,46.6,GLASS_COL,0.1,0,0,F_GLASS|F_BAND,[0,RND()],[1.0,0.75,0.45]);
+    addBoxC(mb,M,124,7.2,0,26,0.55,22,[0.78,0.79,0.81],0.3,1.0,0,F_FIN,[0,RND()]);
+    const colN=m4TRS([128,0,8],0,0,0,[1,1,1]), colS=m4TRS([128,0,-8],0,0,0,[1,1,1]);
+    addCyl(mb,colN,0.55,0.55,0,7.0,10,SILVER,0.3,1.0,0,F_FIN,[0,RND()]);
+    addCyl(mb,colS,0.55,0.55,0,7.0,10,SILVER,0.3,1.0,0,F_FIN,[0,RND()]);
+  }
+  return mb.finish();
+}
+
+/* ========================================================= surroundings === */
+const IDENT_M=m4Ident();
+/* coping stones following the irregular shore; water tucks beneath them.
+   Continuous band: own outward normals from the tangent of neighbouring
+   samples, jointed by alternating stone tone rather than geometric gaps. */
+function buildCoping(mb){
+  const colTop=[0.74,0.70,0.63], rough=0.66;
+  const N=LAKE_N;
+  const out=[],inn=[],lipO=[],lipI=[];
+  for(let i=0;i<N;i++){
+    const p=LAKE[i], pr=LAKE[(i-1+N)%N], nx=LAKE[(i+1)%N];
+    let tx=nx[0]-pr[0], tz=nx[1]-pr[1];
+    const tl=Math.hypot(tx,tz)||1; tx/=tl; tz/=tl;
+    const ox=tz, oz=-tx;               // outward for CCW outline
+    const v=i*1.0;
+    out.push(mb.vert([p[0]+ox*1.15,0.22,p[1]+oz*1.15],colTop,[rough,0,0,0],null,[0,(v%7)/7]));
+    inn.push(mb.vert([p[0]-ox*0.5 ,0.22,p[1]-oz*0.5 ],colTop,[rough,0,0,0],null,[0,(v%7)/7]));
+    lipO.push(mb.vert([p[0]+ox*1.22,-0.35,p[1]+oz*1.22],[0.60,0.57,0.52],[0.75,0,0,0],null,[0,0]));
+    lipI.push(mb.vert([p[0]-ox*0.64,-0.95,p[1]-oz*0.64],[0.55,0.55,0.52],[0.7,0,0,0],null,[0,0]));
+  }
+  for(let i=0;i<N;i++){
+    const j=(i+1)%N;
+    mb.quad(out[j],out[i],lipO[i],lipO[j]);            // outer skirt (faces out)
+    mb.quad(out[j],out[i],inn[i],inn[j]);              // top band (up-facing)
+    mb.quad(lipI[j],lipI[i],inn[i],inn[j]);            // inner lip down into water (faces in)
+  }
+}
+function addDome(mb,M,cx,cy,cz,r,col){
+  let y=cy, rad=r;
+  for(let i=0;i<4;i++){
+    const dy=r*0.30*(1-i*0.14);
+    addCyl(mb,M,rad,rad*0.70,y,y+dy,12,col,0.55,0,0,0,[0,0]);
+    y+=dy*0.92; rad*=0.70;
+  }
+}
+/* Dubai Mall waterfront: broad low frontage with stepped lake-facing terraces */
+function buildMall(mb){
+  const steps=[[515,545,5.5],[545,578,10.5],[578,690,16]];
+  for(const [x0,x1,h] of steps){
+    const w=x1-x0, cx=(x0+x1)/2;
+    addBoxC(mb,IDENT_M,cx,h/2,10,w,h,360,[0.72,0.68,0.60],0.8,0,0,0,[0,RND()]);
+    addBoxC(mb,IDENT_M,x0+0.35,h*0.52,10,0.7,h*0.66,354,GLASS_COL,0.1,0,0,F_GLASS|F_BAND,[0,RND()],[1.0,0.78,0.5]);
+    // terrace roof above the step: paving, parapet, planters
+    addBoxC(mb,IDENT_M,cx,h+0.06,10,w-1.2,0.12,352,[0.76,0.72,0.65],0.85,0,0,0,[0,RND()]);
+    addBoxC(mb,IDENT_M,x0+0.5,h+0.62,10,0.42,1.05,356,[0.80,0.77,0.71],0.72,0,0,0,[0,RND()]);
+    for(let z=-150;z<=170;z+=32){
+      addBoxC(mb,IDENT_M,x0+6.5,h+0.5,z,2.0,0.8,7,[0.55,0.52,0.46],0.8,0,0,0,[0,RND()]);
+      addBoxC(mb,IDENT_M,x0+6.5,h+0.95,z,1.7,0.5,6.4,[0.24,0.38,0.16],0.92,0,0,0,[0,RND()]);
+    }
+  }
+  addBoxC(mb,IDENT_M,634,17.4,10,60,2.6,90,[0.55,0.53,0.50],0.8,0.2,0,0,[0,RND()]); // roof plant
+  // entrance canopy at the bridge head
+  addBoxC(mb,IDENT_M,521,6.6,140,15,0.5,11,[0.78,0.79,0.81],0.3,1.0,0,F_FIN,[0,RND()]);
+  for(const s of [1,-1]) addCyl(mb,m4TRS([521+s*5,0,140+s*4],0,0,0,[1,1,1]),0.3,0.3,0,6.4,8,SILVER,0.3,1.0,0,F_FIN,[0,0]);
+}
+/* Souk Al Bahar: low warm-toned buildings, domes, water-facing arcades */
+function buildSouk(mb){
+  const blocks=[
+    [420,265,60,40,10,[0.76,0.62,0.44]],
+    [492,252,46,34,12,[0.72,0.57,0.40]],
+    [455,302,70,30,9,[0.78,0.66,0.50]],
+    [532,292,40,36,10,[0.74,0.60,0.43]],
+    [396,306,36,26,8,[0.70,0.58,0.42]],
+  ];
+  for(const [x,z,w,d,h,col] of blocks){
+    addBoxC(mb,IDENT_M,x,h/2,z,w,h,d,[col[0]*0.72,col[1]*0.70,col[2]*0.72],0.82,0,0,0,[0,RND()],[1.0,0.72,0.42]);
+    addBoxC(mb,IDENT_M,x,h+0.35,z,w+0.5,0.7,d+0.5,[col[0]*0.92,col[1]*0.9,col[2]*0.88],0.75,0,0,0,[0,RND()]);
+    // arcade piers + lintel on the lake-facing (north) side
+    const zf=z-d/2-1.2;
+    addBoxC(mb,IDENT_M,x,5.4,zf,w,0.8,2.6,col,0.8,0,0,0,[0,RND()]);
+    for(let px=x-w/2+2;px<=x+w/2-2;px+=4.4)
+      addBoxC(mb,IDENT_M,px,2.5,zf,0.9,5,1.1,[col[0]*0.95,col[1]*0.92,col[2]*0.9],0.8,0,0,0,[0,RND()]);
+  }
+  addDome(mb,IDENT_M,455,10.2,265,5.2,[0.80,0.68,0.50]);
+  addDome(mb,IDENT_M,532,10.2,292,4.2,[0.78,0.64,0.46]);
+}
+/* pedestrian bridges: deck, railings with real thickness, piers, abutments,
+   kerb returns where the promenade kerb turns under the bridge */
+function addBridge(mb,E1,E2,deckY,width,thick,piers){
+  const dx=E2[0]-E1[0], dz=E2[1]-E1[1], len=Math.hypot(dx,dz);
+  const yaw=Math.atan2(-dz,dx);
+  const M=m4TRS([(E1[0]+E2[0])/2,deckY,(E1[1]+E2[1])/2],0,yaw,0,[1,1,1]);
+  addBoxC(mb,M,0,0,0,len,thick,width,[0.72,0.69,0.63],0.75,0,0,0,[0,RND()]);
+  for(const s of [1,-1]){
+    addBoxC(mb,M,0,thick/2+1.05,s*(width/2-0.12),len,0.14,0.16,SILVER,0.3,1.0,0,F_FIN,[0,0]); // handrail
+    for(let u=-len/2+2;u<=len/2-2;u+=4.6)
+      addBoxC(mb,M,u,thick/2+0.5,s*(width/2-0.12),0.12,1.0,0.12,[0.5,0.5,0.52],0.4,0.9,0,0,[0,0]); // posts
+  }
+  for(const t of piers){
+    const px=E1[0]+dx*t, pz=E1[1]+dz*t;
+    addBoxC(mb,IDENT_M,px,(deckY-BASIN_FLOOR)/2+BASIN_FLOOR-0.4,pz,2.4,deckY-BASIN_FLOOR+0.8,2.6,[0.6,0.57,0.52],0.8,0,0,0,[0,RND()]);
+  }
+  for(const E of [E1,E2]){
+    addBoxC(mb,IDENT_M,E[0],deckY/2-0.4,E[1],7,deckY+0.8,9,[0.68,0.65,0.59],0.78,0,0,0,[0,RND()]);
+    // kerb return under the bridge
+    const tang=Math.atan2(dz,dx);
+    for(const s of [1,-1]){
+      const Kr=m4TRS([E[0]-Math.cos(tang)*3.4, 0, E[1]-Math.sin(tang)*3.4],0,-tang+s*0.6,0,[1,1,1]);
+      addBoxC(mb,Kr,0,0.28,0,3.0,0.36,0.55,[0.70,0.67,0.61],0.7,0,0,0,[0,0]);
+    }
+  }
+}
+function buildBridges(mb){
+  addBridge(mb,[522,142],[472,228],3.2,8.5,0.5,[0.34,0.67]);     // mall <-> souk al bahar
+  addBridge(mb,[118,-45],[181,-63],1.9,5.2,0.4,[0.42,0.72]);     // promenade <-> Burj Park
+}
+/* date palms: tapered trunks, arched fronds divided into leaflets */
+function addPalm(mb,x,z,h,seed){
+  const r2=mulberry32(seed);
+  const leanA=r2()*TAU, lean=0.04+r2()*0.05;
+  const M=m4TRS([x,0,z],lean*Math.sin(leanA),0,lean*Math.cos(leanA),[1,1,1]);
+  addCyl(mb,M,0.42,0.26,0,h,7,[0.45,0.36,0.26],0.92,0,0,0,[0,r2()]);
+  for(let k=1;k<=4;k++){
+    const y=h*k/5;
+    addCyl(mb,M,0.46-k*0.035,0.46-k*0.035,y-0.08,y+0.08,7,[0.40,0.32,0.23],0.9,0,0,0,[0,0],false);
+  }
+  const tp=m4Point(M,[0,h,0]);
+  const nF=13;
+  for(let k=0;k<nF;k++){
+    const yaw=k/nF*TAU+r2()*0.35;
+    const L=4.0+r2()*1.7;
+    const pts=[];
+    for(let s=0;s<=8;s++){
+      const t=s/8, rr=L*t;
+      const yy=tp[1]+2.3*Math.sin(t*2.35)*(1-t*0.5)-2.7*t*t;
+      pts.push([tp[0]+Math.cos(yaw)*rr,yy,tp[2]+Math.sin(yaw)*rr]);
+    }
+    // midrib ribbon
+    for(let s=0;s<8;s++){
+      const A=pts[s],B=pts[s+1];
+      const dxx=B[0]-A[0],dyy=B[1]-A[1],dzz=B[2]-A[2];
+      const dl=Math.hypot(dxx,dyy,dzz)||1;
+      const sx=-dzz/dl, sz=dxx/dl; // horizontal side
+      const w=0.075;
+      const c0=[0.14,0.25,0.09], c1=[0.22,0.35,0.12];
+      const t=s/8, col=[lerp(c0[0],c1[0],t),lerp(c0[1],c1[1],t),lerp(c0[2],c1[2],t)];
+      quadOut(mb,[A[0],A[1],A[2]],[B[0],B[1],B[2]],
+        [B[0]+sx*w,B[1],B[2]+sz*w],[A[0]+sx*w,A[1],A[2]+sz*w],[0,1,0],col,[0.9,0,0,0],null,[0,r2()]);
+      quadOut(mb,[A[0]-sx*w,A[1],A[2]-sz*w],[B[0]-sx*w,B[1],B[2]-sz*w],
+        [B[0],B[1],B[2]],[A[0],A[1],A[2]],[0,1,0],col,[0.9,0,0,0],null,[0,r2()]);
+    }
+    // leaflets: pairs along each frond, swept down and out
+    for(let m=0;m<14;m++){
+      const t=0.12+m/14*0.82;
+      const si=Math.min(7,Math.floor(t*8)), ft=t*8-si;
+      const A=pts[si],B=pts[si+1];
+      const P=[lerp(A[0],B[0],ft),lerp(A[1],B[1],ft),lerp(A[2],B[2],ft)];
+      const dxx=B[0]-A[0],dyy=B[1]-A[1],dzz=B[2]-A[2];
+      const dl=Math.hypot(dxx,dyy,dzz)||1;
+      const sx=-dzz/dl, sz=dxx/dl;
+      const ll=1.45*(1-t*0.45);
+      const tcol=lerp(0.2,0.5,t);
+      const col=[0.13+tcol*0.10,0.24+tcol*0.12,0.08+tcol*0.04];
+      for(const side of [1,-1]){
+        const Ex=sx*side*0.85+dxx/dl*0.3, Ey=-0.62, Ez=sz*side*0.85+dzz/dl*0.3;
+        const el=Math.hypot(Ex,Ey,Ez);
+        const Q=[P[0]+Ex/el*ll, P[1]+Ey/el*ll, P[2]+Ez/el*ll];
+        quadOut(mb,P,Q,[Q[0]+dxx/dl*0.10,Q[1]-0.05,Q[2]+dzz/dl*0.10],
+          [P[0]+dxx/dl*0.10,P[1]-0.05,P[2]+dzz/dl*0.10],[0,1,0],col,[0.9,0,0,0],null,[0,r2()]);
+      }
+    }
+  }
+}
+function buildPalms(mb){
+  let seed=77;
+  // promenade wells along the curved west shore + south shore
+  for(let i=0;i<LAKE_N;i+=1){
+    const p=LAKE[i], n=LAKE_NRM[i];
+    const west=p[0]<235&&p[1]>-150&&p[1]<150;
+    const south=p[1]>150&&p[0]>240&&p[0]<560&&!(p[0]>440&&p[1]>140);
+    if((west||south)&&(i%13===0)){
+      const wx=p[0]+n[0]*9, wz=p[1]+n[1]*9;
+      // planting well: kerb ring + soil
+      addCyl(mb,IDENT_M,2.3,2.3,0.0,0.38,12,[0.66,0.62,0.55],0.75,0,0,0,[0,0],false);
+      addCyl(mb,IDENT_M,2.05,2.05,0.05,0.2,12,[0.20,0.15,0.10],0.95,0,0,0,[0,0]);
+      addPalm(mb,wx,wz,9.5+RND()*4.5,seed++);
+    }
+  }
+  // Burj Park palms
+  for(let k=0;k<5;k++){
+    const th=k/5*TAU+0.4;
+    const p=[ISLE_C[0]+Math.cos(th)*ISLE_R*0.55, ISLE_C[1]+Math.sin(th)*ISLE_R*0.55];
+    addPalm(mb,p[0],p[1],8.5+RND()*3.5,seed++);
+  }
+  // mall frontage + pavilion accents
+  for(const [px,pz] of [[508,60],[508,-40],[508,-140],[143,143],[157,157]])
+    addPalm(mb,px,pz,10+RND()*3,seed++);
+}
+function buildProps(mb){
+  // promenade lamps
+  for(let i=0;i<LAKE_N;i+=9){
+    const p=LAKE[i], n=LAKE_NRM[i];
+    if(p[0]>250) continue;
+    const lx=p[0]+n[0]*17, lz=p[1]+n[1]*17;
+    addCyl(mb,m4TRS([lx,0,lz],0,0,0,[1,1,1]),0.10,0.08,0,5.6,8,[0.30,0.30,0.32],0.45,0.9,0,0,[0,0]);
+    addBoxC(mb,IDENT_M,lx,5.68,lz,0.55,0.16,0.32,[0.30,0.30,0.32],0.4,0.9,0,0,[0,0]);
+    addBoxC(mb,IDENT_M,lx,5.56,lz,0.42,0.07,0.24,[1.0,0.85,0.6],0.4,0,1.0,F_EMIT,[0,0],[1.0,0.8,0.5]);
+  }
+  // benches on the promenade
+  for(let i=0;i<LAKE_N;i+=31){
+    const p=LAKE[i], n=LAKE_NRM[i];
+    if(p[0]>240) continue;
+    const bx=p[0]+n[0]*21, bz=p[1]+n[1]*21;
+    const yaw=Math.atan2(-n[0],n[1]);
+    const M=m4TRS([bx,0,bz],0,yaw,0,[1,1,1]);
+    addBoxC(mb,M,0,0.46,0,1.9,0.10,0.55,[0.55,0.42,0.28],0.8,0,0,0,[0,RND()]);
+    addBoxC(mb,M,-0.7,0.22,0,0.12,0.44,0.5,[0.35,0.35,0.37],0.5,0.8,0,0,[0,0]);
+    addBoxC(mb,M,0.7,0.22,0,0.12,0.44,0.5,[0.35,0.35,0.37],0.5,0.8,0,0,[0,0]);
+  }
+  // shore-side pavilion
+  {
+    const M=m4TRS([140,0,150],0,-0.5,0,[1,1,1]);
+    addBoxC(mb,M,0,0.2,0,10,0.4,7,[0.68,0.65,0.59],0.75,0,0,0,[0,RND()]);
+    for(const [px,pz] of [[-4.4,-3],[4.4,-3],[-4.4,3],[4.4,3]])
+      addCyl(mb,m4Mul(M,m4TRS([px,0,pz],0,0,0,[1,1,1])),0.16,0.16,0.4,4.6,8,SILVER,0.3,1.0,0,F_FIN,[0,0]);
+    addBoxC(mb,M,0,2.5,0,8.4,3.8,5.6,GLASS_COL,0.08,0,0.5,F_GLASS|F_EMIT,[0,RND()],[1.0,0.8,0.55]);
+    addBoxC(mb,M,0,4.75,0,11,0.35,8.4,[0.80,0.81,0.83],0.28,1.0,0,F_FIN,[0,RND()]);
+    addBoxC(mb,M,0,4.5,0,11.2,0.5,8.6,[0.6,0.6,0.62],0.4,0.9,0,0,[0,0]);
+  }
+  // fountain nozzles, recessed in the basin
+  for(let k=0;k<6;k++){
+    const s=k/5;
+    const nx=285+s*140, nz=-52+s*110;
+    addCyl(mb,m4TRS([nx,0,nz],0,0,0,[1,1,1]),0.55,0.55,WATER_Y-0.14,WATER_Y-0.02,12,[0.10,0.11,0.11],0.4,0.85,0,0,[0,0]);
+    addCyl(mb,m4TRS([nx,0,nz],0,0,0,[1,1,1]),0.75,0.75,WATER_Y-0.18,WATER_Y-0.10,12,SILVER,0.35,1.0,0,0,[0,0],false);
+  }
+}
+/* studio floor: warm off-white, visible only outside the model footprint */
+function buildFloor(mb){
+  const SEG=48, R=3400;
+  const c=mb.vert([0,BASE_BOT-0.02,0],[0.80,0.765,0.70],[0.95,0,0,32],null,[0,0]);
+  const ring=[];
+  for(let j=0;j<=SEG;j++){
+    const th=j/SEG*TAU;
+    ring.push(mb.vert([Math.cos(th)*R,BASE_BOT-0.02,Math.sin(th)*R],[0.80,0.765,0.70],[0.95,0,0,32],null,[0,0]));
+  }
+  for(let j=0;j<SEG;j++) mb.tri(c,ring[j+1],ring[j]);  // +Y normal
+}
+function buildEnv(){
+  const mb=new MB();
+  buildCoping(mb);
+  buildMall(mb);
+  buildSouk(mb);
+  buildBridges(mb);
+  buildPalms(mb);
+  buildProps(mb);
+  buildFloor(mb);
+  return mb.finish();
+}
+
+/* ============================================================ scene state === */
+const PULSE_ORIGIN=[369,14];          // central submerged nozzle
+const PRESETS=[
+ {name:'Midday',      sun:[0.62,0.75,0.30], sunCol:[2.05,1.92,1.72], zen:[0.36,0.50,0.70], hor:[0.88,0.845,0.75],
+  ground:[0.46,0.41,0.34], ambI:0.46, haze:0.55, hazeCol:[0.90,0.865,0.79], exposure:0.85, night:0.0, avgGlass:[0.42,0.47,0.52]},
+ {name:'Dawn',        sun:[0.85,0.18,0.50], sunCol:[2.50,1.62,1.10], zen:[0.40,0.43,0.60], hor:[0.95,0.76,0.63],
+  ground:[0.40,0.34,0.30], ambI:0.42, haze:0.72, hazeCol:[0.93,0.80,0.70], exposure:1.05, night:0.22, avgGlass:[0.50,0.45,0.44]},
+ {name:'Golden Hour', sun:[0.90,0.10,-0.42],sunCol:[2.85,1.72,0.92], zen:[0.38,0.40,0.55], hor:[0.98,0.72,0.50],
+  ground:[0.42,0.33,0.26], ambI:0.40, haze:0.78, hazeCol:[0.96,0.78,0.58], exposure:1.00, night:0.45, avgGlass:[0.55,0.46,0.38]},
+ {name:'Night',       sun:[-0.35,0.62,0.40],sunCol:[0.050,0.065,0.120], zen:[0.016,0.026,0.055], hor:[0.040,0.050,0.080],
+  ground:[0.030,0.030,0.040], ambI:0.06, haze:0.34, hazeCol:[0.060,0.070,0.095], exposure:1.30, night:1.0, avgGlass:[0.10,0.12,0.16]},
+];
+let presetIdx=0, preset=PRESETS[0];
+function sunDir(){ return v3norm(preset.sun); }
+
+/* meshes */
+const meshBase  = uploadMesh(buildBase());
+const meshEnv   = uploadMesh(buildEnv());
+const meshTower = uploadMesh(buildTower());
+const meshBasin = uploadMesh(buildBasin());
+const meshIsle  = uploadMesh(buildIsle());
+const meshWater = uploadMesh(buildWater());
+/* dynamic mesh (people, birds, boat) rebuilt every frame */
+const dynMesh={vao:gl.createVertexArray(),vbo:gl.createBuffer(),ibo:gl.createBuffer(),count:0};
+gl.bindVertexArray(dynMesh.vao);
+gl.bindBuffer(gl.ARRAY_BUFFER,dynMesh.vbo);
+gl.bufferData(gl.ARRAY_BUFFER,4,gl.DYNAMIC_DRAW);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,dynMesh.ibo);
+{
+  const S=72;
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,S,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,S,12);
+  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.FLOAT,false,S,24);
+  gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,4,gl.FLOAT,false,S,36);
+  gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,3,gl.FLOAT,false,S,52);
+  gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,2,gl.FLOAT,false,S,64);
+}
+gl.bindVertexArray(null);
+function uploadDyn(m){
+  gl.bindVertexArray(dynMesh.vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,dynMesh.vbo);
+  gl.bufferData(gl.ARRAY_BUFFER,m.verts,gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,dynMesh.ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.idx,gl.DYNAMIC_DRAW);
+  gl.bindVertexArray(null);
+  dynMesh.count=m.idx.length;
+}
+
+/* cubemap probe for glass (rebuilt when the light changes) */
+const CUBE_SIZE=256;
+const cubeTex=gl.createTexture();
+gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubeTex);
+for(let f=0;f<6;f++)
+  gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+f,0,HDR_INT,CUBE_SIZE,CUBE_SIZE,0,gl.RGBA,
+    extCF?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
+gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+const cubeFbo=gl.createFramebuffer();
+const cubeDepth=gl.createRenderbuffer();
+gl.bindRenderbuffer(gl.RENDERBUFFER,cubeDepth);
+gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,CUBE_SIZE,CUBE_SIZE);
+let cubeDirty=true;
+
+/* shadow map */
+const SHADOW_SIZE=2048;
+const shadowTex=makeDepthTex(SHADOW_SIZE,SHADOW_SIZE);
+const shadowFbo=gl.createFramebuffer();
+
+/* reflection target */
+const REFL_SIZE=1024;
+const reflFbo=makeFBO(REFL_SIZE,REFL_SIZE,{depth:true});
+
+/* main + resolve */
+let mainFbo=null, resolveFbo=null, canvasW=0, canvasH=0;
+
+/* camera */
+const HOME_BEARING=90, HOME_ELEV=35;
+const cam={
+  bearing:HOME_BEARING, elev:HOME_ELEV, zoom:1,
+  tBearing:HOME_BEARING, tElev:HOME_ELEV, tZoom:1,
+  target:[160,330,0], dist:2600,
+  cineBase:HOME_BEARING,
+};
+let viewMat=m4Ident(), projMat=m4Ident(), vpMat=m4Ident(), camEye=[0,0,0], camDir=[0,0,-1];
+function frustumExtents(aspect){
+  const V=1180, H=1240;
+  const fh=Math.max(V,H/aspect)*1.08/cam.zoom;
+  return {fh, fw:fh*aspect};
+}
+function updateCameraMatrices(){
+  const aspect=canvasW/Math.max(1,canvasH);
+  const {fh,fw}=frustumExtents(aspect);
+  const el=cam.elev*DEG, az=cam.bearing*DEG;
+  const off=[Math.cos(el)*Math.sin(az),Math.sin(el),Math.cos(el)*Math.cos(az)];
+  camEye=v3add(cam.target,v3mul(off,cam.dist));
+  viewMat=m4LookAt(camEye,cam.target,[0,1,0]);
+  projMat=m4Ortho(-fw/2,fw/2,-fh/2,fh/2,100,6200);
+  vpMat=m4Mul(projMat,viewMat);
+  camDir=v3norm(v3sub(cam.target,camEye));
+}
+
+/* shadow light matrices */
+let lightVP=m4Ident();
+function updateShadowMatrices(){
+  const L=sunDir();
+  const ctr=[260,150,0];
+  const eye=v3add(ctr,v3mul(L,1900));
+  const lv=m4LookAt(eye,ctr,[0,1,0]);
+  lightVP=m4Mul(m4Ortho(-980,980,-980,980,150,4000),lv);
+}
+updateShadowMatrices();
+
+/* reflection matrices: mirror view + oblique near-plane clip at the water plane */
+let reflView=m4Ident(), reflOblique=m4Ident(), reflVP=m4Ident();
+function updateReflectionMatrices(){
+  reflView=m4Mul(viewMat,m4ReflectY(WATER_Y));
+  const nE=[viewMat[4],viewMat[5],viewMat[6]];
+  const tE=[viewMat[12],viewMat[13],viewMat[14]];
+  const dE=-WATER_Y-(nE[0]*tE[0]+nE[1]*tE[1]+nE[2]*tE[2]);
+  // Under the mirrored view the plane distance flips sign (Q = wy - y), so the
+  // oblique row keeps z' = -1 - lam*Q: below-water (Q>0) clips, tower top (Q=-828) -> +0.97.
+  const lam=2/840;
+  reflOblique=projMat.slice();
+  reflOblique[2]=-lam*nE[0]; reflOblique[6]=-lam*nE[1];
+  reflOblique[10]=-lam*nE[2]; reflOblique[14]=-lam*dE-1;
+  reflVP=m4Mul(projMat,reflView);
+}
+
+/* ============================================================ draw passes === */
+gl.enable(gl.DEPTH_TEST);
+gl.depthFunc(gl.LEQUAL);
+gl.disable(gl.CULL_FACE);
+gl.clearColor(0,0,0,1);
+
+let sunScale=1, dbgMask=0;
+function setSurfCommon(u,extra){
+  const P=preset;
+  const L=sunDir();
+  gl.uniform3f(u.uSunDir,L[0],L[1],L[2]);
+  gl.uniform3f(u.uSunCol,P.sunCol[0]*sunScale,P.sunCol[1]*sunScale,P.sunCol[2]*sunScale);
+  gl.uniform3f(u.uCamDir,camDir[0],camDir[1],camDir[2]);
+  gl.uniform3f(u.uEye,camEye[0],camEye[1],camEye[2]);
+  gl.uniform3f(u.uZen,P.zen[0],P.zen[1],P.zen[2]);
+  gl.uniform3f(u.uHor,P.hor[0],P.hor[1],P.hor[2]);
+  gl.uniform3f(u.uGroundCol,P.ground[0],P.ground[1],P.ground[2]);
+  gl.uniform3f(u.uHazeCol,P.hazeCol[0],P.hazeCol[1],P.hazeCol[2]);
+  gl.uniform1f(u.uAmbI,P.ambI);
+  gl.uniform1f(u.uNight,P.night);
+  gl.uniform1f(u.uHaze,P.haze);
+  gl.uniform1f(u.uBandRefl,extra&&extra.bandRefl?1:0);
+  gl.uniform1f(u.uDbgMask,dbgMask|0);
+  gl.uniform1i(u.uShadowMap,0);
+  gl.uniformMatrix4fv(u.uLightVP,false,lightVP);
+  gl.uniform2f(u.uShadowTexel,1/SHADOW_SIZE,1/SHADOW_SIZE);
+  gl.uniform1i(u.uReflCube,1);
+  gl.uniform1f(u.uHasCube,(cubeReady&&!inCube)?1:0);
+  gl.uniform3f(u.uAvgGlass,P.avgGlass[0],P.avgGlass[1],P.avgGlass[2]);
+}
+let cubeReady=false, inCube=false;
+const dummyTex=gl.createTexture();
+gl.bindTexture(gl.TEXTURE_CUBE_MAP,dummyTex);
+gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,
+  new Uint8Array([128,128,128,255]));
+function bindCubeSampler(){
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,inCube?dummyTex:cubeTex);
+}
+function drawSurfMesh(mesh,vp,bandRefl){
+  gl.useProgram(progSurf.p);
+  gl.uniformMatrix4fv(progSurf.u.uVP,false,vp);
+  setSurfCommon(progSurf.u,{bandRefl});
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  bindCubeSampler();
+  gl.bindVertexArray(mesh.vao);
+  gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);
+}
+function drawSky(vp,mode,cubeCam){
+  gl.useProgram(progSky.p);
+  const P=preset,L=sunDir();
+  gl.uniform1i(progSky.u.uMode,mode);
+  gl.uniform3f(progSky.u.uZen,P.zen[0],P.zen[1],P.zen[2]);
+  gl.uniform3f(progSky.u.uHor,P.hor[0],P.hor[1],P.hor[2]);
+  gl.uniform3f(progSky.u.uHazeCol,P.hazeCol[0],P.hazeCol[1],P.hazeCol[2]);
+  gl.uniform3f(progSky.u.uSunDir,L[0],L[1],L[2]);
+  gl.uniform3f(progSky.u.uSunCol,P.sunCol[0],P.sunCol[1],P.sunCol[2]);
+  gl.uniform1f(progSky.u.uHaze,P.haze);
+  gl.uniform1f(progSky.u.uNight,P.night);
+  if(mode===0){
+    gl.uniform3f(progSky.u.uCamDir,camDir[0],camDir[1],camDir[2]);
+    const sp=m4Point(vp,v3add(cam.target,v3mul(L,4000)));
+    const vis=(v3dot(L,camDir)>0.04)?1:0;
+    gl.uniform1f(progSky.u.uSunVis,vis);
+    gl.uniform2f(progSky.u.uSunScreen,sp[0]*0.5+0.5,sp[1]*0.5+0.5);
+    gl.uniform1f(progSky.u.uAspect,canvasW/Math.max(1,canvasH));
+  }else{
+    gl.uniform3fv(progSky.u.uCamDir,cubeCam.dir);
+    gl.uniform3fv(progSky.u.uUp,cubeCam.up);
+    gl.uniform3fv(progSky.u.uRight,cubeCam.right);
+    gl.uniform1f(progSky.u.uSunVis,0);
+    gl.uniform1f(progSky.u.uAspect,1);
+  }
+  gl.bindVertexArray(quadVAO);
+  gl.depthMask(false);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.depthMask(true);
+}
+let hideWaterFlag=false;
+const hideFlags={base:false,env:false,isle:false};
+function drawWater(vp,useRefl){
+  if(hideWaterFlag) return;
+  gl.useProgram(progWater.p);
+  const P=preset,L=sunDir();
+  gl.uniformMatrix4fv(progWater.u.uVP,false,vp);
+  gl.uniform3f(progWater.u.uSunDir,L[0],L[1],L[2]);
+  gl.uniform3f(progWater.u.uSunCol,P.sunCol[0],P.sunCol[1],P.sunCol[2]);
+  gl.uniform3f(progWater.u.uCamDir,camDir[0],camDir[1],camDir[2]);
+  gl.uniform3f(progWater.u.uEye,camEye[0],camEye[1],camEye[2]);
+  gl.uniform3f(progWater.u.uZen,P.zen[0],P.zen[1],P.zen[2]);
+  gl.uniform3f(progWater.u.uHor,P.hor[0],P.hor[1],P.hor[2]);
+  gl.uniform3f(progWater.u.uHazeCol,P.hazeCol[0],P.hazeCol[1],P.hazeCol[2]);
+  gl.uniform1f(progWater.u.uAmbI,P.ambI);
+  gl.uniform1f(progWater.u.uNight,P.night);
+  gl.uniform1f(progWater.u.uHaze,P.haze);
+  gl.uniform1f(progWater.u.uTime,sceneT);
+  const age=pulseAge();
+  gl.uniform1f(progWater.u.uPulseAge,age);
+  gl.uniform2f(progWater.u.uPulseOrigin,PULSE_ORIGIN[0],PULSE_ORIGIN[1]);
+  gl.uniform1i(progWater.u.uShadowMap,0);
+  gl.uniformMatrix4fv(progWater.u.uLightVP,false,lightVP);
+  gl.uniform2f(progWater.u.uShadowTexel,1/SHADOW_SIZE,1/SHADOW_SIZE);
+  gl.uniform3f(progWater.u.uDeep,0.022,0.042,0.040);
+  gl.uniform3f(progWater.u.uShallow,0.055,0.095,0.088);
+  gl.uniform1f(progWater.u.uSimpleWater,useRefl?0:1);
+  if(useRefl){
+    gl.uniform1i(progWater.u.uReflTex,2);
+    gl.uniformMatrix4fv(progWater.u.uReflVP,false,reflVP);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,reflFbo.tex);
+  }
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  gl.bindVertexArray(meshWater.vao);
+  gl.drawElements(gl.TRIANGLES,meshWater.count,gl.UNSIGNED_INT,0);
+}
+function drawDyn(){
+  if(!dynMesh.count) return;
+  gl.useProgram(progSurf.p);
+  gl.uniformMatrix4fv(progSurf.u.uVP,false,vpMat);
+  setSurfCommon(progSurf.u,{});
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  bindCubeSampler();
+  gl.bindVertexArray(dynMesh.vao);
+  gl.drawElements(gl.TRIANGLES,dynMesh.count,gl.UNSIGNED_INT,0);
+}
+function drawShadowPass(){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFbo);
+  gl.viewport(0,0,SHADOW_SIZE,SHADOW_SIZE);
+  gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadowTex,0);
+  gl.drawBuffers([gl.NONE]);
+  gl.readBuffer(gl.NONE);
+  gl.colorMask(false,false,false,false);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(progDepth.p);
+  gl.uniformMatrix4fv(progDepth.u.uVP,false,lightVP);
+  for(const m of [meshBase,meshEnv,meshTower,meshBasin,meshIsle]){
+    gl.bindVertexArray(m.vao);
+    gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
+  }
+  if(dynMesh.count){
+    gl.bindVertexArray(dynMesh.vao);
+    gl.drawElements(gl.TRIANGLES,dynMesh.count,gl.UNSIGNED_INT,0);
+  }
+  gl.colorMask(true,true,true,true);
+}
+const CUBE_FACES=[
+  {dir:[1,0,0], up:[0,1,0]},{dir:[-1,0,0],up:[0,1,0]},
+  {dir:[0,1,0], up:[0,0,-1]},{dir:[0,-1,0],up:[0,0,1]},
+  {dir:[0,0,1], up:[0,1,0]},{dir:[0,0,-1],up:[0,1,0]},
+];
+function drawCubePass(){
+  const eye=[0,300,0];
+  inCube=true;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,cubeFbo);
+  gl.viewport(0,0,CUBE_SIZE,CUBE_SIZE);
+  gl.clearColor(preset.hor[0],preset.hor[1],preset.hor[2],1);
+  for(let f=0;f<6;f++){
+    const fc=CUBE_FACES[f];
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_CUBE_MAP_POSITIVE_X+f,cubeTex,0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,cubeDepth);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    const right=v3norm(v3cross(fc.up,fc.dir));
+    const up=v3cross(fc.dir,right);
+    drawSky(m4Mul(m4Persp(90*DEG,1,1,3200),m4LookAt(eye,v3add(eye,fc.dir),fc.up)),1,
+      {dir:fc.dir,up,right});
+    drawSurfMesh(meshBase,m4Mul(m4Persp(90*DEG,1,1,3200),m4LookAt(eye,v3add(eye,fc.dir),fc.up)),false);
+    drawSurfMesh(meshEnv,m4Mul(m4Persp(90*DEG,1,1,3200),m4LookAt(eye,v3add(eye,fc.dir),fc.up)),false);
+    drawSurfMesh(meshBasin,m4Mul(m4Persp(90*DEG,1,1,3200),m4LookAt(eye,v3add(eye,fc.dir),fc.up)),false);
+    drawSurfMesh(meshIsle,m4Mul(m4Persp(90*DEG,1,1,3200),m4LookAt(eye,v3add(eye,fc.dir),fc.up)),false);
+    drawWater(m4Mul(m4Persp(90*DEG,1,1,3200),m4LookAt(eye,v3add(eye,fc.dir),fc.up)),false);
+    drawDynCube(eye,fc);
+  }
+  inCube=false;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+function drawDynCube(eye,fc){
+  if(!dynMesh.count) return;
+  const vp=m4Mul(m4Persp(90*DEG,1,1,3200),m4LookAt(eye,v3add(eye,fc.dir),fc.up));
+  gl.useProgram(progSurf.p);
+  gl.uniformMatrix4fv(progSurf.u.uVP,false,vp);
+  setSurfCommon(progSurf.u,{});
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  bindCubeSampler();
+  gl.bindVertexArray(dynMesh.vao);
+  gl.drawElements(gl.TRIANGLES,dynMesh.count,gl.UNSIGNED_INT,0);
+}
+function m4Persp(fovy,aspect,near,far){
+  const f=1/Math.tan(fovy/2), m=new Float32Array(16);
+  m[0]=f/aspect;m[5]=f;m[10]=(far+near)/(near-far);m[11]=-1;m[14]=2*far*near/(near-far);
+  return m;
+}
+function drawReflectionPass(){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,reflFbo.fbo);
+  gl.viewport(0,0,REFL_SIZE,REFL_SIZE);
+  gl.clearColor(preset.hor[0],preset.hor[1],preset.hor[2],1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const skyVP=m4Mul(dbgMode===3?projMat:reflOblique, dbgMode===4?viewMat:reflView);
+  // sky in the reflection: sun position from the mirrored camera
+  gl.useProgram(progSky.p);
+  {
+    const P=preset,L=sunDir();
+    gl.uniform1i(progSky.u.uMode,0);
+    gl.uniform3f(progSky.u.uZen,P.zen[0],P.zen[1],P.zen[2]);
+    gl.uniform3f(progSky.u.uHor,P.hor[0],P.hor[1],P.hor[2]);
+    gl.uniform3f(progSky.u.uHazeCol,P.hazeCol[0],P.hazeCol[1],P.hazeCol[2]);
+    gl.uniform3f(progSky.u.uSunDir,L[0],L[1],L[2]);
+    gl.uniform3f(progSky.u.uSunCol,P.sunCol[0],P.sunCol[1],P.sunCol[2]);
+    gl.uniform1f(progSky.u.uHaze,P.haze);
+    gl.uniform1f(progSky.u.uNight,P.night);
+    const mdir=v3norm(v3sub([camEye[0],2*WATER_Y-camEye[1],camEye[2]],cam.target));
+    gl.uniform3f(progSky.u.uCamDir,mdir[0],mdir[1],mdir[2]);
+    const sp=m4Point(skyVP,v3add(cam.target,v3mul(L,4000)));
+    const vis=(v3dot(L,mdir)>0.04)?1:0;
+    gl.uniform1f(progSky.u.uSunVis,vis);
+    gl.uniform2f(progSky.u.uSunScreen,sp[0]*0.5+0.5,sp[1]*0.5+0.5);
+    gl.uniform1f(progSky.u.uAspect,1);
+    gl.bindVertexArray(quadVAO);
+    gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);
+  }
+  const rvp=m4Mul(dbgMode===3?projMat:reflOblique, dbgMode===4?viewMat:reflView);
+  drawSurfMesh(meshBase,rvp,true);
+  drawSurfMesh(meshEnv,rvp,true);
+  drawSurfMesh(meshTower,rvp,true);
+  drawSurfMesh(meshBasin,rvp,true);
+  drawSurfMesh(meshIsle,rvp,true);
+  if(dynMesh.count){
+    gl.useProgram(progSurf.p);
+    gl.uniformMatrix4fv(progSurf.u.uVP,false,rvp);
+    setSurfCommon(progSurf.u,{bandRefl:true});
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubeTex);
+    gl.bindVertexArray(dynMesh.vao);
+    gl.drawElements(gl.TRIANGLES,dynMesh.count,gl.UNSIGNED_INT,0);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+function resizeIfNeeded(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.max(1,Math.floor(cv.clientWidth*dpr));
+  const h=Math.max(1,Math.floor(cv.clientHeight*dpr));
+  if(w===canvasW&&h===canvasH&&mainFbo) return;
+  canvasW=w;canvasH=h;
+  cv.width=w;cv.height=h;
+  if(mainFbo){gl.deleteFramebuffer(mainFbo.fbo);gl.deleteTexture(mainFbo.tex);
+    gl.deleteFramebuffer(resolveFbo.fbo);gl.deleteTexture(resolveFbo.tex);}
+  mainFbo=makeFBO(w,h,{depth:true,msaa:msaaSamples});
+  resolveFbo=makeFBO(w,h,{depth:false});
+}
+
+/* ============================================================== animation ===
+   One deterministic 96-second master loop. Every periodic term divides 96 s
+   (24 s nozzle cycle, 12 s music phrase, 8 s boat bob, integer bird/wave
+   cycles), so position, orientation, velocity and shader phase match across
+   the seam. All variation comes from the seeded PRNG.                        */
+const LOOP=96;
+let TT=0, sceneT=0, playing=true, cinematic=true;
+let lastPulseCycle=-1;
+function pulseAge(){
+  const m=fract(sceneT/24)*24;
+  const age=m-6;
+  return (age>=0&&age<14)?age:-1;
+}
+function isleY(rFrac){
+  return 1.35*Math.pow(1-smooth(0.42,1.0,rFrac),1.15)-2.75*smooth(0.90,1.0,rFrac);
+}
+/* polyline routes */
+function makeRoute(pts,closed,yBase){
+  const n=pts.length, cum=[0];
+  let total=0;
+  const lim=closed?n:n-1;
+  for(let i=0;i<lim;i++){
+    const a=pts[i], b=pts[(i+1)%n];
+    total+=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    cum.push(total);
+  }
+  function at(s){
+    s=clamp(s,0,1)*total;
+    let i=0; while(i<lim-1&&cum[i+1]<s) i++;
+    const a=pts[i], b=pts[(i+1)%n];
+    const seg=cum[i+1]-cum[i]||1;
+    const t=(s-cum[i])/seg;
+    const x=lerp(a[0],b[0],t), z=lerp(a[1],b[1],t);
+    const yaw=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);
+    return {x,z,yaw,y:yBase||0};
+  }
+  return {at,total,pts,closed};
+}
+function circleRoute(cx,cz,r,yBase){
+  const pts=[]; for(let i=0;i<48;i++){const th=i/48*TAU;pts.push([cx+Math.cos(th)*r,cz+Math.sin(th)*r]);}
+  const rt=makeRoute(pts,true,yBase);
+  rt.circle=true; rt.cx=cx; rt.cz=cz; rt.r=r;
+  return rt;
+}
+const promPts=[], southPts=[];
+for(let i=0;i<LAKE_N;i++){
+  const p=LAKE[i], n=LAKE_NRM[i];
+  if(p[0]<238&&p[1]>-150&&p[1]<152) promPts.push([p[0]+n[0]*14,p[1]+n[1]*14]);
+  if(p[1]>152&&p[0]>245&&p[0]<545) southPts.push([p[0]+n[0]*15,p[1]+n[1]*15]);
+}
+const promRoute=makeRoute(promPts,false,0);
+const southRoute=makeRoute(southPts,false,0);
+const isleRoute=circleRoute(ISLE_C[0],ISLE_C[1],ISLE_R*0.62,isleY(0.62)+0.02);
+const mallRoute=makeRoute([[521,-140],[521,150]],false,5.66);
+const soukRoute=makeRoute([[466,231],[502,243]],false,0);
+/* people: each gets a route, a seeded palette and a phase; the ping-pong ease
+   gives zero velocity at turnarounds, and stride counts are integers so the
+   foot cycle matches across the 96 s seam. */
+const SHIRTS=[[0.85,0.83,0.80],[0.25,0.30,0.40],[0.55,0.20,0.18],[0.90,0.88,0.85],
+  [0.30,0.40,0.30],[0.75,0.60,0.35],[0.20,0.20,0.22],[0.60,0.62,0.65],[0.45,0.35,0.50]];
+const PANTS=[[0.20,0.20,0.22],[0.30,0.28,0.25],[0.15,0.18,0.25],[0.40,0.38,0.35]];
+const SKINS=[[0.75,0.58,0.45],[0.55,0.40,0.30],[0.85,0.68,0.55],[0.40,0.28,0.20],[0.68,0.52,0.40]];
+const people=[];
+{
+  const r2=mulberry32(0xBEE5);
+  function add(route,t0,t1,phi){
+    const stride=0.72;
+    const len=(t1-t0)*route.total;
+    const steps=Math.max(2,Math.round(len/stride));
+    people.push({route,t0,t1,phi,steps,
+      shirt:SHIRTS[Math.floor(r2()*SHIRTS.length)],
+      pants:PANTS[Math.floor(r2()*PANTS.length)],
+      skin:SKINS[Math.floor(r2()*SKINS.length)],
+      scale:0.94+r2()*0.12});
+  }
+  for(let i=0;i<12;i++){const t0=i*0.055, t1=t0+0.22; add(promRoute,t0,Math.min(1,t1),r2());}
+  for(let i=0;i<4;i++) add(isleRoute,0,1,i*0.25);
+  for(let i=0;i<3;i++) add(mallRoute,0.08+i*0.3,0.34+i*0.3,r2());
+  add(soukRoute,0,1,r2()); add(soukRoute,0.2,1,r2());
+  for(let i=0;i<2;i++) add(southRoute,i*0.4,i*0.4+0.45,r2());
+}
+function personState(p,T){
+  if(p.route.circle){
+    const s=fract(T/LOOP+p.phi);
+    const th=s*TAU;
+    const x=p.route.cx+Math.cos(th)*p.route.r, z=p.route.cz+Math.sin(th)*p.route.r;
+    const yaw=Math.atan2(-Math.cos(th),-Math.sin(th)); // tangent heading
+    return {x,z,y:p.route.at(0).y,yaw,dist:s*p.route.total,vel:1};
+  }
+  const u=fract(T/48+p.phi*0.5);
+  let s;
+  if(u<0.5) s=lerp(p.t0,p.t1,smooth(0,1,u*2));
+  else      s=lerp(p.t1,p.t0,smooth(0,1,(u-0.5)*2));
+  const st=p.route.at(s);
+  const dist=(s-p.t0)*p.route.total;
+  // heading flips smoothly through turnarounds (u = 0.5); velocity eases to
+  // zero there, so feet stay planted while the walker turns.
+  const wu=0.045;
+  const wF=smooth(0.5-wu,0.5+wu,u);            // 0 forward, 1 backward
+  const yaw=lerp(st.yaw,st.yaw+Math.PI,wF);
+  const uu=Math.min(u,1-u);
+  const vel=clamp(12*uu*(1-2*uu)/1.5,0,1);
+  return {x:st.x,z:st.z,y:st.y,yaw,dist,vel};
+}
+function addPerson(mb,x,y,z,yaw,swing,col,scale){
+  const M=m4TRS([x,y,z],0,yaw,0,[scale,scale,scale]);
+  addBoxC(mb,M,0,1.13,0,0.34,0.52,0.20,col.shirt,0.85,0,0,0,[0,0]);
+  addBoxC(mb,M,0,1.565,0,0.16,0.19,0.17,col.skin,0.6,0,0,0,[0,0]);
+  addBoxC(mb,M,0,0.84,0,0.30,0.16,0.19,col.pants,0.85,0,0,0,[0,0]);
+  for(const s of [1,-1]){
+    const Ml=m4Mul(M,m4TRS([0.09*s,0.82,0],swing*s,0,0,[1,1,1]));
+    addBoxC(mb,Ml,0,-0.40,0,0.115,0.80,0.13,col.pants,0.85,0,0,0,[0,0]);
+    addBoxC(mb,Ml,0,-0.775,0.035,0.11,0.07,0.24,[0.15,0.13,0.12],0.7,0,0,0,[0,0]);
+  }
+  for(const s of [1,-1]){
+    const Ma=m4Mul(M,m4TRS([0.215*s,1.34,0],-swing*s*0.7,0,0,[1,1,1]));
+    addBoxC(mb,Ma,0,-0.28,0,0.09,0.56,0.10,col.shirt,0.85,0,0,0,[0,0]);
+  }
+}
+function addBird(mb,i){
+  const dir=i%2===0?1:-1;
+  const cycles=1+(i%2);
+  const ang=dir*TAU*cycles*sceneT/LOOP+i*2.1;
+  const r=175+i*48, alt=68+i*30;
+  const x=330+Math.cos(ang)*r, z=10+Math.sin(ang)*r;
+  const y=alt+Math.sin(sceneT*TAU*3/LOOP+i*1.7)*7;
+  const yaw=Math.atan2(-Math.sin(ang)*dir,Math.cos(ang)*dir);
+  const M=m4TRS([x,y,z],0,yaw,0,[1,1,1]);
+  const flap=Math.sin(sceneT*TAU*8/LOOP+i*2.3)*0.42;
+  addBoxC(mb,M,0,0,0,0.55,0.10,0.14,[0.12,0.12,0.14],0.7,0,0,0,[0,0]);
+  for(const s of [1,-1]){
+    const Mw=m4Mul(M,m4TRS([0,0.02,s*0.06],flap*s,0,0,[1,1,1]));
+    addBoxC(mb,Mw,0,0,s*0.30,0.20,0.035,0.58,[0.15,0.15,0.17],0.7,0,0,0,[0,0]);
+  }
+}
+function addBoat(mb){
+  const T=sceneT;
+  const bob=0.05*Math.sin(T*TAU/8);
+  const roll=0.022*Math.sin(T*TAU/8+1.2);
+  const M=m4TRS([250,WATER_Y-0.34+bob,-120],roll,0.6,0.016*Math.sin(T*TAU/8+0.5),[1.45,1.45,1.45]);
+  addBoxC(mb,M,0,0.30,0,8.5,0.9,2.6,[0.40,0.28,0.17],0.8,0,0,0,[0,0]);
+  addBoxC(mb,M,4.7,0.40,0,1.8,0.72,1.7,[0.44,0.31,0.19],0.8,0,0,0,[0,0]);
+  addBoxC(mb,M,-1.6,1.05,0,3.2,1.05,2.0,[0.55,0.45,0.30],0.75,0,0,0,[0,0]);
+  addBoxC(mb,M,-1.6,1.62,0,3.5,0.12,2.3,[0.48,0.38,0.25],0.8,0,0,0,[0,0]);
+  addCyl(mb,m4Mul(M,m4TRS([1.2,0,0],0,0,0,[1,1,1])),0.09,0.06,0.8,5.2,6,[0.42,0.33,0.22],0.85,0,0,0,[0,0]);
+}
+function buildDynamic(){
+  const mb=new MB();
+  for(const p of people){
+    const st=personState(p,sceneT);
+    const swing=Math.sin(st.dist/p.steps*Math.PI)*0.46*smooth(0.12,0.55,st.vel);
+    addPerson(mb,st.x,st.y,st.z,st.yaw,swing,p,p.scale);
+  }
+  for(let i=0;i<3;i++) addBird(mb,i);
+  addBoat(mb);
+  uploadDyn(mb.finish());
+}
+function advanceTime(dt){
+  if(!playing) return;
+  TT+=dt;
+  sceneT=fract(TT/LOOP)*LOOP;
+  // nozzle pulse cue: once per crossing of its trigger time
+  const cyc=Math.floor((sceneT-6)/24);
+  if(cyc!==lastPulseCycle){
+    if(cyc>lastPulseCycle&&playing&&!seeking){
+      console.log('nozzle_pulse t='+sceneT.toFixed(2));
+      if(audio.on) audio.pulse();
+    }
+    lastPulseCycle=cyc;
+  }
+}
+let seeking=false;
+function seek(t){
+  seeking=true;
+  TT=t; sceneT=fract(t/LOOP)*LOOP;
+  lastPulseCycle=Math.floor((sceneT-6)/24);
+  setTimeout(()=>{seeking=false;},0);
+}
+
+/* ================================================================= audio ===
+   Everything is synthesized with the Web Audio API. Starts silently; the
+   first click/tap creates or resumes one context and starts at the current
+   scene phase. Music phrase = 12 s (divides the 96 s master loop).          */
+const audio={
+  on:false, muted:false, ctx:null,
+  master:null, musicBus:null, ambBus:null, sfxBus:null, analyser:null,
+  anchorCtx:0, anchorScene:0, scheduledUntil:0, timer:null,
+  counts:{unlock:0,music:0,amb:0,pulse:0},
+  init(){
+    if(this.ctx) return;
+    const AC=window.AudioContext||window.webkitAudioContext;
+    this.ctx=new AC();
+    const c=this.ctx;
+    this.master=c.createGain(); this.master.gain.value=1;
+    this.analyser=c.createAnalyser(); this.analyser.fftSize=512;
+    this.master.connect(this.analyser); this.analyser.connect(c.destination);
+    this.musicBus=c.createGain(); this.musicBus.gain.value=0.9; this.musicBus.connect(this.master);
+    this.ambBus=c.createGain();   this.ambBus.gain.value=0.5;  this.ambBus.connect(this.master);
+    this.sfxBus=c.createGain();   this.sfxBus.gain.value=0.9;  this.sfxBus.connect(this.master);
+  },
+  unlock(){
+    if(this.on) return;
+    this.init();
+    const c=this.ctx;
+    c.resume().then(()=>{});
+    this.on=true; this.counts.unlock++;
+    console.log('audio_unlock t='+sceneT.toFixed(2));
+    this.anchorCtx=c.currentTime+0.1; this.anchorScene=sceneT;
+    this.scheduledUntil=sceneT-0.5;
+    this.startAmbience();
+    this.startMusic();
+    this.timer=setInterval(()=>this.tick(),90);
+  },
+  startMusic(){
+    this.counts.music++;
+    console.log('music_start t='+sceneT.toFixed(2));
+  },
+  startAmbience(){
+    this.counts.amb++;
+    console.log('ambience_start t='+sceneT.toFixed(2));
+    const c=this.ctx;
+    const mk=(secs,fill)=>{
+      const len=Math.floor(c.sampleRate*secs);
+      const buf=c.createBuffer(1,len,c.sampleRate);
+      const d=buf.getChannelData(0);
+      fill(d,c.sampleRate);
+      const src=c.createBufferSource();
+      src.buffer=buf; src.loop=true; src.start();
+      return src;
+    };
+    // distant tyre bed: low-passed noise with an integer-cycle swell (seamless)
+    let lp=0;
+    mk(24,(d,sr)=>{
+      for(let i=0;i<d.length;i++){
+        const t=i/sr;
+        lp+= (Math.random()*2-1 - lp)*0.045;
+        const swell=0.55+0.45*Math.sin(TAU*t*2/24+1.1);
+        d[i]=lp*3.2*swell*0.5;
+      }
+    }).connect(this.ambBus);
+    // promenade wash: band-shaped noise, 12 s integer-cycle swell
+    let hp=0,lp2=0;
+    mk(12,(d,sr)=>{
+      for(let i=0;i<d.length;i++){
+        const t=i/sr;
+        const w=Math.random()*2-1;
+        hp+= (w-hp)*0.28;
+        lp2+= ((w-hp)-lp2)*0.12;
+        const swell=0.4+0.6*Math.pow(0.5+0.5*Math.sin(TAU*t/12-0.7),2);
+        d[i]=lp2*2.4*swell*0.35;
+      }
+    }).connect(this.ambBus);
+  },
+  tick(){
+    if(!this.on||!playing) return;
+    const c=this.ctx;
+    const target=sceneT+0.7;
+    while(this.scheduledUntil<target){
+      this.scheduledUntil+=12;
+      this.schedulePhrase(this.scheduledUntil);
+    }
+  },
+  sceneToCtx(st){ return this.anchorCtx+(st-this.anchorScene); },
+  schedulePhrase(st){
+    const c=this.ctx;
+    // soft electric piano: descending high sequence over a held low harmony
+    const MEL=[[0.5,880],[2.0,784],[3.5,698],[5.0,659],[6.5,587],[8.0,523],[9.5,494],[11.0,440]];
+    for(const [p,f] of MEL){
+      const t=this.sceneToCtx(st+p);
+      if(t>c.currentTime+0.02) this.epiano(t,f,0.14);
+    }
+    // held low harmony (F2 + C3 + F3), slow attack, released before the seam
+    const t0=this.sceneToCtx(st);
+    if(t0>c.currentTime){
+      for(const [f,g] of [[87.31,0.055],[130.81,0.04],[174.61,0.028]]){
+        const o=c.createOscillator(); o.type='triangle'; o.frequency.value=f;
+        const gn=c.createGain();
+        gn.gain.setValueAtTime(0.0001,t0);
+        gn.gain.exponentialRampToValueAtTime(g,t0+1.9);
+        gn.gain.setValueAtTime(g,t0+9.6);
+        gn.gain.exponentialRampToValueAtTime(0.0001,t0+11.8);
+        o.connect(gn); gn.connect(this.musicBus);
+        o.start(t0); o.stop(t0+12);
+      }
+    }
+    // quiet pad, slowly opening then closing
+    if(t0>c.currentTime){
+      const pad=c.createGain();
+      pad.gain.setValueAtTime(0.0001,t0);
+      pad.gain.exponentialRampToValueAtTime(0.05,t0+3.2);
+      pad.gain.setValueAtTime(0.05,t0+8.8);
+      pad.gain.exponentialRampToValueAtTime(0.0001,t0+11.9);
+      const flt=c.createBiquadFilter(); flt.type='lowpass'; flt.Q.value=0.6;
+      flt.frequency.setValueAtTime(240,t0);
+      flt.frequency.exponentialRampToValueAtTime(1250,t0+5.6);
+      flt.frequency.exponentialRampToValueAtTime(320,t0+11.6);
+      flt.connect(pad); pad.connect(this.musicBus);
+      for(const [f,det] of [[174.61,6],[220,-5],[261.63,4],[329.63,-6]]){
+        const o=c.createOscillator(); o.type='sawtooth';
+        o.frequency.value=f; o.detune.value=det;
+        o.connect(flt); o.start(t0); o.stop(t0+12);
+      }
+    }
+  },
+  epiano(t,f,vel){
+    const c=this.ctx;
+    const car=c.createOscillator(); car.type='sine'; car.frequency.value=f;
+    const mod=c.createOscillator(); mod.type='sine'; mod.frequency.value=f*3.02;
+    const mg=c.createGain();
+    mg.gain.setValueAtTime(f*2.4,t);
+    mg.gain.exponentialRampToValueAtTime(f*0.06,t+0.4);
+    mod.connect(mg); mg.connect(car.frequency);
+    const gn=c.createGain();
+    gn.gain.setValueAtTime(0.0001,t);
+    gn.gain.exponentialRampToValueAtTime(vel,t+0.012);
+    gn.gain.exponentialRampToValueAtTime(0.0001,t+2.4);
+    const flt=c.createBiquadFilter(); flt.type='lowpass'; flt.frequency.value=4600;
+    car.connect(flt); flt.connect(gn); gn.connect(this.musicBus);
+    car.start(t); mod.start(t); car.stop(t+2.6); mod.stop(t+2.6);
+  },
+  pulse(){
+    if(!this.on) return;
+    this.counts.pulse++;
+    const c=this.ctx, t=c.currentTime+0.02;
+    // pan from the lake position (the nozzle's screen position)
+    let pan=0;
+    try{
+      const sp=m4Point(vpMat,[PULSE_ORIGIN[0],WATER_Y,PULSE_ORIGIN[1]]);
+      pan=clamp(sp[0]*0.5+0.5,0,1)*2-1;
+    }catch(e){}
+    pan=clamp(pan,-1,1)*0.75;
+    const pnr=c.createStereoPanner?c.createStereoPanner():null;
+    const out=pnr||c.createGain();
+    if(pnr) pnr.pan.value=pan;
+    out.connect(this.sfxBus);
+    // short low pulse
+    const o=c.createOscillator(); o.type='sine';
+    o.frequency.setValueAtTime(64,t);
+    o.frequency.exponentialRampToValueAtTime(29,t+0.5);
+    const g=c.createGain();
+    g.gain.setValueAtTime(0.5,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.6);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t+0.65);
+    // surface tick as the ring forms
+    const len=Math.floor(c.sampleRate*0.03);
+    const buf=c.createBuffer(1,len,c.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);
+    const n=c.createBufferSource(); n.buffer=buf;
+    const hf=c.createBiquadFilter(); hf.type='highpass'; hf.frequency.value=2600;
+    const ng=c.createGain(); ng.gain.value=0.16;
+    n.connect(hf); hf.connect(ng); ng.connect(out); n.start(t);
+    // small water bloop
+    const o2=c.createOscillator(); o2.type='sine';
+    o2.frequency.setValueAtTime(330,t+0.05);
+    o2.frequency.exponentialRampToValueAtTime(140,t+0.24);
+    const g2=c.createGain();
+    g2.gain.setValueAtTime(0.0001,t+0.05);
+    g2.gain.exponentialRampToValueAtTime(0.11,t+0.08);
+    g2.gain.exponentialRampToValueAtTime(0.0001,t+0.3);
+    o2.connect(g2); g2.connect(out); o2.start(t+0.05); o2.stop(t+0.35);
+  },
+  rampMaster(v,secs){
+    if(!this.ctx) return;
+    const g=this.master.gain, t=this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value,t);
+    g.linearRampToValueAtTime(v,t+secs);
+  },
+  pause(){
+    if(!this.on) return;
+    this.rampMaster(0,0.12);
+    clearInterval(this.timer); this.timer=null;
+    setTimeout(()=>{ if(!playing&&this.ctx) this.ctx.suspend(); },180);
+  },
+  resume(){
+    if(!this.on) return;
+    if(this.ctx) this.ctx.resume();
+    this.rampMaster(this.muted?0:1,0.2);
+    if(!this.timer) this.timer=setInterval(()=>this.tick(),90);
+    this.anchorCtx=this.ctx.currentTime+0.15;
+    this.anchorScene=sceneT;
+    this.scheduledUntil=Math.min(this.scheduledUntil,sceneT-0.3);
+  },
+  setMuted(m){
+    this.muted=m;
+    this.rampMaster(m?0:1,0.15);
+  },
+  rms(){
+    if(!this.analyser) return 0;
+    const a=this.analyser, buf=new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(buf);
+    let s=0; for(let i=0;i<buf.length;i++) s+=buf[i]*buf[i];
+    return Math.sqrt(s/buf.length);
+  },
+};
+
+/* =================================================================== UI === */
+const ui=document.getElementById('ui');
+const pausedChip=document.getElementById('paused');
+const soundhint=document.getElementById('soundhint');
+const bCine=document.getElementById('bCine');
+const bLeft=document.getElementById('bLeft');
+const bRight=document.getElementById('bRight');
+const bSnap=document.getElementById('bSnap');
+const bLight=document.getElementById('bLight');
+const bSound=document.getElementById('bSound');
+const bReset=document.getElementById('bReset');
+let lastInteract=performance.now();
+function wakeUI(){ lastInteract=performance.now(); ui.classList.remove('faded'); }
+for(const ev of ['pointermove','pointerdown','touchstart','keydown','wheel'])
+  window.addEventListener(ev,wakeUI,{passive:true});
+function setPlaying(v){
+  playing=v;
+  pausedChip.classList.toggle('on',!v);
+  if(v) audio.resume(); else audio.pause();
+}
+function setCinematic(v){
+  cinematic=v;
+  bCine.classList.toggle('active',v);
+  if(v) cam.cineBase=cam.bearing-360*TT/LOOP;
+}
+function nearestHomeEquivalent(){
+  const k=Math.round((cam.bearing-HOME_BEARING)/360);
+  return HOME_BEARING+360*k;
+}
+function resetView(){
+  cam.tBearing=nearestHomeEquivalent();
+  cam.tElev=HOME_ELEV;
+  cam.tZoom=1;
+  if(cinematic) cam.cineBase=HOME_BEARING-360*TT/LOOP;
+}
+bCine.addEventListener('click',()=>{ setCinematic(!cinematic); bCine.blur(); });
+bLeft.addEventListener('click',()=>{ setCinematic(false); cam.tBearing+=90; bLeft.blur(); });
+bRight.addEventListener('click',()=>{ setCinematic(false); cam.tBearing-=90; bRight.blur(); });
+bSnap.addEventListener('click',()=>{
+  setCinematic(false);
+  const k=Math.round((cam.bearing-HOME_BEARING)/90);
+  cam.tBearing=HOME_BEARING+90*k;
+  bSnap.blur();
+});
+bLight.addEventListener('click',()=>{
+  presetIdx=(presetIdx+1)%PRESETS.length;
+  preset=PRESETS[presetIdx];
+  bLight.textContent='Light · '+preset.name;
+  updateShadowMatrices();
+  cubeDirty=true;               // sky, shadows, reflections and practicals update together
+  bLight.blur();
+});
+function soundLabel(){ bSound.textContent='Sound · '+(audio.on&&!audio.muted?'On':'Off'); }
+bSound.addEventListener('click',()=>{
+  if(!audio.on){ audio.unlock(); }
+  else if(performance.now()-audioUnlockAt<250){ /* this click unlocked it */ }
+  else audio.setMuted(!audio.muted);
+  soundLabel(); bSound.blur();
+});
+bReset.addEventListener('click',()=>{ resetView(); bReset.blur(); });
+window.addEventListener('pointerdown',()=>{
+  if(!audio.on){ audio.unlock(); audioUnlockAt=performance.now(); soundhint.classList.add('off'); soundLabel(); }
+},{capture:true});
+let audioUnlockAt=0;
+window.addEventListener('keydown',e=>{
+  if(e.code==='Space'){ e.preventDefault(); setPlaying(!playing); }
+  else if(e.key==='r'||e.key==='R'){ resetView(); }
+  else if(e.key==='h'||e.key==='H'){ ui.classList.toggle('gone'); }
+});
+/* canvas gestures everywhere outside the controls */
+const pointers=new Map();
+let dragging=false,lastX=0,lastY=0,pinchD=0;
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pointers.size===1){ dragging=true; lastX=e.clientX; lastY=e.clientY; cv.classList.add('dragging'); }
+  else if(pointers.size===2){
+    const p=[...pointers.values()];
+    pinchD=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);
+  }
+});
+cv.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pointers.size===1&&dragging){
+    const dx=e.clientX-lastX, dy=e.clientY-lastY;
+    lastX=e.clientX; lastY=e.clientY;
+    if(cinematic) setCinematic(false);   // manual input hands control to the viewer
+    cam.tBearing+=dx*0.22;
+    cam.tElev=clamp(cam.tElev+dy*0.16,18,62);
+  }else if(pointers.size===2){
+    const p=[...pointers.values()];
+    const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);
+    if(pinchD>0&&d>0) cam.tZoom=clamp(cam.tZoom*d/pinchD,0.3,3.5);
+    pinchD=d;
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if(pointers.size<2) pinchD=0;
+  if(pointers.size===0){ dragging=false; cv.classList.remove('dragging'); }
+}
+cv.addEventListener('pointerup',endPointer);
+cv.addEventListener('pointercancel',endPointer);
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();
+  cam.tZoom=clamp(cam.tZoom*Math.exp(-e.deltaY*0.0012),0.3,3.5);
+},{passive:false});
+
+/* ============================================================ main loop === */
+function updateCamera(dt){
+  if(cinematic&&playing) cam.tBearing=cam.cineBase+360*TT/LOOP;
+  const k=1-Math.exp(-dt*(cinematic?18:6.5));
+  let db=cam.tBearing-cam.bearing;
+  db=((db+180)%360+360)%360-180;
+  cam.bearing+=db*k;
+  cam.elev+=(cam.tElev-cam.elev)*k;
+  cam.zoom+=(cam.tZoom-cam.zoom)*k;
+}
+let lastFrame=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt=(now-lastFrame)/1000; lastFrame=now;
+  dt=Math.min(dt,0.1);
+  advanceTime(dt);
+  updateCamera(dt);
+  updateCameraMatrices();
+  updateReflectionMatrices();
+  buildDynamic();
+  resizeIfNeeded();
+  drawShadowPass();
+  if(cubeDirty){ drawCubePass(); cubeDirty=false; cubeReady=true; }
+  drawReflectionPass();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,mainFbo.fbo);
+  gl.viewport(0,0,canvasW,canvasH);
+  gl.clearColor(preset.hor[0],preset.hor[1],preset.hor[2],1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  drawSky(vpMat,0,null);
+  if(!hideFlags.base) drawSurfMesh(meshBase,vpMat,false);
+  if(!hideFlags.env)  drawSurfMesh(meshEnv,vpMat,false);
+  drawSurfMesh(meshTower,vpMat,false);
+  drawSurfMesh(meshBasin,vpMat,false);
+  if(!hideFlags.isle) drawSurfMesh(meshIsle,vpMat,false);
+  drawWater(vpMat,true);
+  drawDyn();
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,mainFbo.fbo);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolveFbo.fbo);
+  gl.blitFramebuffer(0,0,canvasW,canvasH,0,0,canvasW,canvasH,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.viewport(0,0,canvasW,canvasH);
+  gl.useProgram(progPost.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,dbgMode>=1?reflFbo.tex:resolveFbo.tex);
+  gl.uniform1i(progPost.u.uTex,0);
+  gl.uniform1f(progPost.u.uExposure,preset.exposure);
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  if(performance.now()-lastInteract>10000) ui.classList.add('faded');
+  if(snapCb){ const cb=snapCb; snapCb=null; cb(); }   // test hook: copy frame right after present
+}
+resizeIfNeeded();
+updateCameraMatrices();
+updateReflectionMatrices();
+buildDynamic();
+drawShadowPass();
+drawCubePass(); cubeDirty=false; cubeReady=true;
+requestAnimationFrame(frame);
+console.log('scene_ready');
+
+/* ============================================== deterministic test hooks === */
+let dbgMode=0, snapCb=null;
+window.__burj={
+  dbg(m){ dbgMode=m|0; },
+  sun(v){ sunScale=v; },
+  mask(v){ dbgMask=v|0; },
+  hideWater(v){ hideWaterFlag=!!v; },
+  hideBase(v){ hideFlags.base=!!v; },
+  hideEnv(v){ hideFlags.env=!!v; },
+  hideIsle(v){ hideFlags.isle=!!v; },
+  info(){ return {base:meshBase.count, env:meshEnv.count, tower:meshTower.count,
+    basin:meshBasin.count, isle:meshIsle.count, water:meshWater.count, dyn:dynMesh.count}; },
+  crop(x,y,w,h,scale){
+    snapCb=()=>{
+      let d=document.getElementById('cropdiv');
+      if(!d){ d=document.createElement('div'); d.id='cropdiv';
+        d.style.cssText='position:fixed;left:8px;top:8px;z-index:99;border:2px solid #333;';
+        const c=document.createElement('canvas'); c.id='cropcv'; d.appendChild(c);
+        document.body.appendChild(d); }
+      const c=document.getElementById('cropcv');
+      c.width=w*scale; c.height=h*scale;
+      const g=c.getContext('2d'); g.imageSmoothingEnabled=false;
+      g.drawImage(cv,x,y,w,h,0,0,w*scale,h*scale);
+    };
+  },
+  uncrop(){ const d=document.getElementById('cropdiv'); if(d) d.remove(); },
+  probe(x,y){
+    return new Promise(res=>{ snapCb=()=>{
+      const c=document.createElement('canvas'); c.width=1; c.height=1;
+      const g=c.getContext('2d'); g.drawImage(cv,x,y,1,1,0,0,1,1);
+      res([...g.getImageData(0,0,1,1).data]); }; });
+  },
+  async seamDiff(){
+    const grab=async(t)=>{ seek(t);
+      return await new Promise(res=>{ snapCb=()=>{
+        const c=document.createElement('canvas'); c.width=256; c.height=160;
+        const g=c.getContext('2d'); g.drawImage(cv,0,0,256,160);
+        res(g.getImageData(0,0,256,160).data); }; }); };
+    const a=await grab(95.9833), b=await grab(0.0167);
+    let s=0; for(let i=0;i<a.length;i+=4)
+      s+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
+    return s/(a.length/4*3);
+  },
+  seek(t){ seek(t); },
+  setZoom(z){ cam.tZoom=cam.zoom=clamp(z,0.3,3.5); },
+  setBearing(b){ cam.tBearing=cam.bearing=b; },
+  setTarget(t){ cam.target=t; },
+  setElev(e){ cam.tElev=cam.elev=clamp(e,18,62); },
+  setLight(i){ presetIdx=i%PRESETS.length; preset=PRESETS[presetIdx];
+    bLight.textContent='Light · '+preset.name;
+    updateShadowMatrices(); cubeDirty=true; },
+  pause(){ setPlaying(false); },
+  resume(){ setPlaying(true); },
+  cine(v){ setCinematic(v); },
+  state(){ return {TT,sceneT,playing,cinematic,preset:preset.name,
+    bearing:cam.bearing,elev:cam.elev,zoom:cam.zoom,
+    pulseAge:pulseAge(),dynVerts:dynMesh.count}; },
+  audio(){ return {on:audio.on,muted:audio.muted,rms:audio.rms(),
+    counts:{...audio.counts}}; },
+};
+</script>
+<!--
+  VERIFICATION NOTES (headed Chromium 153 via Playwright, file:// URL, non-file
+  requests aborted; harness: test-burj.mjs / probe.mjs in this folder).
+  VERIFIED in the headed browser:
+   - Startup: zero console errors, zero shader compile failures, zero external
+     network requests (all geometry/textures/audio synthesized in-page).
+   - Framing: home bearing fits spire tip + nearest promenade + reflecting lake;
+     quarter-turn, reverse and raised overview captured at identical zoom;
+     desktop 1280x800 and narrow portrait 420x860 both fit the whole base with
+     air around the tip at every default orbit angle.
+   - Site layout (UI hidden): tower+podium on land beside the lake, Burj Lake
+     with irregular edge, Burj Park island with its own waterline + bridge,
+     Dubai Mall terraced frontage on one shore, Souk Al Bahar warm blocks across
+     the pedestrian bridge; dark water / lighter promenade paving / grass and
+     mall terraces separate from above.
+   - Tower: three wings, spiral setbacks with real terrace roofs, fins/mullions
+     carried across floor joints and stopped at terraces, core continuing above
+     the wing tops with its own width, shoulder into the spire; reflected fin
+     highlights distinguishable from the ribs while orbiting.
+   - Water: single connected water object; real-time planar reflection of tower,
+     promenade, bridges and sky updates with view and light preset; nozzle ring
+     inspected at seconds 6/9/12 (deterministic seek) breaking different
+     reflected stripes, clipped at the coping, promenade still; no bright seam
+     along the coping; reflection coverage behind bridge piers intact.
+   - Shoreline: continuous jointed coping band with lit tops; the water tucks
+     beneath it with no dark flash, dashed gap or uncovered strip at any orbit
+     angle (checked top-down, oblique and close); Burj Park carries a light
+     paving path ring inside its lawn; visitors stand in gaps between palm
+     trunks; leaflets resolve on the nearest fronds; moored hull meets the
+     water with the reflection carrying to its sides.
+   - Bridges: the mall-to-Souk-Al-Bahar deck was traced from above and at a low
+     angle across the lake's south-east arm; kerb returns sit under the
+     island-bridge abutments; railings have posts and handrails.
+   - Loop: deterministic seek one frame before and after the 96 s wrap gives
+     mean |pixel diff| 0.0002/255; people walk, plant feet, turn before
+     returning; birds and boat phase-locked.
+   - Controls: drag-orbit with easing, wheel/pinch zoom, Cinematic toggle,
+     Reset View (R), both quarter turns, Snap 90 deg (relative to home bearing),
+     four light presets updating sun/sky/shadows/reflections/practicals
+     together, Space pause, H UI hide, 10 s idle fade + wake on input.
+   - Audio: first click unlocks one context (logged audio_unlock), music_start
+     and ambience_start logged; nozzle_pulse logged once per crossing at scene
+     t=6.02 and synthesized with pan from the lake position; pause/resume/mute
+     ramp gains without stacking voices; analyser RMS nonzero while playing
+     (0.036-0.046), zero when muted.
+  UNVERIFIED:
+   - Subjective listening of the musical phrase on monitoring hardware (event
+     timing, counts and analyser output were verified objectively; no audio
+     monitoring device is available in this environment).
+   - Frame-rate target: deliberately not a goal per spec (detail prioritised);
+     scene renders correctly but FPS was not benchmarked.
+-->
+</body>
+</html>

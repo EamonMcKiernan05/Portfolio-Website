@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Great Wall of China · Mutianyu — Isometric Diorama</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e9e2d6;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:auto;cursor:grab}
+#gl.dragging{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;color:#2b2724;transition:opacity .35s ease}
+#ui.hidden{opacity:0}
+#ui.hidden *{pointer-events:none!important}
+.card{position:absolute;background:rgba(250,246,238,.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(60,50,40,.13);border-radius:10px;box-shadow:0 2px 12px rgba(40,30,20,.08);pointer-events:auto}
+#title{left:18px;top:16px;padding:10px 14px}
+#title .k{font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;opacity:.6}
+#title .n{font-size:17px;font-weight:600;letter-spacing:.02em;margin-top:2px}
+#title .s{font-size:11px;opacity:.7;margin-top:1px;letter-spacing:.05em}
+#light{right:18px;top:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.row{display:flex;align-items:center;gap:8px}
+.lbl{font-size:10px;letter-spacing:.18em;text-transform:uppercase;opacity:.65}
+.switch{width:38px;height:20px;border-radius:10px;border:1px solid rgba(60,50,40,.25);background:rgba(60,50,40,.15);position:relative;cursor:pointer;padding:0}
+.switch i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .2s}
+.switch.on{background:#c9862f;border-color:#b07424}
+.switch.on i{left:20px}
+.presets{display:flex;gap:2px;background:rgba(60,50,40,.08);padding:3px;border-radius:8px}
+.presets button{border:0;background:transparent;color:#2b2724;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:5px 8px;border-radius:6px;cursor:pointer;font-family:inherit}
+.presets button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#nav{left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:4px;padding:5px}
+#nav button{border:0;background:transparent;color:#2b2724;font-size:12px;letter-spacing:.04em;padding:7px 11px;border-radius:7px;cursor:pointer;white-space:nowrap;font-family:inherit}
+#nav button:hover{background:rgba(60,50,40,.08)}
+#nav button.on{background:#2b2724;color:#f6f1e8}
+#hint{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.55;white-space:nowrap}
+#clock{position:absolute;left:18px;bottom:20px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;opacity:.6;font-variant-numeric:tabular-nums}
+#paused{position:absolute;right:18px;bottom:20px;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:#b4531f;opacity:0;transition:opacity .2s}
+#paused.show{opacity:1}
+#fallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#2b2724;font-size:14px;letter-spacing:.05em;background:#e9e2d6;text-align:center;padding:24px}
+#fallback[hidden]{display:none}
+@media (max-width:720px){#hint{display:none}#title .n{font-size:14px}#title{max-width:46%}#title .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.presets button{padding:4px 6px;font-size:9.5px}#nav button{font-size:11px;padding:6px 8px}#light{top:auto;bottom:74px;right:12px;padding:8px 10px}#clock{display:none}}
+@media (max-width:560px){#light{left:12px;right:auto;bottom:72px;align-items:flex-start}#title{max-width:none}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div id="title" class="card">
+    <div class="k">Landmark Diorama</div>
+    <div class="n">Great Wall of China</div>
+    <div class="s">Mutianyu · Beijing · autumn morning</div>
+  </div>
+  <div id="light" class="card">
+    <div class="row"><span class="lbl">Local Light</span><button id="local" class="switch on" aria-label="Local light"><i></i></button></div>
+    <div class="row presets">
+      <button data-p="dawn">Dawn</button><button data-p="morning" class="on">Morning</button><button data-p="midday">Midday</button><button data-p="golden">Golden Hour</button><button data-p="night">Night</button>
+    </div>
+  </div>
+  <div id="hint">drag orbit · wheel / pinch zoom · space pause · R reset · H hide</div>
+  <div id="nav" class="card">
+    <button id="rotL" title="Turn 90° left">↶ 90°</button>
+    <button id="rotR" title="Turn 90° right">90° ↷</button>
+    <button id="auto" class="on" title="Auto orbit">Auto Orbit</button>
+    <button id="snap" title="Snap to 90° stops">Snap 90°</button>
+  </div>
+  <div id="clock">t 00.0 s · loop 96 s</div>
+  <div id="paused">Paused</div>
+</div>
+<div id="fallback" hidden>WebGL is not available in this browser.</div>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const canvas = $('#gl');
+const glOpts = { antialias: true, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' };
+function boot(attempt) {
+let creationMsg = '';
+canvas.addEventListener('webglcontextcreationerror', e => { creationMsg = e.statusMessage || 'context creation error'; });
+let gl = null;
+for (const o of [glOpts, { antialias: true, alpha: false }, {}]) { gl = canvas.getContext('webgl', o) || canvas.getContext('experimental-webgl', o); if (gl) break; }
+if (!gl) {
+  if (attempt < 10) { setTimeout(() => boot(attempt + 1), 400); return; }
+  $('#fallback').hidden = false; $('#fallback').textContent = 'WebGL is not available in this browser.' + (creationMsg ? ' (' + creationMsg + ')' : ''); $('#ui').style.display = 'none'; return;
+}
+console.log('[diorama] webgl ready on attempt', attempt + 1, creationMsg);
+
+// ---------------------------------------------------------------- math
+const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vscale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vlen = a => Math.hypot(a[0], a[1], a[2]);
+const vnorm = a => { const l = vlen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const vlerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const vlerpC = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+const toLin = c => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];
+function m4ortho(l, r, b, t, n, f) { return new Float32Array([2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -2 / (f - n), 0, -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1]); }
+function m4mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function m4lookAt(eye, target, up) { const f = vnorm(vsub(target, eye)); const s = vnorm(vcross(f, up)); const u = vcross(s, f); return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -vdot(s, eye), -vdot(u, eye), vdot(f, eye), 1]); }
+
+// ---------------------------------------------------------------- deterministic randomness
+function mulberry32(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(20261104);
+function hash2i(x, y) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = (h ^ (h >>> 13)) | 0; h = Math.imul(h, 1274126177); h = (h ^ (h >>> 16)) >>> 0; return h / 4294967296; }
+function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy; const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); const a = hash2i(ix, iy), b = hash2i(ix + 1, iy), c = hash2i(ix, iy + 1), d = hash2i(ix + 1, iy + 1); return mix(mix(a, b, sx), mix(c, d, sx), sy); }
+function fbm(x, y) { return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 3.7) * 0.15; }
+
+// ---------------------------------------------------------------- site parameters
+const EL = 35 * DEG;                       // camera elevation above horizontal
+const AZ0 = 115 * DEG;                    // opening bearing (camera side)
+const CAM_DIST = 30;
+const LOOP = 96, ORBIT_RATE = TAU / LOOP;  // one orbit per 96 s clock
+const BASE_HX = 8.5, BASE_HZ = 6.0, BASE_R = 1.6, PLINTH_OUT = 0.35;
+const Y_EDGE = 1.07, SURF_T = 0.12, BAND_T = 0.46;
+const PLINTH_TOP = Y_EDGE - SURF_T - BAND_T;
+const WALL_H = 0.42, WALK_W = 0.52, PARAPET_W = 0.14, PARAPET_H = 0.11, MERLON_H = 0.2, MERLON_L = 0.2, MERLON_GAP = 0.16;
+const TOWER_X = [-4.6, -0.3, 4.4];
+const STRIDE = 0.26, LIFT = 0.028;
+const NX = 96, NZ = 68;
+
+function sdRoundRect(x, z, hx, hz, r) { const qx = Math.abs(x) - (hx - r), qz = Math.abs(z) - (hz - r); return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r; }
+
+// ---------------------------------------------------------------- ridge crest (continuous) and its centreline
+const crestFn = x => -2.45 * Math.tanh((x + 0.3) / 2.7) - 0.35 * Math.sin(x * 0.7 + 0.4);
+const CREST_N = 1400;
+const crest = [];
+{ let acc = 0, px = 0, pz = 0; for (let i = 0; i <= CREST_N; i++) { const x = -BASE_HX + 2 * BASE_HX * i / CREST_N, z = crestFn(x); if (i) acc += Math.hypot(x - px, z - pz); crest.push({ x, z, s: acc, y: 0 }); px = x; pz = z; } }
+const CREST_CTRL = [[-8.5, 1.2], [-6.5, 1.45], [-4.6, 1.75], [-2.5, 2.35], [-0.3, 2.95], [1.8, 3.4], [4.4, 3.75], [6.5, 3.9], [8.5, 3.95]];
+function crestYNatural(x) {
+  let k = 0; while (k < CREST_CTRL.length - 2 && CREST_CTRL[k + 1][0] < x) k++;
+  const p0 = CREST_CTRL[Math.max(k - 1, 0)], p1 = CREST_CTRL[k], p2 = CREST_CTRL[k + 1], p3 = CREST_CTRL[Math.min(k + 2, CREST_CTRL.length - 1)];
+  const h = p2[0] - p1[0], t = clamp((x - p1[0]) / h, 0, 1);
+  const m1 = (p2[1] - p0[1]) / (p2[0] - p0[0]) * h, m2 = (p3[1] - p1[1]) / (p3[0] - p1[0]) * h;
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
+}
+function crestIndexAtX(x) { let lo = 0, hi = CREST_N; while (lo < hi) { const mid = (lo + hi) >> 1; if (crest[mid].x < x) lo = mid + 1; else hi = mid; } return lo; }
+const towers = TOWER_X.map((x, k) => { const i = crestIndexAtX(x); const c = crest[i]; return { k, s: c.s, cx: c.x, cz: c.z, padY: crestYNatural(c.x) }; });
+for (const c of crest) {
+  let y = crestYNatural(c.x);
+  for (const T of towers) y = mix(y, T.padY, smoothstep(1.5, 0.9, Math.abs(c.s - T.s)));
+  c.y = y;
+}
+for (const T of towers) { const c = centerFrame(T.s); Object.assign(T, { tx: c.tx, tz: c.tz, nx: c.nx, nz: c.nz, Y: T.padY + WALL_H, yTop: T.padY + WALL_H + 1.45 }); }
+
+function centerFrame(s) {
+  s = clamp(s, 0, crest[CREST_N].s);
+  let lo = 0, hi = CREST_N; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (crest[mid].s <= s) lo = mid; else hi = mid - 1; }
+  const a = crest[lo], b = crest[Math.min(lo + 1, CREST_N)];
+  const t = b.s > a.s ? (s - a.s) / (b.s - a.s) : 0;
+  const x = mix(a.x, b.x, t), z = mix(a.z, b.z, t);
+  const d = vnorm([b.x - a.x, 0, b.z - a.z]);
+  return { x, z, tx: d[0], tz: d[2], nx: -d[2], nz: d[0], y: mix(a.y, b.y, t) };
+}
+const crestYAt = s => centerFrame(s).y;
+const S_WALL0 = crest[crestIndexAtX(-7.9)].s, S_WALL1 = crest[crestIndexAtX(7.9)].s;
+
+// ---------------------------------------------------------------- walkway elevation profile (ramps + level treads with risers)
+const profileSegs = [];
+function buildFlight(s0, s1, y0, y1) {
+  const ds = 0.01, n = Math.max(1, Math.round((s1 - s0) / ds));
+  const T = s => crestYAt(s) + WALL_H;
+  const pts = [{ s: s0, y: y0 }];
+  let y = y0; const rampMax = 0.14, riser = 0.085;
+  for (let i = 1; i <= n; i++) {
+    const s = s0 + (s1 - s0) * i / n, target = T(s);
+    const slope = (T(s + ds) - T(s - ds)) / (2 * ds);
+    const maxDelta = rampMax * (s1 - s0) / n;
+    if (Math.abs(slope) <= rampMax || Math.abs(target - y) <= maxDelta) { y += clamp(target - y, -maxDelta, maxDelta); pts.push({ s, y }); }
+    else {
+      pts.push({ s, y });
+      if (slope > 0 && target - y >= riser) { y += riser; pts.push({ s, y }); }
+      else if (slope < 0 && y - target >= riser) { y -= riser; pts.push({ s, y }); }
+    }
+  }
+  const k = Math.abs(y - y0) > 1e-9 ? (y1 - y0) / (y - y0) : 1;
+  for (const p of pts) p.y = y0 + (p.y - y0) * k;
+  for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1]; if (b.s - a.s < 1e-6) continue; profileSegs.push({ s0: a.s, s1: b.s, y0: a.y, y1: b.y }); }
+}
+function buildProfile() {
+  buildFlight(S_WALL0, towers[0].s - 1.2, crestYAt(S_WALL0) + WALL_H, towers[0].Y);
+  for (let k = 0; k < 3; k++) {
+    const T = towers[k]; profileSegs.push({ s0: T.s - 1.2, s1: T.s + 1.2, y0: T.Y, y1: T.Y });
+    if (k < 2) buildFlight(T.s + 1.2, towers[k + 1].s - 1.2, T.Y, towers[k + 1].Y);
+  }
+  buildFlight(towers[2].s + 1.2, S_WALL1, towers[2].Y, crestYAt(S_WALL1) + WALL_H);
+}
+buildProfile();
+function E(s) {
+  let lo = 0, hi = profileSegs.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (profileSegs[mid].s0 <= s) lo = mid; else hi = mid - 1; }
+  const g = profileSegs[lo]; const t = g.s1 > g.s0 ? clamp((s - g.s0) / (g.s1 - g.s0), 0, 1) : 0; return mix(g.y0, g.y1, t);
+}
+const footY = s => Math.max(E(s - 0.035), E(s), E(s + 0.035));
+const risers = []; for (let i = 0; i + 1 < profileSegs.length; i++) { const a = profileSegs[i], b = profileSegs[i + 1]; if (Math.abs(a.s1 - b.s0) < 1e-6 && Math.abs(a.y1 - b.y0) > 1e-4) risers.push({ s: a.s1, lo: Math.min(a.y1, b.y0), hi: Math.max(a.y1, b.y0) }); }
+function walkW(s) { let w = WALK_W; for (const T of towers) w += 0.12 * smoothstep(1.5, 0.9, Math.abs(s - T.s)); return w; }
+
+// ---------------------------------------------------------------- terrain (ridge from crest distance, pads, slab-edge section)
+function nearestCrest(x, z) {
+  let best = 0, bd = Infinity;
+  for (let i = 0; i <= CREST_N; i += 4) { const d = (crest[i].x - x) ** 2 + (crest[i].z - z) ** 2; if (d < bd) { bd = d; best = i; } }
+  for (let i = Math.max(0, best - 4); i <= Math.min(CREST_N, best + 4); i++) { const d = (crest[i].x - x) ** 2 + (crest[i].z - z) ** 2; if (d < bd) { bd = d; best = i; } }
+  return { i: best, d: Math.sqrt(bd) };
+}
+function terrainH(x, z) {
+  const sd = sdRoundRect(x, z, BASE_HX, BASE_HZ, BASE_R);
+  const nc = nearestCrest(x, z), d = nc.d, c = crest[nc.i];
+  const D = 3.2 + 0.6 * (c.s / crest[CREST_N].s);
+  const f1 = 0.5 * (1 + Math.cos(PI * Math.min(d / D, 1))), f2 = 0.5 * (1 + Math.cos(PI * Math.min(d / (D * 2.1), 1)));
+  const shield = smoothstep(0.7, 2.0, d);
+  let h = Y_EDGE + (c.y - Y_EDGE) * (0.8 * f1 + 0.2 * f2) + 0.5 * shield * smoothstep(0.8, 2.2, d) * (1 - smoothstep(2.2, 4.2, d)) * ((c.y - Y_EDGE) / 2.9);
+  h += shield * (0.5 * (fbm(x * 0.3 + 3.1, z * 0.3) - 0.5) + 0.22 * (fbm(x * 1.1 + 1.7, z * 1.1 + 7.7) - 0.5));
+  for (const T of towers) h = mix(h, T.padY, smoothstep(2.0, 1.25, Math.hypot(x - T.cx, z - T.cz)));
+  return mix(Y_EDGE, h, smoothstep(0, 1.4, -sd));
+}
+
+// ---------------------------------------------------------------- mesh builder
+class Mesh {
+  constructor() { this.a = []; }
+  vert(p, n, c, mat, sway) { this.a.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], sway || 0, mat); }
+  tri(a, b, c, col, mat = 0, sway = 0, nrm) { const n = nrm || vnorm(vcross(vsub(b, a), vsub(c, a))); this.vert(a, n, col, mat, sway); this.vert(b, n, col, mat, sway); this.vert(c, n, col, mat, sway); }
+  triV(a, sa, b, sb, c, sc, col, mat = 0, nrm) { const n = nrm || vnorm(vcross(vsub(b, a), vsub(c, a))); this.vert(a, n, col, mat, sa); this.vert(b, n, col, mat, sb); this.vert(c, n, col, mat, sc); }
+  quad(a, b, c, d, col, mat = 0, sway = 0, nrm) { const n = nrm || vnorm(vcross(vsub(c, a), vsub(d, b))); this.tri(a, b, c, col, mat, sway, n); this.tri(a, c, d, col, mat, sway, n); }
+  box(c, ax, ay, az, hx, hy, hz, col, mat = 0, sway = 0) {
+    const ex = vscale(ax, hx), ey = vscale(ay, hy), ez = vscale(az, hz);
+    const p = (sx, sy, sz) => vadd(c, vadd(vadd(vscale(ex, sx), vscale(ey, sy)), vscale(ez, sz)));
+    const P000 = p(-1, -1, -1), P100 = p(1, -1, -1), P010 = p(-1, 1, -1), P110 = p(1, 1, -1), P001 = p(-1, -1, 1), P101 = p(1, -1, 1), P011 = p(-1, 1, 1), P111 = p(1, 1, 1);
+    const nax = vnorm(ax), nay = vnorm(ay), naz = vnorm(az);
+    this.quad(P000, P100, P110, P010, col, mat, sway, vscale(nax, -1));
+    this.quad(P001, P011, P111, P101, col, mat, sway, nax);
+    this.quad(P000, P001, P101, P100, col, mat, sway, vscale(nay, -1));
+    this.quad(P010, P110, P111, P011, col, mat, sway, nay);
+    this.quad(P000, P010, P011, P001, col, mat, sway, vscale(naz, -1));
+    this.quad(P100, P101, P111, P110, col, mat, sway, naz);
+  }
+  data() { return new Float32Array(this.a); }
+  get count() { return this.a.length / 11; }
+}
+
+// ---------------------------------------------------------------- terrain mesh + slab
+const C_GRASS_A = hex('#665a30'), C_GRASS_B = hex('#8f7838'), C_DIRT = hex('#7d6240'), C_ROCK = hex('#86806f'), C_FOOT = hex('#93805c'), C_HIGH = hex('#4a5a44'), C_APRON = hex('#66703e'), C_FLOOR = hex('#4e4628');
+function terrainColor(x, z, h, slope, dCrest) {
+  const n1 = fbm(x * 0.9 + 2.0, z * 0.9 + 5.0);
+  let c = vlerpC(C_GRASS_A, C_GRASS_B, n1);
+  c = vlerpC(c, C_APRON, smoothstep(1.45, 1.1, h));
+  c = vlerpC(c, C_FLOOR, 0.7 * smoothstep(0.4, 0.68, fbm(x * 0.42 + 11.3, z * 0.42 + 4.7)));
+  c = vlerpC(c, C_DIRT, 0.5 * smoothstep(0.55, 0.75, fbm(x * 0.5 + 7.0, z * 0.5 + 2.0)));
+  c = vlerpC(c, C_DIRT, 0.6 * smoothstep(0.12, 0.35, slope));
+  c = vlerpC(c, C_ROCK, smoothstep(0.42, 0.62, slope));
+  c = vlerpC(c, C_FOOT, smoothstep(0.8, 0.35, dCrest));
+  c = vlerpC(c, C_HIGH, 0.6 * smoothstep(3.0, 3.7, h));
+  const v = 0.965 + 0.07 * hash2i(Math.round(x * 50), Math.round(z * 50));
+  return [clamp(c[0] * v, 0, 1), clamp(c[1] * v, 0, 1), clamp(c[2] * v, 0, 1)];
+}
+function mapToBase(u, v) {
+  let x = u * BASE_HX, z = v * BASE_HZ;
+  const cx = BASE_HX - BASE_R, cz = BASE_HZ - BASE_R;
+  if (Math.abs(x) > cx && Math.abs(z) > cz) {
+    const ccx = Math.sign(x) * cx, ccz = Math.sign(z) * cz, dx = x - ccx, dz = z - ccz, l = Math.hypot(dx, dz);
+    if (l > BASE_R) { x = ccx + dx / l * BASE_R; z = ccz + dz / l * BASE_R; }
+  }
+  return [x, z];
+}
+let boundaryRing = [];
+function buildTerrain(mb) {
+  const X = [], Z = [], H = [];
+  for (let i = 0; i <= NX; i++) {
+    X[i] = []; Z[i] = []; H[i] = [];
+    for (let j = 0; j <= NZ; j++) {
+      const [x, z] = mapToBase(-1 + 2 * i / NX, -1 + 2 * j / NZ);
+      X[i][j] = x; Z[i][j] = z;
+      const edge = i === 0 || j === 0 || i === NX || j === NZ;
+      H[i][j] = edge ? Y_EDGE : terrainH(x, z);
+    }
+  }
+  for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
+    const a = [X[i][j], H[i][j], Z[i][j]], b = [X[i + 1][j], H[i + 1][j], Z[i + 1][j]], c = [X[i + 1][j + 1], H[i + 1][j + 1], Z[i + 1][j + 1]], d = [X[i][j + 1], H[i][j + 1], Z[i][j + 1]];
+    let n = vnorm(vcross(vsub(c, a), vsub(d, b))); if (n[1] < 0) n = vscale(n, -1);
+    const cx = (X[i][j] + X[i + 1][j + 1]) / 2, cz = (Z[i][j] + Z[i + 1][j + 1]) / 2, ch = (H[i][j] + H[i + 1][j + 1]) / 2;
+    const col = terrainColor(cx, cz, ch, 1 - n[1], nearestCrest(cx, cz).d);
+    mb.quad(a, b, c, d, col, 2, 0, n);
+  }
+  // boundary ring (ordered)
+  boundaryRing = [];
+  for (let i = 0; i <= NX; i++) boundaryRing.push([X[i][0], Z[i][0]]);
+  for (let j = 1; j <= NZ; j++) boundaryRing.push([X[NX][j], Z[NX][j]]);
+  for (let i = NX - 1; i >= 0; i--) boundaryRing.push([X[i][NZ], Z[i][NZ]]);
+  for (let j = NZ - 1; j >= 1; j--) boundaryRing.push([X[0][j], Z[0][j]]);
+}
+function buildSlab(mb) {
+  const ring = boundaryRing, n = ring.length;
+  const cSurf = hex('#6e5a40'), cPlinth = hex('#3b3734');
+  const edgeN = [];
+  for (let i = 0; i < n; i++) {
+    const p = ring[i], q = ring[(i + 1) % n];
+    const dir = vnorm([q[0] - p[0], 0, q[1] - p[1]]);
+    let nr = [dir[2], 0, -dir[0]];
+    const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    if (nr[0] * mid[0] + nr[2] * mid[1] < 0) nr = vscale(nr, -1);
+    edgeN.push(nr);
+  }
+  const vertN = ring.map((p, i) => { const a = edgeN[(i - 1 + n) % n], b = edgeN[i]; return vnorm(vadd(a, b)); });
+  const band = (yT, yB, col, mat) => { for (let i = 0; i < n; i++) { const p = ring[i], q = ring[(i + 1) % n], nr = edgeN[i]; mb.quad([p[0], yT, p[1]], [q[0], yT, q[1]], [q[0], yB, q[1]], [p[0], yB, p[1]], col, mat, 0, nr); } };
+  band(Y_EDGE, Y_EDGE - SURF_T, cSurf, 0);
+  band(Y_EDGE - SURF_T, PLINTH_TOP, hex('#8a7050'), 3);
+  // plinth (offset outline) + lip
+  const pr = ring.map((p, i) => [p[0] + vertN[i][0] * PLINTH_OUT, p[1] + vertN[i][2] * PLINTH_OUT]);
+  for (let i = 0; i < n; i++) {
+    const p = pr[i], q = pr[(i + 1) % n], nr = edgeN[i];
+    mb.quad([p[0], PLINTH_TOP, p[1]], [q[0], PLINTH_TOP, q[1]], [q[0], 0, q[1]], [p[0], 0, p[1]], cPlinth, 0, 0, nr);
+    const a = ring[i], b = ring[(i + 1) % n];
+    mb.quad([a[0], PLINTH_TOP, a[1]], [b[0], PLINTH_TOP, b[1]], [q[0], PLINTH_TOP, q[1]], [p[0], PLINTH_TOP, p[1]], cPlinth, 0, 0, [0, 1, 0]);
+  }
+}
+
+// ---------------------------------------------------------------- wall (shared cross-section along the centreline)
+function makeEntries() {
+  const list = [], seen = new Set();
+  const push = (s, y) => { const key = s.toFixed(4) + '|' + y.toFixed(4); if (seen.has(key)) return; seen.add(key); list.push({ s, y }); };
+  for (const g of profileSegs) { push(g.s0, g.y0); push(g.s1, g.y1); }
+  for (let s = S_WALL0; s <= S_WALL1 + 1e-9; s += 0.08) push(s, E(s));
+  push(S_WALL1, E(S_WALL1));
+  list.sort((a, b) => a.s - b.s || a.y - b.y);
+  for (const e of list) {
+    e.c = centerFrame(e.s); e.iw = walkW(e.s); e.tw = e.iw + 2 * PARAPET_W; e.bw = e.tw + 0.12;
+    e.ybL = terrainH(e.c.x - e.c.nx * e.bw / 2, e.c.z - e.c.nz * e.bw / 2) - 0.35;
+    e.ybR = terrainH(e.c.x + e.c.nx * e.bw / 2, e.c.z + e.c.nz * e.bw / 2) - 0.35;
+  }
+  return list;
+}
+const pt = (e, lat, y) => [e.c.x + e.c.nx * lat, y, e.c.z + e.c.nz * lat];
+function inTowerGap(s) { return towers.some(T => Math.abs(s - T.s) < 0.8); }
+function buildWall(mb) {
+  const entries = makeEntries();
+  const cStone = hex('#9b968c'), cPave = hex('#aaa59b'), cRiser = hex('#857f74');
+  for (let i = 0; i + 1 < entries.length; i++) {
+    const a = entries[i], b = entries[i + 1];
+    const aL = pt(a, -a.iw / 2, a.y), aR = pt(a, a.iw / 2, a.y), bL = pt(b, -b.iw / 2, b.y), bR = pt(b, b.iw / 2, b.y);
+    if (Math.abs(a.s - b.s) < 1e-5) { // riser
+      const sgn = b.y > a.y ? -1 : 1;
+      mb.quad(aL, aR, bR, bL, cRiser, 1, 0, [a.c.tx * sgn, 0, a.c.tz * sgn]);
+      continue;
+    }
+    mb.quad(aL, aR, bR, bL, cPave, 9, 0, [0, 1, 0]);
+    // battered outer faces
+    mb.quad(pt(a, -a.bw / 2, a.ybL), pt(b, -b.bw / 2, b.ybL), pt(b, -b.tw / 2, b.y), pt(a, -a.tw / 2, a.y), cStone, 1);
+    mb.quad(pt(a, a.bw / 2, a.ybR), pt(b, b.bw / 2, b.ybR), pt(b, b.tw / 2, b.y), pt(a, a.tw / 2, a.y), cStone, 1);
+  }
+  // end caps
+  const cap = (e, sgn) => mb.quad(pt(e, -e.bw / 2, e.ybL), pt(e, e.bw / 2, e.ybR), pt(e, e.tw / 2, e.y), pt(e, -e.tw / 2, e.y), cStone, 1, 0, [e.c.tx * sgn, 0, e.c.tz * sgn]);
+  cap(entries[0], -1); cap(entries[entries.length - 1], 1);
+  // parapets: base wall as short boxes following the walkway, merlons on top (both sides)
+  const cPar = hex('#a8a399'), cMer = hex('#b1aca1');
+  const up = [0, 1, 0];
+  const segs = []; for (let s = S_WALL0; s < S_WALL1; s += 0.08) segs.push([s, Math.min(s + 0.08, S_WALL1)]);
+  for (const [s0, s1] of segs) {
+    const sm = (s0 + s1) / 2; if (inTowerGap(sm)) continue;
+    const c = centerFrame(sm), y = E(sm), iw = walkW(sm);
+    for (const side of [-1, 1]) {
+      const ctr = [c.x + c.nx * side * (iw / 2 + PARAPET_W / 2), y + PARAPET_H / 2, c.z + c.nz * side * (iw / 2 + PARAPET_W / 2)];
+      mb.box(ctr, [c.tx, 0, c.tz], up, [c.nx, 0, c.nz], (s1 - s0) / 2 + 0.006, PARAPET_H / 2, PARAPET_W / 2, cPar, 1);
+    }
+  }
+  for (let s0 = S_WALL0 + 0.1; s0 + MERLON_L < S_WALL1; s0 += MERLON_L + MERLON_GAP) {
+    let s1 = s0 + MERLON_L;
+    const r = risers.find(r => r.s > s0 && r.s < s1); if (r) { s0 = r.s + 0.006; if (s1 - s0 < 0.1) continue; }
+    if (inTowerGap((s0 + s1) / 2)) continue;
+    const c = centerFrame((s0 + s1) / 2), y = E(s0), iw = walkW((s0 + s1) / 2);
+    for (const side of [-1, 1]) {
+      const ctr = [c.x + c.nx * side * (iw / 2 + PARAPET_W / 2), y + PARAPET_H + MERLON_H / 2, c.z + c.nz * side * (iw / 2 + PARAPET_W / 2)];
+      mb.box(ctr, [c.tx, 0, c.tz], up, [c.nx, 0, c.nz], (s1 - s0) / 2, MERLON_H / 2, PARAPET_W / 2, cMer, 1);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- watchtowers (battered bases, recessed archways, brick upper rooms)
+function buildTower(mb, T, kind) {
+  const a = [T.tx, 0, T.tz], n = [T.nx, 0, T.nz], u = [0, 1, 0];
+  const yT = T.yTop, yB = T.padY - 0.5;
+  const hlB = 0.86, hwB = 0.76, hlT = 0.75, hwT = 0.65;
+  const hl = y => mix(hlB, hlT, (y - yB) / (yT - yB)), hw = y => mix(hwB, hwT, (y - yB) / (yT - yB));
+  const P3 = (uu, y, aa) => [T.cx + n[0] * uu + a[0] * aa, y, T.cz + n[2] * uu + a[2] * aa];
+  const FF = (uu, y) => P3(uu, y, hl(y)), FB = (uu, y) => P3(uu, y, -hl(y));
+  const cStone = hex('#a49f95'), cBrick = hex('#98938b'), cDark = hex('#3a3330');
+  const yS = T.Y + 0.4, aw = 0.21, spring = T.Y + 0.42, apex = spring + aw;
+  for (const F of [FF, FB]) {
+    mb.quad(F(-hw(yB), yB), F(-aw, yB), F(-aw, yS), F(-hw(yS), yS), cStone, 5);
+    mb.quad(F(-hw(yS), yS), F(-aw, yS), F(-aw, yT), F(-hw(yT), yT), cBrick, 6);
+    mb.quad(F(aw, yB), F(hw(yB), yB), F(hw(yS), yS), F(aw, yS), cStone, 5);
+    mb.quad(F(aw, yS), F(hw(yS), yS), F(hw(yT), yT), F(aw, yT), cBrick, 6);
+    mb.quad(F(-hw(apex), apex), F(hw(apex), apex), F(hw(yT), yT), F(-hw(yT), yT), cBrick, 6);
+    const M = 6;
+    for (const side of [-1, 1]) for (let i = 0; i < M; i++) {
+      const t0 = (PI / 2) * (1 - i / M), t1 = (PI / 2) * (1 - (i + 1) / M);
+      mb.tri(F(side * aw, apex), F(side * aw * Math.cos(t0), spring + aw * Math.sin(t0)), F(side * aw * Math.cos(t1), spring + aw * Math.sin(t1)), cBrick, 6);
+    }
+    // protruding archivolt frame around the opening (recessed archway)
+    const fr = 0.07, dep = 0.035;
+    const outl = [[-aw - fr, T.Y], [-aw - fr, spring]]; for (let i = 1; i < 8; i++) { const th = PI - PI * i / 8; outl.push([(aw + fr) * Math.cos(th), spring + (aw + fr) * Math.sin(th)]); } outl.push([aw + fr, spring], [aw + fr, T.Y]);
+    const inl = [[-aw, T.Y], [-aw, spring]]; for (let i = 1; i < 8; i++) { const th = PI - PI * i / 8; inl.push([aw * Math.cos(th), spring + aw * Math.sin(th)]); } inl.push([aw, spring], [aw, T.Y]);
+    const sgnOut = F === FF ? 1 : -1;
+    for (let i = 0; i + 1 < outl.length; i++) {
+      const o0 = P3(outl[i][0], outl[i][1], sgnOut * (hl(outl[i][1]) + dep)), o1 = P3(outl[i + 1][0], outl[i + 1][1], sgnOut * (hl(outl[i + 1][1]) + dep));
+      const i0 = P3(inl[i][0], inl[i][1], sgnOut * (hl(inl[i][1]) + dep)), i1 = P3(inl[i + 1][0], inl[i + 1][1], sgnOut * (hl(inl[i + 1][1]) + dep));
+      mb.quad(o0, o1, i1, i0, hex('#b4afa4'), 5, 0, vscale(a, sgnOut));           // frame face
+      const j0 = F(inl[i][0], inl[i][1]), j1 = F(inl[i + 1][0], inl[i + 1][1]);
+      mb.quad(i0, i1, j1, j0, hex('#9a958b'), 5);                                   // reveal into the opening
+    }
+  }
+  for (const side of [-1, 1]) {
+    mb.quad(FF(side * aw, T.Y), FB(side * aw, T.Y), FB(side * aw, spring), FF(side * aw, spring), cStone, 8, 0, vscale(n, -side));
+    const S = (aa, y) => P3(side * hw(y), y, aa);
+    mb.quad(S(-hl(yB), yB), S(hl(yB), yB), S(hl(yS), yS), S(-hl(yS), yS), cStone, 5);
+    mb.quad(S(-hl(yS), yS), S(hl(yS), yS), S(hl(yT), yT), S(-hl(yT), yT), cBrick, 6);
+  }
+  const M = 12;
+  for (let i = 0; i < M; i++) {
+    const t0 = PI * i / M, t1 = PI * (i + 1) / M, tm = (t0 + t1) / 2;
+    mb.quad(FF(aw * Math.cos(t0), spring + aw * Math.sin(t0)), FF(aw * Math.cos(t1), spring + aw * Math.sin(t1)), FB(aw * Math.cos(t1), spring + aw * Math.sin(t1)), FB(aw * Math.cos(t0), spring + aw * Math.sin(t0)), cStone, 8, 0, [-n[0] * Math.cos(tm), -Math.sin(tm), -n[2] * Math.cos(tm)]);
+  }
+  mb.quad(P3(-hwT, yT, -hlT), P3(hwT, yT, -hlT), P3(hwT, yT, hlT), P3(-hwT, yT, hlT), cBrick, 6, 0, u);
+  // terrace parapet with merlons
+  const pt_ = 0.1, ph = 0.17, mh = 0.11;
+  for (const side of [-1, 1]) {
+    mb.box(P3(side * (hwT - pt_ / 2), yT + ph / 2, 0), a, u, n, hlT, ph / 2, pt_ / 2, cBrick, 6);
+    for (let x = -hlT + 0.12; x + 0.16 <= hlT - 0.02; x += 0.32) mb.box(P3(side * (hwT - pt_ / 2), yT + ph + mh / 2, x + 0.08), a, u, n, 0.08, mh / 2, pt_ / 2, cBrick, 6);
+    mb.box(P3(0, yT + ph / 2, side * (hlT - pt_ / 2)), a, u, n, pt_ / 2, ph / 2, hwT - pt_, cBrick, 6);
+    for (let z = -hwT + pt_ + 0.06; z + 0.16 <= hwT - pt_ - 0.02; z += 0.32) mb.box(P3(z + 0.08, yT + ph + mh / 2, side * (hlT - pt_ / 2)), a, u, n, 0.08, mh / 2, pt_ / 2, cBrick, 6);
+  }
+  if (kind === 'roof') {
+    const pw = 0.5, pd = 0.4, ph2 = 0.55;
+    mb.box(P3(0, yT + ph2 / 2, 0), a, u, n, pw, ph2 / 2, pd, cBrick, 6);
+    mb.quad(P3(-pd - 0.003, yT, -0.12), P3(-pd - 0.003, yT, 0.12), P3(-pd - 0.003, yT + 0.3, 0.12), P3(-pd - 0.003, yT + 0.3, -0.12), cDark, 0, 0, vscale(n, -1));
+    mb.quad(P3(-0.1, yT + 0.2, pw + 0.003), P3(0.1, yT + 0.2, pw + 0.003), P3(0.1, yT + 0.38, pw + 0.003), P3(-0.1, yT + 0.38, pw + 0.003), cDark, 0, 0, a);
+    const e = yT + ph2, r = e + 0.3, ex = 0.66, ez = 0.56, rx = 0.22, cRoof = hex('#55585e');
+    mb.quad(P3(ez, e, -ex), P3(ez, e, ex), P3(0, r, rx), P3(0, r, -rx), cRoof, 7);
+    mb.quad(P3(-ez, e, -ex), P3(-ez, e, ex), P3(0, r, rx), P3(0, r, -rx), cRoof, 7);
+    mb.tri(P3(-ez, e, ex), P3(ez, e, ex), P3(0, r, rx), cRoof, 7);
+    mb.tri(P3(-ez, e, -ex), P3(ez, e, -ex), P3(0, r, -rx), cRoof, 7);
+    mb.box(P3(0, r + 0.015, 0), a, u, n, rx + 0.02, 0.02, 0.03, hex('#3f4247'), 7);
+  }
+}
+
+// ---------------------------------------------------------------- trees grouped by elevation and slope
+const pick = arr => hex(arr[Math.floor(rnd() * arr.length)]);
+const cool = c => vlerpC(c, hex('#6f8f84'), 0.3);
+function pickTree(hRel, slope) {
+  const r = rnd(), steep = slope > 0.5;
+  if (hRel < 0.9) {
+    if (r < (steep ? 0.5 : 0.25)) return { type: 'pine', col: pick(['#4c6a3a', '#567544']) };
+    return { type: 'broad', col: pick(['#8a8a3e', '#c99a3a', '#d9b14a', '#b8742e']) };
+  } else if (hRel < 2.0) {
+    if (r < (steep ? 0.65 : 0.4)) return { type: 'pine', col: pick(['#4a6839', '#5a7a45']) };
+    return { type: 'broad', col: pick(['#9a8f3c', '#c78f36', '#b5572a', '#d7a844', '#7f8a3c']) };
+  }
+  if (r < (steep ? 0.8 : 0.6)) return { type: 'pine', col: cool(pick(['#456544', '#51755a'])) };
+  return { type: 'broad', col: cool(pick(['#8a9450', '#c2a558', '#a2673a'])) };
+}
+const ICO_BASE = null;
+function icoVerts() {
+  const phi = (1 + Math.sqrt(5)) / 2;
+  return [[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]].map(vnorm);
+}
+const ICO_FACES = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+const ICO = icoVerts();
+function broadTree(mb, x, y, z, s, col) {
+  mb.box([x, y + 0.11 * s, z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.02 * s, 0.12 * s, 0.02 * s, hex('#5a4532'), 0, 0.1);
+  const jit = ICO.map(() => 0.8 + rnd() * 0.4), cy = y + 0.36 * s, rx = 0.26 * s, ry = 0.3 * s;
+  const wp = ICO.map((v, i) => [x + v[0] * rx * jit[i], cy + v[1] * ry * jit[i], z + v[2] * rx * jit[i]]);
+  const sway = ICO.map((v, i) => 0.3 + 0.7 * clamp((wp[i][1] - y) / (0.7 * s), 0, 1));
+  const dark = [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85];
+  for (const f of ICO_FACES) { const c = vlerpC(col, dark, rnd() * 0.6); mb.triV(wp[f[0]], sway[f[0]], wp[f[1]], sway[f[1]], wp[f[2]], sway[f[2]], c, 0); }
+}
+function pineTree(mb, x, y, z, s, col) {
+  mb.box([x, y + 0.1 * s, z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.018 * s, 0.11 * s, 0.018 * s, hex('#4e3b2b'), 0, 0.1);
+  const tiers = [[0.1, 0.2, 0.26], [0.26, 0.16, 0.24], [0.42, 0.11, 0.22]];
+  const dark = [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8];
+  for (const [by, r, h] of tiers) {
+    const apex = [x, y + (by + h) * s, z], ring = [];
+    for (let k = 0; k < 7; k++) { const ang = k / 7 * TAU + 0.3; ring.push([x + Math.cos(ang) * r * s, y + by * s, z + Math.sin(ang) * r * s]); }
+    for (let k = 0; k < 7; k++) { const c = vlerpC(col, dark, rnd() * 0.5); mb.triV(apex, 0.9, ring[k], 0.35 + 0.5 * by, ring[(k + 1) % 7], 0.35 + 0.5 * by, c, 0); }
+  }
+}
+// fractured hill rock outcrops on the steep flanks
+function buildRocks(mb) {
+  let placed = 0;
+  for (let i = 0; i < 3000 && placed < 70; i++) {
+    const x = (rnd() * 2 - 1) * BASE_HX, z = (rnd() * 2 - 1) * BASE_HZ;
+    if (sdRoundRect(x, z, BASE_HX, BASE_HZ, BASE_R) > -0.6) continue;
+    const nc = nearestCrest(x, z); if (nc.d < 1.1) continue;
+    if (towers.some(T => Math.hypot(x - T.cx, z - T.cz) < 1.9)) continue;
+    const e = 0.15, slope = Math.hypot(terrainH(x + e, z) - terrainH(x - e, z), terrainH(x, z + e) - terrainH(x, z - e)) / (2 * e);
+    if (slope < 0.45 || rnd() > 0.6) continue;
+    const h = terrainH(x, z), s = 0.14 + rnd() * 0.16, rot = rnd() * TAU;
+    const jit = ICO.map(() => 0.75 + rnd() * 0.5), v = 0.85 + rnd() * 0.3, base = [0.54 * v, 0.5 * v, 0.44 * v];
+    const cy = h + 0.28 * s;
+    const wp = ICO.map((p, i) => { const lx = p[0] * s * jit[i], ly = p[1] * s * 0.62 * jit[i], lz = p[2] * s * jit[i]; return [x + lx * Math.cos(rot) - lz * Math.sin(rot), cy + ly, z + lx * Math.sin(rot) + lz * Math.cos(rot)]; });
+    for (const f of ICO_FACES) { const c = vlerpC(base, [base[0] * 0.8, base[1] * 0.8, base[2] * 0.8], rnd() * 0.6); mb.tri(wp[f[0]], wp[f[1]], wp[f[2]], c, 2); }
+    placed++;
+  }
+}
+let treeCount = 0;
+function buildTrees(mb) {
+  for (let i = 0; i < 7000 && treeCount < 540; i++) {
+    const x = (rnd() * 2 - 1) * BASE_HX, z = (rnd() * 2 - 1) * BASE_HZ;
+    if (sdRoundRect(x, z, BASE_HX, BASE_HZ, BASE_R) > -0.45) continue;
+    const nc = nearestCrest(x, z); if (nc.d < 0.95) continue;          // keep the wall footing strip visible
+    if (towers.some(T => Math.hypot(x - T.cx, z - T.cz) < 1.7)) continue;
+    const h = terrainH(x, z), hRel = h - Y_EDGE;
+    const e = 0.15, slope = Math.hypot(terrainH(x + e, z) - terrainH(x - e, z), terrainH(x, z + e) - terrainH(x, z - e)) / (2 * e);
+    const grove = fbm(x * 0.42 + 11.3, z * 0.42 + 4.7);
+    let p = 0.95 * smoothstep(0.15, 0.5, hRel) * (0.3 + 0.7 * smoothstep(0.35, 0.6, grove)) * (1 - 0.55 * smoothstep(0.75, 1.1, slope));
+    if (hRel < 0.2) p = 0.08;
+    if (rnd() > p) continue;
+    const sp = pickTree(hRel, slope);
+    const v = 0.9 + rnd() * 0.2, col = [sp.col[0] * v, sp.col[1] * v, sp.col[2] * v];
+    const s = hRel < 0.2 ? 0.5 + rnd() * 0.3 : 0.8 + rnd() * 0.45;
+    if (sp.type === 'pine') pineTree(mb, x, h, z, s, col); else broadTree(mb, x, h, z, s, col);
+    treeCount++;
+  }
+}
+
+// ---------------------------------------------------------------- figures
+function limb(mb, A, B, th, col) {
+  const d = vsub(B, A), L = vlen(d), ax = vscale(d, 1 / (L || 1));
+  const ref = Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const s = vnorm(vcross(ax, ref)), t = vcross(ax, s);
+  mb.box(vlerp(A, B, 0.5), s, ax, t, th / 2, L / 2 + th * 0.3, th / 2, col, 0);
+}
+function ikKnee(H, Fp, L1, L2, pole) {
+  const d = vsub(Fp, H), dl = vlen(d) || 1, D = Math.min(dl, L1 + L2 - 1e-4), dir = vscale(d, 1 / dl);
+  const aa = (L1 * L1 - L2 * L2 + D * D) / (2 * D), h = Math.sqrt(Math.max(L1 * L1 - aa * aa, 0));
+  let p = vsub(pole, vscale(dir, vdot(pole, dir))); p = vlen(p) > 1e-6 ? vnorm(p) : [0, 0, 1];
+  return vadd(vadd(H, vscale(dir, aa)), vscale(p, h));
+}
+function drawFigure(mb, F) {
+  const { P, f, cols } = F, r = [f[2], 0, -f[0]], u = [0, 1, 0];
+  const torsoC = vadd(P, [0, 0.062, 0]);
+  mb.box(torsoC, r, u, f, 0.044, 0.064, 0.027, cols.jacket);
+  if (F.pack) mb.box(vadd(torsoC, vscale(f, -0.046)), r, u, f, 0.034, 0.044, 0.018, cols.pack);
+  const headC = vadd(P, [0, 0.165, 0.004]);
+  mb.box(headC, r, u, f, 0.027, 0.03, 0.026, cols.skin);
+  mb.box(vadd(headC, [0, 0.02, -0.003]), r, u, f, 0.029, 0.013, 0.029, cols.hat);
+  for (const side of [-1, 1]) {
+    const foot = side < 0 ? F.footL : F.footR;
+    const hip = vadd(P, vscale(r, side * 0.025)), ankle = vadd(foot, [0, 0.014, 0]);
+    const knee = ikKnee(hip, ankle, 0.077, 0.077, f);
+    limb(mb, hip, knee, 0.034, cols.pants); limb(mb, knee, ankle, 0.028, cols.pants);
+    mb.box(vadd(vadd(foot, [0, 0.006, 0]), vscale(f, 0.012)), r, u, f, 0.015, 0.006, 0.03, cols.shoe);
+  }
+  for (const side of [-1, 1]) {
+    const ang = side < 0 ? F.armL : F.armR;
+    const sh = vadd(vadd(P, [0, 0.118, 0]), vscale(r, side * 0.052));
+    const dir1 = vadd(vscale(u, -Math.cos(ang)), vscale(f, Math.sin(ang))), elbow = vadd(sh, vscale(dir1, 0.062));
+    const a2 = ang + 0.35, dir2 = vadd(vscale(u, -Math.cos(a2)), vscale(f, Math.sin(a2))), hand = vadd(elbow, vscale(dir2, 0.058));
+    limb(mb, sh, elbow, 0.02, cols.jacket); limb(mb, elbow, hand, 0.017, cols.jacket);
+    mb.box(hand, r, u, f, 0.011, 0.012, 0.011, cols.skin);
+  }
+}
+const standingPose = (x, y, z, yaw, armL, armR, cols, pack) => { const f = [Math.cos(yaw), 0, Math.sin(yaw)], r = [f[2], 0, -f[0]]; return { P: [x, y + 0.142, z], f, footL: [x - r[0] * 0.035, y, z - r[2] * 0.035], footR: [x + r[0] * 0.035, y, z + r[2] * 0.035], armL, armR, cols, pack }; };
+const HIKER_COLS = { jacket: hex('#c9473b'), pants: hex('#3b4050'), shoe: hex('#262626'), skin: hex('#e2b48c'), hat: hex('#d9d2c3'), pack: hex('#2d3340') };
+
+// hiker motion: 48 s out-and-back between two level landings, slowing into a turn on each landing
+const HIKE = { sA: towers[0].s + 1.05, sB: towers[1].s - 1.05, turnFrac: 0.09, walkEnd: 0.93, legT: 24 };
+function progressOf(u) { return u < HIKE.turnFrac ? 0 : u < HIKE.walkEnd ? smoothstep(0, 1, (u - HIKE.turnFrac) / (HIKE.walkEnd - HIKE.turnFrac)) : 1; }
+function hikerAt(t) {
+  const tl = ((t % 48) + 48) % 48, leg = Math.floor(tl / HIKE.legT), u = (tl - leg * HIKE.legT) / HIKE.legT;
+  const D = HIKE.sB - HIKE.sA, p = progressOf(u), turnT = u < HIKE.turnFrac ? smoothstep(0, 1, u / HIKE.turnFrac) : 1;
+  const s = leg === 0 ? HIKE.sA + p * D : HIKE.sB - p * D;
+  const eps = 1e-3, v = (progressOf(clamp(u + eps, 0, 1)) - progressOf(clamp(u - eps, 0, 1))) / (2 * eps * HIKE.legT) * D;
+  const vmax = 1.5 * D / ((HIKE.walkEnd - HIKE.turnFrac) * HIKE.legT), amp = smoothstep(0.1, 0.55, v / vmax);
+  const c = centerFrame(s), th0 = Math.atan2(c.tz, c.tx);
+  const yaw = leg === 0 ? th0 + PI * (1 - turnT) : th0 - PI * turnT;   // both turns rotate the same way
+  const dist = D * (leg + p), phi = TAU * dist / STRIDE;
+  return { s, yaw, phi, amp, v, leg, turnT, turning: u < HIKE.turnFrac, c };
+}
+function footPhase(phi) { const p = ((phi % TAU) + TAU) % TAU; return p < PI ? { fwd: -STRIDE / 4 * Math.cos(p), lift: LIFT * Math.sin(p) } : { fwd: -(STRIDE / TAU) * (p - 1.5 * PI), lift: 0 }; }
+function hikerPose(t) {
+  const H = hikerAt(t), f = [Math.cos(H.yaw), 0, Math.sin(H.yaw)], r = [f[2], 0, -f[0]];
+  const pL = footPhase(H.phi), pR = footPhase(H.phi + PI);
+  let fwdL = pL.fwd * H.amp, fwdR = pR.fwd * H.amp, liftL = pL.lift * H.amp, liftR = pR.lift * H.amp;
+  if (H.turning) { const tt = H.turnT; fwdL = 0.03 * Math.sin(PI * tt); fwdR = -fwdL; liftL = 0.02 * Math.sin(PI * clamp(tt * 2, 0, 1)); liftR = 0.02 * Math.sin(PI * clamp(tt * 2 - 1, 0, 1)); }
+  const sL = H.s + fwdL, sR = H.s + fwdR, yL = footY(sL) + liftL, yR = footY(sR) + liftR;
+  const cL = centerFrame(sL), cR = centerFrame(sR);
+  const footL = [cL.x - r[0] * 0.03, yL, cL.z - r[2] * 0.03], footR = [cR.x + r[0] * 0.03, yR, cR.z + r[2] * 0.03];
+  const c = centerFrame(H.s), P = [c.x, Math.min(yL, yR) + 0.142, c.z];
+  return { P, f, footL, footR, armL: -0.5 * H.amp * Math.cos(H.phi) + 0.06, armR: 0.5 * H.amp * Math.cos(H.phi) + 0.06, cols: HIKER_COLS, pack: true, s: H.s, H };
+}
+function buildPair(mb) {
+  const T = towers[1], a = [T.tx, 0, T.tz], n = [T.nx, 0, T.nz];
+  const yaw = Math.atan2(-n[2], -n[0]);
+  const cA = { jacket: hex('#3d6fb5'), pants: hex('#4a4a52'), shoe: hex('#2a2a2a'), skin: hex('#e6bb95'), hat: hex('#2b2b2b'), pack: hex('#333') };
+  const cB = { jacket: hex('#d9a63a'), pants: hex('#5a5248'), shoe: hex('#3a2a20'), skin: hex('#d9a97f'), hat: hex('#8a3a2a'), pack: hex('#333') };
+  drawFigure(mb, standingPose(T.cx + a[0] * 0.2 + n[0] * -0.42, T.yTop, T.cz + a[2] * 0.2 + n[2] * -0.42, yaw - 0.3, 0.08, 1.25, cA, false));
+  drawFigure(mb, standingPose(T.cx + a[0] * -0.2 + n[0] * -0.42, T.yTop, T.cz + a[2] * -0.2 + n[2] * -0.42, yaw + 0.35, 0.08, 0.08, cB, false));
+}
+
+// swept-path clearance check (hiker body + feet vs walkway edges, tower walls, stationary pair)
+function sweptCheck() {
+  let maxBodyLat = 0, maxFootLat = 0, minTower = Infinity, maxFootGap = 0;
+  for (let t = 0; t < 48; t += 0.05) {
+    const F = hikerPose(t), c = centerFrame(F.s);
+    const lat = (p) => Math.abs((p[0] - c.x) * c.nx + (p[2] - c.z) * c.nz);
+    maxBodyLat = Math.max(maxBodyLat, lat(F.P) + 0.075);
+    for (const foot of [F.footL, F.footR]) { maxFootLat = Math.max(maxFootLat, lat(foot) + 0.015); const fs = F.s + (foot === F.footL ? 0 : 0); maxFootGap = Math.max(maxFootGap, Math.abs(foot[1] - footY(F.s + ((foot[0] - c.x) * c.tx + (foot[2] - c.z) * c.tz)))); }
+    for (const T of towers) minTower = Math.min(minTower, Math.abs(F.s - T.s) - 0.87 - 0.06);
+  }
+  const walkHalf = walkW(HIKE.sA) / 2;
+  const pairClear = towers[1].yTop - (Math.max(E(HIKE.sA), E(HIKE.sB)) + 0.32);
+  return { maxBodyLat, maxFootLat, walkHalf, minTower, pairClear, ok: maxBodyLat < walkHalf && maxFootLat < walkHalf && minTower > 0 && pairClear > 0 };
+}
+
+// ---------------------------------------------------------------- build static scene
+function buildFloor(mb) {
+  const c = hex('#ece3d3'), R = 30, N = 72;
+  for (let i = 0; i < N; i++) {
+    const a0 = i / N * TAU, a1 = (i + 1) / N * TAU;
+    mb.tri([0, 0, 0], [Math.cos(a0) * R, 0, Math.sin(a0) * R], [Math.cos(a1) * R, 0, Math.sin(a1) * R], c, 4, 0, [0, 1, 0]);
+  }
+}
+const staticMesh = new Mesh();
+buildFloor(staticMesh); buildTerrain(staticMesh); buildSlab(staticMesh); buildWall(staticMesh);
+for (const T of towers) buildTower(staticMesh, T, T.k === 2 ? 'roof' : 'flat');
+buildTrees(staticMesh); buildRocks(staticMesh); buildPair(staticMesh);
+const SWEEP = sweptCheck();
+console.log('[diorama] vertices', staticMesh.count, 'trees', treeCount, 'risers', risers.length, 'swept-path', JSON.stringify(SWEEP));
+
+// ---------------------------------------------------------------- GL helpers
+function compile(type, src) { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) + '\n' + src); return sh; }
+function program(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const o = { p, a: {}, u: {} }; for (const n of ['aPos', 'aNor', 'aCol', 'aMat']) o.a[n] = gl.getAttribLocation(p, n); return o; }
+const U = (pr, n) => { if (!(n in pr.u)) pr.u[n] = gl.getUniformLocation(pr.p, n); return pr.u[n]; }
+function makeBuffer(data, usage) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage || gl.STATIC_DRAW); return b; }
+function bindMesh(pr, buf) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  if (pr.a.aPos >= 0) { gl.enableVertexAttribArray(pr.a.aPos); gl.vertexAttribPointer(pr.a.aPos, 3, gl.FLOAT, false, 44, 0); }
+  if (pr.a.aNor >= 0) { gl.enableVertexAttribArray(pr.a.aNor); gl.vertexAttribPointer(pr.a.aNor, 3, gl.FLOAT, false, 44, 12); }
+  if (pr.a.aCol >= 0) { gl.enableVertexAttribArray(pr.a.aCol); gl.vertexAttribPointer(pr.a.aCol, 4, gl.FLOAT, false, 44, 24); }
+  if (pr.a.aMat >= 0) { gl.enableVertexAttribArray(pr.a.aMat); gl.vertexAttribPointer(pr.a.aMat, 1, gl.FLOAT, false, 44, 40); }
+}
+
+// ---------------------------------------------------------------- shaders
+const PREC = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+`;
+const COMMON = PREC + `vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+float hash21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); float a=hash21(i), b=hash21(i+vec2(1.0,0.0)), c=hash21(i+vec2(0.0,1.0)), d=hash21(i+vec2(1.0,1.0)); return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
+`;
+const SWAY = `vec3 sway(vec3 p, float w, float t){
+  if (w > 0.0) { float w1 = t*0.7853981634; float w2 = t*0.5890486225;
+    p.x += (sin(w1 + p.x*1.3 + p.z*0.7)*0.018 + sin(w2 + p.z*2.1 + 2.0)*0.01)*w;
+    p.z += (cos(w2 + p.x*0.9)*0.014 + cos(w1 + p.z*1.7 + 1.0)*0.008)*w; }
+  return p; }`;
+const VS_MAIN = `attribute vec3 aPos; attribute vec3 aNor; attribute vec4 aCol; attribute float aMat;
+uniform mat4 uView; uniform mat4 uProj; uniform mat4 uLightVP; uniform float uTime;
+varying vec3 vNor; varying vec3 vCol; varying vec3 vWorld; varying vec3 vView; varying float vMat; varying vec4 vShadow;
+${SWAY}
+void main(){
+  vec3 p = sway(aPos, aCol.a, uTime);
+  vWorld = p; vNor = aNor; vCol = aCol.rgb; vMat = aMat;
+  vec4 vp = uView*vec4(p, 1.0); vView = vp.xyz;
+  vShadow = uLightVP*vec4(p + aNor*0.02, 1.0);
+  gl_Position = uProj*vp;
+}`;
+const FS_MAIN = COMMON + `varying vec3 vNor; varying vec3 vCol; varying vec3 vWorld; varying vec3 vView; varying float vMat; varying vec4 vShadow;
+uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uAmbSky; uniform vec3 uAmbGround; uniform vec3 uHorizon; uniform vec3 uLocalPos; uniform vec3 uLocalColor;
+uniform float uNight; uniform float uExposure; uniform float uCamDist; uniform float uShadowTexel; uniform float uShadowOn; uniform float uAerialAmt; uniform float uEdgeY; uniform float uStars; uniform float uTime;
+uniform sampler2D uShadow;
+float unpackD(vec4 c){ return dot(c, vec4(1.0, 1.0/256.0, 1.0/65536.0, 1.0/16777216.0)); }
+float shadowF(vec4 sc, vec3 n){
+  if (uShadowOn < 0.5) return 1.0;
+  vec3 p = sc.xyz/sc.w;
+  if (p.x < 0.002 || p.x > 0.998 || p.y < 0.002 || p.y > 0.998 || p.z > 1.0) return 1.0;
+  float ndl = max(dot(n, uSunDir), 0.0);
+  float bias = 0.0007 + 0.0022*(1.0 - ndl);
+  float s = 0.0;
+  for (int i = -1; i <= 1; i++) { for (int j = -1; j <= 1; j++) {
+    float d = unpackD(texture2D(uShadow, p.xy + vec2(float(i), float(j))*uShadowTexel*1.4));
+    s += (p.z - bias > d) ? 0.0 : 1.0;
+  } }
+  return s/9.0;
+}
+vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
+float sdRoundBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+void main(){
+  vec3 n = normalize(vNor);
+  float m = floor(vMat + 0.5);
+  vec3 base = toLin(vCol);
+  vec2 uv;
+  if (abs(n.y) > 0.6) uv = vWorld.xz; else if (abs(n.x) > abs(n.z)) uv = vec2(vWorld.z, vWorld.y); else uv = vec2(vWorld.x, vWorld.y);
+  if (m == 1.0 || m == 5.0 || m == 6.0) {
+    float ch = m == 1.0 ? 0.075 : (m == 5.0 ? 0.11 : 0.055);
+    float bl = m == 1.0 ? 0.21 : (m == 5.0 ? 0.32 : 0.14);
+    float row = floor(uv.y/ch); float uu = uv.x + bl*0.5*mod(row, 2.0); float col = floor(uu/bl);
+    float h = hash21(vec2(col, row) + m*17.0);
+    float fu = fract(uu/bl), fv = fract(uv.y/ch);
+    float mortar = smoothstep(0.0, 0.12, fu)*smoothstep(0.0, 0.12, 1.0 - fu)*smoothstep(0.0, 0.16, fv)*smoothstep(0.0, 0.16, 1.0 - fv);
+    base *= (0.8 + 0.4*h)*(0.78 + 0.22*mortar);
+  } else if (m == 9.0) {
+    vec2 g = vWorld.xz/vec2(0.3, 0.26);
+    float h = hash21(floor(g) + 3.0);
+    vec2 f = fract(g);
+    float joint = smoothstep(0.0, 0.05, f.x)*smoothstep(0.0, 0.05, 1.0 - f.x)*smoothstep(0.0, 0.06, f.y)*smoothstep(0.0, 0.06, 1.0 - f.y);
+    base *= (0.84 + 0.32*h)*(0.8 + 0.2*joint);
+  } else if (m == 2.0) {
+    float nz = vnoise(vWorld.xz*6.0)*0.6 + vnoise(vWorld.xz*17.0)*0.4;
+    base *= 0.9 + 0.2*nz;
+    float rock = smoothstep(0.3, 0.55, 1.0 - n.y);
+    base = mix(base, toLin(vec3(0.56, 0.52, 0.45))*(0.85 + 0.3*nz), rock*0.75);
+  } else if (m == 3.0) {
+    float d = uEdgeY - vWorld.y;
+    vec3 topsoil = toLin(vec3(0.27, 0.19, 0.11)); vec3 earth = toLin(vec3(0.54, 0.39, 0.22)); vec3 rock = toLin(vec3(0.46, 0.43, 0.4));
+    vec3 c = mix(topsoil, earth, smoothstep(0.02, 0.2, d));
+    c = mix(c, rock, smoothstep(0.2, 0.36, d));
+    float h = hash21(floor(uv*vec2(3.0, 5.0)));
+    float facet = vnoise(uv*vec2(9.0, 14.0));
+    c *= 0.72 + 0.45*h + 0.18*facet;
+    base = c;
+  } else if (m == 7.0) {
+    float s = abs(n.x) > abs(n.z) ? vWorld.z : vWorld.x;
+    float t = fract(s*13.0);
+    base *= 0.82 + 0.3*(1.0 - smoothstep(0.0, 0.5, abs(t - 0.5)));
+  }
+  float sh = shadowF(vShadow, n);
+  if (m == 4.0) sh = 1.0 - 0.55*(1.0 - sh);   // studio floor: softer cast shadows
+  float ndl = max(dot(n, uSunDir), 0.0);
+  vec3 direct = uSunColor*(ndl*sh);
+  vec3 amb = mix(uAmbGround, uAmbSky, n.y*0.5 + 0.5);
+  vec3 ld = uLocalPos - vWorld; float ldist = length(ld); ld /= max(ldist, 1e-4);
+  vec3 local = uLocalColor*max(dot(n, ld), 0.0)/(1.0 + ldist*ldist*0.012);
+  vec3 lin = base*(direct + amb + local);
+  if (m == 8.0) lin += toLin(vec3(1.0, 0.78, 0.45))*uNight*1.5;
+  float depth = -vView.z - uCamDist;
+  float fog;
+  if (m == 4.0) {
+    float d = sdRoundBox(vWorld.xz, vec2(8.85, 6.35), 1.95);
+    lin *= 1.0 - 0.55*exp(-max(d, 0.0)*2.0);
+    fog = smoothstep(4.0, 12.0, depth);
+  } else fog = uAerialAmt*smoothstep(0.0, 10.0, depth);
+  lin = mix(lin, uHorizon, fog);
+  if (m == 4.0 && uStars > 0.0 && fog > 0.6) {   // stars continue over the fogged studio floor (same hash as the backdrop)
+    vec2 g2 = floor(gl_FragCoord.xy/2.0); float h = hash21(g2); float s = smoothstep(0.991, 1.0, h);
+    lin += vec3(0.9, 0.95, 1.0)*s*(0.6 + 0.4*sin(uTime*0.3926909 + h*60.0))*uStars*(fog - 0.6)/0.4*1.3;
+  }
+  gl_FragColor = vec4(pow(aces(lin*uExposure), vec3(1.0/2.2)), 1.0);
+}`;
+const VS_SHADOW = `attribute vec3 aPos; attribute vec3 aNor; attribute vec4 aCol;
+uniform mat4 uLightVP; uniform float uTime;
+${SWAY}
+void main(){ vec3 p = sway(aPos, aCol.a, uTime); gl_Position = uLightVP*vec4(p + aNor*0.03, 1.0); }`;
+const FS_SHADOW = PREC + `void main(){ float z = gl_FragCoord.z; vec4 c = fract(z*vec4(1.0, 256.0, 65536.0, 16777216.0)); c -= c.yzww*vec4(1.0/256.0, 1.0/256.0, 1.0/256.0, 0.0); gl_FragColor = c; }`;
+const VS_BG = `attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
+const FS_BG = COMMON + `uniform vec2 uRes; uniform float uHalfW; uniform float uHalfH; uniform float uHorizonY; uniform float uStars; uniform float uTime; uniform float uSunX; uniform float uSunY; uniform float uGlow;
+uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uSunColor;
+void main(){
+  float x = (gl_FragCoord.x/uRes.x*2.0 - 1.0)*uHalfW;
+  float y = (gl_FragCoord.y/uRes.y*2.0 - 1.0)*uHalfH;
+  float t = smoothstep(0.0, 1.0, (y - uHorizonY)/(uHalfH*0.6));
+  vec3 col = mix(uHorizon, uZenith, t);
+  float above = smoothstep(uHorizonY - 0.02, uHorizonY + 0.25, y);
+  vec2 d = vec2(x - uSunX, y - uSunY);
+  float g = exp(-dot(d, d)/(uHalfH*uHalfH*0.05)) + 0.35*exp(-d.x*d.x/(uHalfW*uHalfH*0.9) - d.y*d.y/(uHalfH*uHalfH*0.25));
+  col += uSunColor*g*uGlow*above;
+  if (uStars > 0.0 && y > uHorizonY) {
+    vec2 g2 = floor(gl_FragCoord.xy/2.0); float h = hash21(g2);
+    float s = smoothstep(0.991, 1.0, h);
+    col += vec3(0.9, 0.95, 1.0)*s*(0.6 + 0.4*sin(uTime*0.3926909 + h*60.0))*uStars*smoothstep(uHorizonY, uHorizonY + 0.3, y)*1.3;
+  }
+  gl_FragColor = vec4(pow(aces(col), vec3(1.0/2.2)), 1.0);
+}`;
+
+let progMain, progShadow, progBG;
+try { progMain = program(VS_MAIN, FS_MAIN); progShadow = program(VS_SHADOW, FS_SHADOW); progBG = program(VS_BG, FS_BG); }
+catch (e) { console.error(e); $('#fallback').hidden = false; $('#fallback').textContent = 'Shader error: ' + e.message; return; }
+
+const staticData = staticMesh.data();
+const staticBuf = makeBuffer(staticData), staticCount = staticMesh.count;
+const DYN_MAX = 4000; const dynArr = new Float32Array(DYN_MAX * 11);
+const dynBuf = makeBuffer(dynArr, gl.DYNAMIC_DRAW); let dynCount = 0;
+const bgBuf = makeBuffer(new Float32Array([-1, -1, 3, -1, -1, 3]));
+
+// shadow map (packed depth, no extensions required)
+const SHADOW_RES = 2048;
+const shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADOW_RES, SHADOW_RES, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+const shadowRb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, shadowRb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_RES, SHADOW_RES);
+const shadowFBO = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowRb);
+const shadowOK = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+
+// ---------------------------------------------------------------- lighting presets
+const PRESETS = {
+  dawn: { az: 85, el: 8, sun: '#ffb27a', sunI: 1.1, zen: '#6c7ea8', hor: '#f1b890', sky: '#b4b8cc', skyI: 0.62, gnd: '#7a6a62', gndI: 0.45, stars: 0, night: 0.15, exp: 0.9, glow: 1.0 },
+  morning: { az: 70, el: 30, sun: '#fff0d8', sunI: 1.3, zen: '#86afd6', hor: '#e4d6bf', sky: '#c9d3db', skyI: 0.74, gnd: '#8a7a66', gndI: 0.46, stars: 0, night: 0, exp: 0.84, glow: 0.6 },
+  midday: { az: 110, el: 62, sun: '#ffffff', sunI: 1.7, zen: '#78aee6', hor: '#dde7ee', sky: '#d2dfee', skyI: 1.0, gnd: '#9a8f80', gndI: 0.6, stars: 0, night: 0, exp: 0.82, glow: 0.35 },
+  golden: { az: 10, el: 11, sun: '#ffb45a', sunI: 1.35, zen: '#6b82b3', hor: '#f0b47c', sky: '#bdb0b8', skyI: 0.65, gnd: '#7a6248', gndI: 0.5, stars: 0, night: 0, exp: 0.92, glow: 1.2 },
+  night: { az: -40, el: 45, sun: '#8fa6e4', sunI: 0.4, zen: '#060a1a', hor: '#1f2a4a', sky: '#3a466e', skyI: 0.42, gnd: '#16161e', gndI: 0.26, stars: 1, night: 1, exp: 1.0, glow: 0.5 },
+};
+function presetToLight(name) {
+  const P = PRESETS[name], az = P.az * DEG, el = P.el * DEG;
+  return { sunDir: [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)], sun: vscale(toLin(hex(P.sun)), P.sunI), zen: toLin(hex(P.zen)), hor: toLin(hex(P.hor)), sky: vscale(toLin(hex(P.sky)), P.skyI), gnd: vscale(toLin(hex(P.gnd)), P.gndI), stars: P.stars, night: P.night, exp: P.exp, glow: P.glow };
+}
+const lerpV = (a, b, k) => vlerp(a, b, k);
+function lerpLight(a, b, k) { return { sunDir: vnorm(vlerp(a.sunDir, b.sunDir, k)), sun: lerpV(a.sun, b.sun, k), zen: lerpV(a.zen, b.zen, k), hor: lerpV(a.hor, b.hor, k), sky: lerpV(a.sky, b.sky, k), gnd: lerpV(a.gnd, b.gnd, k), stars: mix(a.stars, b.stars, k), night: mix(a.night, b.night, k), exp: mix(a.exp, b.exp, k), glow: mix(a.glow, b.glow, k) }; }
+
+// ---------------------------------------------------------------- camera + fit
+const scenePts = [];
+{ const cx = BASE_HX - BASE_R, cz = BASE_HZ - BASE_R;
+  for (let i = 0; i < 72; i++) { const th = i / 72 * TAU; const px = Math.sign(Math.cos(th)) * (BASE_HX - BASE_R) + Math.cos(th) * BASE_R, pz = Math.sign(Math.sin(th)) * (BASE_HZ - BASE_R) + Math.sin(th) * BASE_R; for (const y of [0, PLINTH_TOP]) { scenePts.push([px + Math.cos(th) * PLINTH_OUT, y, pz + Math.sin(th) * PLINTH_OUT]); } scenePts.push([px, Y_EDGE, pz]); }
+  for (let i = 0; i <= CREST_N; i += 10) { const c = crest[i]; scenePts.push([c.x, c.y + WALL_H + PARAPET_H + MERLON_H, c.z]); }
+  for (const T of towers) { const a = [T.tx, 0, T.tz], n = [T.nx, 0, T.nz]; for (const sa of [-1, 1]) for (const sn of [-1, 1]) scenePts.push([T.cx + a[0] * sa * 0.75 + n[0] * sn * 0.65, T.yTop + 0.28, T.cz + a[2] * sa * 0.75 + n[2] * sn * 0.65]); }
+  const T3 = towers[2]; scenePts.push([T3.cx, T3.yTop + 0.88, T3.cz]);
+}
+function camBasis(az) { const ce = Math.cos(EL), se = Math.sin(EL); const fwd = [-ce * Math.cos(az), -se, -ce * Math.sin(az)]; const right = vnorm([-fwd[2], 0, fwd[0]]); const up = vcross(right, fwd); return { fwd, right, up }; }
+const target = [0, 2.6, 0];
+{ // centre the opening view vertically, then take the worst case over a full orbit
+  const b0 = camBasis(AZ0); let mx = -1e9, mn = 1e9;
+  for (const p of scenePts) { const y = (p[1] - target[1]) * b0.up[1] + (p[2]) * b0.up[2] + (p[0]) * b0.up[0]; mx = Math.max(mx, y); mn = Math.min(mn, y); }
+  target[1] += (mx + mn) / 2 / Math.cos(EL);
+}
+let fitV = 0, fitH = 0;
+for (let k = 0; k < 72; k++) {
+  const b = camBasis(k / 72 * TAU);
+  for (const p of scenePts) { const d = vsub(p, target); fitV = Math.max(fitV, Math.abs(vdot(d, b.up))); fitH = Math.max(fitH, Math.abs(vdot(d, b.right))); }
+}
+fitV += 0.45; fitH += 0.45;
+
+// ---------------------------------------------------------------- state
+let simTime = 0, paused = false, phase = 0, auto = true, snapOn = false, anim = null, zoom = 1, zoomTarget = 1, localOn = true, uiHidden = false;
+let presetName = 'morning', light = presetToLight('morning'), lightTarget = presetToLight('morning'), localAmt = 0.28;
+const ui = { root: $('#ui'), auto: $('#auto'), snap: $('#snap'), local: $('#local'), clock: $('#clock'), paused: $('#paused'), presets: [...document.querySelectorAll('.presets button')] };
+function setAuto(v) { auto = v; ui.auto.classList.toggle('on', auto); }
+function setSnap(v) { snapOn = v; ui.snap.classList.toggle('on', snapOn); }
+function animateTo(p) { anim = { from: phase, to: p, t0: performance.now() / 1000, dur: 0.7 }; }
+function rotateStep(dir) { const q = PI / 2, k = phase / q; const tgt = dir < 0 ? Math.floor(k - 1e-6) * q : (Math.floor(k + 1e-6) + 1) * q; setAuto(false); animateTo(tgt); }
+function resetAll() { simTime = 0; paused = false; phase = 0; anim = null; setAuto(true); setSnap(false); zoom = zoomTarget = 1; setPreset('morning'); localOn = true; ui.local.classList.add('on'); uiHidden = false; ui.root.classList.remove('hidden'); ui.paused.classList.remove('show'); }
+function setPreset(name) { presetName = name; lightTarget = presetToLight(name); for (const b of ui.presets) b.classList.toggle('on', b.dataset.p === name); }
+
+ui.auto.addEventListener('click', () => { setAuto(!auto); anim = null; });
+ui.snap.addEventListener('click', () => setSnap(!snapOn));
+ui.local.addEventListener('click', () => { localOn = !localOn; ui.local.classList.toggle('on', localOn); });
+$('#rotL').addEventListener('click', () => rotateStep(-1));
+$('#rotR').addEventListener('click', () => rotateStep(1));
+for (const b of ui.presets) b.addEventListener('click', () => setPreset(b.dataset.p));
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; ui.paused.classList.toggle('show', paused); }
+  else if (e.key === 'r' || e.key === 'R') resetAll();
+  else if (e.key === 'h' || e.key === 'H') { uiHidden = !uiHidden; ui.root.classList.toggle('hidden', uiHidden); }
+});
+const pointers = new Map(); let dragStart = null, pinchStart = null;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) { dragStart = { x: e.clientX, phase }; canvas.classList.add('dragging'); }
+  else if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchStart = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: zoomTarget }; dragStart = null; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1 && dragStart) { setAuto(false); anim = null; phase = dragStart.phase + (e.clientX - dragStart.x) * 0.012; }
+  else if (pointers.size === 2 && pinchStart) { const [a, b] = [...pointers.values()]; zoomTarget = clamp(pinchStart.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinchStart.d, 0.55, 3); }
+});
+const endPointer = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) { canvas.classList.remove('dragging'); if (dragStart && snapOn) animateTo(Math.round(phase / (PI / 2)) * (PI / 2)); dragStart = null; pinchStart = null; }
+  else if (pointers.size === 1) { const [a] = [...pointers.values()]; dragStart = { x: a.x, phase }; pinchStart = null; }
+};
+canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoomTarget = clamp(zoomTarget * Math.exp(-e.deltaY * 0.0012), 0.55, 3); }, { passive: false });
+window.addEventListener('resize', () => { });
+
+// ---------------------------------------------------------------- render
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+}
+function buildDynamic(t) {
+  const mb = new Mesh(); drawFigure(mb, hikerPose(t));
+  const d = mb.data(); dynCount = mb.count; dynArr.set(d.subarray(0, Math.min(d.length, dynArr.length)));
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynArr.subarray(0, dynCount * 11));
+}
+let lastFrame = performance.now();
+function frame(now) {
+  const rdt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  if (!paused) simTime += rdt;
+  if (auto && !anim && !paused) phase += rdt * ORBIT_RATE;
+  if (anim) { const k = clamp((now / 1000 - anim.t0) / anim.dur, 0, 1), e = 1 - Math.pow(1 - k, 3); phase = anim.from + (anim.to - anim.from) * e; if (k >= 1) anim = null; }
+  zoom += (zoomTarget - zoom) * (1 - Math.exp(-rdt * 8));
+  const lk = 1 - Math.exp(-rdt * 4); light = lerpLight(light, lightTarget, lk); localAmt += ((localOn ? 0.28 : 0) - localAmt) * lk;
+  const t = ((simTime % LOOP) + LOOP) % LOOP;
+  resize();
+  const W = canvas.width, H = canvas.height, aspect = W / H;
+  const az = AZ0 + phase, basis = camBasis(az);
+  const halfH = Math.max(fitV, fitH / aspect) / zoom, halfW = halfH * aspect;
+  const eye = vsub(target, vscale(basis.fwd, CAM_DIST));
+  const view = m4lookAt(eye, target, [0, 1, 0]), proj = m4ortho(-halfW, halfW, -halfH, halfH, 2, 70);
+  const center = [0, 2.6, 0], lightEye = vadd(center, vscale(light.sunDir, 35));
+  const lightVP = m4mul(m4ortho(-15, 15, -15, 15, 5, 65), m4lookAt(lightEye, center, [0, 1, 0]));
+  const localPos = vadd(vadd(vadd(eye, vscale(basis.right, -4)), vscale(basis.up, 5)), vscale(basis.fwd, 10));
+  buildDynamic(t);
+
+  // shadow pass
+  if (shadowOK) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, SHADOW_RES, SHADOW_RES);
+    gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(progShadow.p); gl.uniformMatrix4fv(U(progShadow, 'uLightVP'), false, lightVP); gl.uniform1f(U(progShadow, 'uTime'), t);
+    bindMesh(progShadow, staticBuf); gl.drawArrays(gl.TRIANGLES, 0, staticCount);
+    bindMesh(progShadow, dynBuf); gl.drawArrays(gl.TRIANGLES, 0, dynCount);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  gl.viewport(0, 0, W, H);
+  // sky backdrop
+  gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+  gl.useProgram(progBG.p);
+  const horizonY = (12 * Math.sin(EL) - target[1]) / Math.cos(EL);
+  let dAz = (Math.atan2(light.sunDir[2], light.sunDir[0]) - az) % TAU; if (dAz > PI) dAz -= TAU; if (dAz < -PI) dAz += TAU;
+  const sunX = Math.tan(clamp(dAz, -1.1, 1.1)) * halfW * 0.75, sunY = horizonY + halfH * Math.tan(Math.asin(clamp(light.sunDir[1], -1, 1))) * 1.1;
+  gl.uniform2f(U(progBG, 'uRes'), W, H); gl.uniform1f(U(progBG, 'uHalfW'), halfW); gl.uniform1f(U(progBG, 'uHalfH'), halfH); gl.uniform1f(U(progBG, 'uHorizonY'), horizonY);
+  gl.uniform1f(U(progBG, 'uStars'), light.stars); gl.uniform1f(U(progBG, 'uTime'), t); gl.uniform1f(U(progBG, 'uSunX'), sunX); gl.uniform1f(U(progBG, 'uSunY'), sunY); gl.uniform1f(U(progBG, 'uGlow'), light.glow * (Math.cos(dAz) > 0 ? 1 : 0));
+  gl.uniform3fv(U(progBG, 'uZenith'), light.zen); gl.uniform3fv(U(progBG, 'uHorizon'), light.hor); gl.uniform3fv(U(progBG, 'uSunColor'), vscale(light.sun, 0.35));
+  gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); const bgA = gl.getAttribLocation(progBG.p, 'aPos'); gl.enableVertexAttribArray(bgA); gl.vertexAttribPointer(bgA, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+  // scene
+  gl.useProgram(progMain.p);
+  gl.uniformMatrix4fv(U(progMain, 'uView'), false, view); gl.uniformMatrix4fv(U(progMain, 'uProj'), false, proj); gl.uniformMatrix4fv(U(progMain, 'uLightVP'), false, lightVP);
+  gl.uniform1f(U(progMain, 'uTime'), t); gl.uniform3fv(U(progMain, 'uSunDir'), light.sunDir); gl.uniform3fv(U(progMain, 'uSunColor'), light.sun);
+  gl.uniform3fv(U(progMain, 'uAmbSky'), light.sky); gl.uniform3fv(U(progMain, 'uAmbGround'), light.gnd); gl.uniform3fv(U(progMain, 'uHorizon'), light.hor);
+  gl.uniform3fv(U(progMain, 'uLocalPos'), localPos); gl.uniform3fv(U(progMain, 'uLocalColor'), vscale(toLin(hex('#fff1dc')), localAmt * (1 + light.night * 0.6)));
+  gl.uniform1f(U(progMain, 'uNight'), light.night); gl.uniform1f(U(progMain, 'uExposure'), light.exp); gl.uniform1f(U(progMain, 'uCamDist'), CAM_DIST);
+  gl.uniform1f(U(progMain, 'uShadowTexel'), 1 / SHADOW_RES); gl.uniform1f(U(progMain, 'uShadowOn'), shadowOK ? 1 : 0); gl.uniform1f(U(progMain, 'uAerialAmt'), 0.5); gl.uniform1f(U(progMain, 'uEdgeY'), Y_EDGE - SURF_T); gl.uniform1f(U(progMain, 'uStars'), light.stars); gl.uniform1f(U(progMain, 'uTime'), t);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(U(progMain, 'uShadow'), 0);
+  bindMesh(progMain, staticBuf); gl.drawArrays(gl.TRIANGLES, 0, staticCount);
+  bindMesh(progMain, dynBuf); gl.drawArrays(gl.TRIANGLES, 0, dynCount);
+  ui.clock.textContent = `t ${t.toFixed(1).padStart(4, '0')} s · loop 96 s · orbit ${Math.round(((phase % TAU + TAU) % TAU) / DEG)}°`;
+  requestAnimationFrame(frame);
+}
+// debug / verification hooks (no effect on the scene)
+window.__dw = { get time() { return simTime; }, setTime(v) { simTime = v; }, setPhase(p) { phase = p; setAuto(false); anim = null; }, setZoom(z) { zoom = zoomTarget = z; }, sweep: SWEEP, get state() { return { t: simTime % LOOP, phase, auto, zoom, preset: presetName, fitV, fitH, target }; } };
+requestAnimationFrame(frame);
+}
+boot(0);
+})();
+</script>
+</body>
+</html>
