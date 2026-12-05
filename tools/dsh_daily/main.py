@@ -27,7 +27,7 @@ import http.server
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from dsh_daily import ingest, publish, record, sessions, shared, win  # noqa: E402
+from dsh_daily import ingest, publish, record, sessions, win  # noqa: E402
 
 STATE_DIR = pathlib.Path.home() / ".hermes/profiles/dev/cache/dsh_daily"
 STATE_FILE = STATE_DIR / "state.json"
@@ -248,25 +248,13 @@ def is_held(rel: str, ignored: set[str]) -> bool:
     return False
 
 
-def refresh_shared(run: dict) -> None:
-    """Keep Desktop\\Model Testing - Shared Builds in step with what the gallery now holds."""
-    try:
-        sh = shared.build()
-        log(f"   shared builds: {sh['builds_kept']} builds, {sh['html']} html, {sh['mp4']} clips "
-            f"({sh['copied']} copied, {sh['pruned']} pruned) -> {sh['dest']}")
-        run["shared"] = {k: sh.get(k) for k in
-                         ("builds_kept", "html", "mp4", "copied", "pruned", "missing")}
-    except Exception as exc:
-        log(f"   shared builds FAILED: {exc}")
-        run["shared"] = {"error": str(exc)}
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--since")
     ap.add_argument("--only", action="append", default=[])
-    ap.add_argument("--no-video", action="store_true")
+    ap.add_argument("--no-video", action="store_true",
+                    help="accepted and ignored: stills are the only output (no clips since 28 Nov)")
     ap.add_argument("--no-publish", action="store_true")
     args = ap.parse_args()
 
@@ -350,7 +338,6 @@ def main() -> int:
             run = {"at": dt.datetime.now().isoformat(timespec="seconds"),
                    "ingested": [], "videos": [], "publish": None,
                    "skipped": [c["rel"] for c in cands]}
-            refresh_shared(run)
             state["runs"] = (state.get("runs") or [])[-20:] + [run]
             save_state(state)
         return 0
@@ -377,43 +364,16 @@ def main() -> int:
     for rec in recs:
         ingest.mirror(rec, prs[rec["prompt"]])
 
+    # owner (28 Nov 2026, reaffirmed 5 Dec): the pipeline records no clips at all. Every build gets
+    # one 1920x1080 still, and nothing is pushed to the Windows box's video folder.
     videos = []
-    if args.no_video:
-        # owner (28 Nov 2026): the cron stops recording clips. Each build still gets its still,
-        # so cards keep a preview without a 60 s take.
-        if recs:
-            serve_port = RECORD_PORT
-            srv = serve_repo(serve_port)
-            try:
-                videos = record.still_builds([(r["slug"], r["rel"]) for r in recs],
-                                             serve_port=serve_port)
-            finally:
-                srv.shutdown()
-        ingest.rebuild()
-    else:
-        # A fixed port, opened for the LAN in ufw: the box captures over the network and can
-        # only reach ports that are allowed through. 8099 is another profile's keyproxy.
+    if recs:
         serve_port = RECORD_PORT
         srv = serve_repo(serve_port)
-        pairs = [(r["slug"], r["rel"]) for r in recs]
         try:
-            videos = record.record_builds(pairs, copy_to_desktop=False, serve_port=serve_port)
+            videos = record.still_builds([(r["slug"], r["rel"]) for r in recs], serve_port=serve_port)
         finally:
             srv.shutdown()
-        for v in videos:
-            v["workspace"] = next((r["workspace"] for r in recs if r["slug"] == v["slug"]), "")
-            log(f"   clip {v['slug']}: " + (
-                f"{v['seconds']}s {v['bytes']/1e6:.1f} MB, cinematic={v['cinematic']}, "
-                f"motion {v['motion']}, -> {v.get('desktop')}"
-                if "clip" in v else f"FAILED {v.get('error')}"))
-        # copy after the workspace is known
-        for v in videos:
-            if "clip" in v and v.get("workspace"):
-                # DESKTOP_SUBDIR already starts with "Desktop/" — prefixing it again put five
-                # clips in C:\Users\eamon\Desktop\Desktop\Model Testing Videos
-                win.push(pathlib.Path(v["clip"]),
-                         f"{record.DESKTOP_SUBDIR}/{v['workspace']}/{v['slug']}.mp4")
-                v["desktop"] = f"{record.DESKTOP_SUBDIR}\\{v['workspace']}\\{v['slug']}.mp4"
         ingest.rebuild()
 
     result = {"ingested": [r["slug"] for r in recs], "videos": videos, "publish": None}
@@ -423,8 +383,6 @@ def main() -> int:
         result["publish"] = publish.ship(msg)
         result["live"] = publish.live_check()
         log(f"   live: {result['live']}")
-
-    refresh_shared(result)
 
     state["watermark"] = dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
     for r in recs:
