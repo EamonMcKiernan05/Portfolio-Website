@@ -220,6 +220,8 @@ MODEL_SPLIT = {"Hy4 Flash": {"api": "Hy4 Flash - API", "maya": "Hy4 Flash - Maya
 # a workspace folder is not a model title: the engine/build suffix belongs in `variant`, not in
 # the name that groups the cards (the 24 Nov run put DeepSeek's four new builds in a second group)
 MODEL_LABEL = {
+    "stealth/tinsel-alpha": "Tinsel Alpha",
+    "qwen4-max": "Qwen 4 Max",
     "qwen/qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b-ud-q4_k_xl": "Qwen 4 35B A3B (UD Q4_K_XL)",
