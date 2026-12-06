@@ -914,23 +914,23 @@ BUILDS = [
          followups=1, date='05 Dec 2026', build_min=40, kb=692,
          blurb='36 minutes first pass, then 1 follow-up — 40 minutes of working time.'),
     dict(rel='GLM-5.4/sydney-opera-house.html', slug='glm-5-4-sydney-opera-house', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
-         variant='', title='sydney-opera-house', prompt='sydney-opera-house', session='ce694c2b-3964-45f3-a69a-dcd6937c2673',
+         variant='', title='Sydney Opera House — Bennelong Point miniature', prompt='sydney-opera-house', session='ce694c2b-3964-45f3-a69a-dcd6937c2673',
          followups=5, date='06 Dec 2026', build_min=109, kb=139,
          blurb='23 minutes first pass, then 5 follow-ups — 1 h 49 m of working time.'),
     dict(rel='Minimax M4/colosseum/colosseum.html', slug='minimax-m4-colosseum', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='colosseum', prompt='colosseum', session='6a36c8aa-0908-49ed-b9e6-388f2a3c0420',
+         variant='', title='Colosseum — Rome, Italy', prompt='colosseum', session='6a36c8aa-0908-49ed-b9e6-388f2a3c0420',
          followups=2, date='06 Dec 2026', build_min=127, kb=969,
          blurb='0 minutes first pass, then 2 follow-ups — 2 h 7 m of working time.'),
     dict(rel='Qwen 4 Max/sydney-opera-house.html', slug='qwen-4-max-sydney-opera-house', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
-         variant='', title='sydney-opera-house', prompt='sydney-opera-house', session='3744ea44-2754-4fa0-9d7a-a1f34856bab7',
+         variant='', title='Sydney Opera House — Bennelong Point', prompt='sydney-opera-house', session='3744ea44-2754-4fa0-9d7a-a1f34856bab7',
          followups=0, date='05 Dec 2026', build_min=48, kb=687,
          blurb='One pass, 48 minutes.'),
     dict(rel='Tinsel Alpha/pagoda.html', slug='tinsel-alpha-pagoda', model='Tinsel Alpha', group='Tinsel Alpha', harness='DeepSeek Harness',
-         variant='', title='THE PAGODA', prompt='pagoda', session='4b2694f1-2bfc-4939-b88c-e68df8504c6d',
+         variant='', title='Sky Temple — The Pagoda', prompt='pagoda', session='4b2694f1-2bfc-4939-b88c-e68df8504c6d',
          followups=12, date='06 Dec 2026', build_min=279, kb=707,
          blurb='2 h 16 m first pass, then 12 follow-ups — 4 h 39 m of working time.'),
     dict(rel='Tinsel Alpha/sydney-opera-house.html', slug='tinsel-alpha-sydney-opera-house', model='Tinsel Alpha', group='Tinsel Alpha', harness='DeepSeek Harness',
-         variant='', title='sydney-opera-house', prompt='sydney-opera-house', session='a3114a98-e0bc-4e2e-856e-89841784b161',
+         variant='', title='Sydney Opera House — Bennelong Point', prompt='sydney-opera-house', session='a3114a98-e0bc-4e2e-856e-89841784b161',
          followups=1, date='06 Dec 2026', build_min=230, kb=77,
          blurb='3 h 42 m first pass, then 1 follow-up — 3 h 50 m of working time.'),
     ]
@@ -954,7 +954,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'GLM-5.4', 'MiniMax M4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'Tinsel Alpha']
+GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'GLM-5.4', 'MiniMax M4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'Tinsel Alpha', 'HungerG']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
