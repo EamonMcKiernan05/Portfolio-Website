@@ -1,0 +1,1438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sydney Opera House — Bennelong Point miniature</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#ebe6da;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#2b2724}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl.dragging{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;transition:opacity .9s ease}
+#ui.idle{opacity:0}
+#ui.hidden{display:none}
+.card{position:absolute;pointer-events:auto;transition:background .6s ease,color .6s ease,border-color .6s ease}
+#title{left:clamp(16px,3.2vw,48px);bottom:clamp(18px,3.4vh,44px);max-width:min(70vw,820px)}
+#title h1{font-family:Georgia,"Palatino Linotype","Book Antiqua","Times New Roman",serif;font-weight:400;font-size:clamp(30px,5.4vw,68px);line-height:1.02;letter-spacing:.01em;margin:0 0 .18em;text-shadow:0 1px 0 rgba(255,255,255,.25)}
+#title .sub{font-family:Georgia,"Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:clamp(12px,1.35vw,18px);letter-spacing:.08em;opacity:.78}
+#title .hint{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.55;margin-top:10px}
+#controls{position:absolute;right:clamp(12px,2.4vw,40px);bottom:clamp(14px,3vh,40px);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.btn{pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:8px 12px;border-radius:8px;border:1px solid rgba(43,39,36,.22);background:rgba(250,246,238,.78);color:#2b2724;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .25s,color .6s,border-color .6s,transform .15s;white-space:nowrap}
+.btn:hover{background:rgba(255,252,247,.95)}
+.btn:active{transform:translateY(1px)}
+.btn.on{background:#2b2724;color:#f6f1e8;border-color:#2b2724}
+.btn.small{padding:6px 9px;font-size:10px}
+.lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;opacity:.6;margin-right:4px}
+#sound{position:absolute;left:50%;top:clamp(14px,3vh,36px);transform:translateX(-50%);font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.7;transition:opacity .6s;pointer-events:none;display:flex;gap:10px;align-items:center}
+#sound.wake{opacity:0}
+#mute{pointer-events:auto}
+#paused{position:absolute;left:50%;top:clamp(46px,7vh,80px);transform:translateX(-50%);font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:#b4531f;opacity:0;transition:opacity .2s}
+#paused.show{opacity:1}
+#fallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#2b2724;font-size:15px;letter-spacing:.04em;background:#ebe6da;text-align:center;padding:24px}
+#fallback[hidden]{display:none}
+body.night{color:#efe8dc}
+body.night #title h1{text-shadow:0 1px 2px rgba(0,0,0,.5)}
+body.night .btn{background:rgba(24,26,36,.72);color:#efe8dc;border-color:rgba(239,232,220,.22)}
+body.night .btn:hover{background:rgba(40,44,58,.9)}
+body.night .btn.on{background:#efe8dc;color:#1b1d26;border-color:#efe8dc}
+@media (max-width:720px){#title{max-width:70vw}#controls{gap:6px}.btn{padding:6px 9px;font-size:10px}.lbl{display:none}#sound{top:auto;bottom:clamp(120px,22vh,160px)}}
+@media (max-width:520px){#controls{top:12px;bottom:auto;left:auto;right:12px;align-items:flex-end;max-width:60vw}.row{justify-content:flex-end}#sound{bottom:auto;top:auto;left:12px;transform:none}#title .hint{display:none}#paused{top:auto;bottom:120px}}
+</style>
+</head>
+<body>
+<!--
+  Sydney Opera House · Bennelong Point — self-contained WebGL2 miniature (no external requests, no build step, everything generated in code).
+  Verification notes (headed Chromium, Playwright over file:// with all http(s) routes blocked):
+  · startup: 0 console errors, 0 shader diagnostics, 0 external requests (all http(s) routes blocked, file:// only); ~38.8k static + 2.2k water vertices + ~9k dynamic (tender, 20 walkers, 6 gulls), ~71k triangles; load ≈ 3.2 s, 43–75 fps at 1280x800 in headed Chromium
+  · frames judged in the headed browser: home (NNW over Sydney Cove, 35°), quarter-turns at 90/180/270° from home, raised overview (60°), portrait 420x860 and wide 1920x1080 with and without UI,
+    Concert Hall ridge at zoom 5 and 12 (chevron tile lids, joints, rib lines, ridge and mouth ribs agree), sunlit tiles at zoom 10 (a shell throws a curved shadow on its neighbour, highlights keep texture),
+    the gap between the two hall groups from the north, the reverse bearing from the SE at 18° (south glass ends, mouth rims and their undersides), Monumental Steps, forecourt and garden gate, restaurant shells,
+    the service landing from the north, NW and west at zoom 11 and t = 4 s (crest) and 12 s (trough), light presets Dawn / Midday / Golden Hour / Night
+  · loop seam: frames at 96 s − 1/60, 0 s and +1/60 differ by the same sub-pixel amount as any two adjacent frames (mean 0.41 / 0.41 per channel)
+  · tender: heave −0.43…+0.56 m, pitch ±4.0°, roll ±4.7°, crest at t ≈ 4.5 s, fender compression up to 0.29, hull–beam gap never below 0.9 m, both lines keep slack and stay above the water
+  · controls: drag (cine off), wheel zoom, Cinematic toggle, Reset View (home, zoom 1, t 0), both quarter-turns, Snap 90°, Space pause/resume, H hide/show, idle fade after 10 s + wake on pointer move — all observed
+  · audio: unlock on first click (context running), analyser RMS 0.02–0.09 while playing, 0.0009 paused, 0.0004 muted; music/ambience starts logged; fender_rub logged once per crossing at scene t = 4.00
+    (cycle 0, then cycle 6 after the 96 s seam) with the compression and the service-landing pan
+  · UNVERIFIED: listening to the mix (no audio monitoring available to the harness); pinch zoom on real touch hardware (only wheel/drag exercised)
+-->
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div id="title" class="card">
+    <h1>Sydney Opera House</h1>
+    <div class="sub">Bennelong Point, Sydney</div>
+    <div class="hint">Drag to orbit · Scroll to zoom</div>
+  </div>
+  <div id="controls">
+    <div class="row"><button id="cine" class="btn on" title="Cinematic orbit (one turn per 96 s)">Cinematic</button><button id="reset" class="btn" title="Return to the opening shot (R)">Reset View</button></div>
+    <div class="row"><span class="lbl">Camera</span><button id="left" class="btn small" title="Quarter turn left">⟲ 90°</button><button id="right" class="btn small" title="Quarter turn right">90° ⟳</button><button id="snap" class="btn small" title="Snap to the nearest 90° from home">Snap 90°</button></div>
+    <div class="row"><span class="lbl">Local Light</span><button class="btn small light" data-l="dawn">Dawn</button><button class="btn small light on" data-l="midday">Midday</button><button class="btn small light" data-l="golden">Golden Hour</button><button class="btn small light" data-l="night">Night</button></div>
+  </div>
+  <div id="sound"><span id="soundHint">Click for sound</span><button id="mute" class="btn small" title="Mute (M)">Mute</button></div>
+  <div id="paused">Paused</div>
+</div>
+<div id="fallback" hidden>WebGL 2 is not available in this browser.</div>
+<script>
+// ===========================================================================
+// Sydney Opera House · Bennelong Point — self-contained WebGL2 miniature
+// ===========================================================================
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+if (!gl) { $('#fallback').hidden = false; $('#ui').style.display = 'none'; return; }
+
+// ---------------------------------------------------------------- math
+const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const saturate = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const smoothstep = (a, b, x) => { const t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lin = c => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];  // sRGB-ish → linear
+const mulc = (c, s) => [c[0] * s, c[1] * s, c[2] * s];
+
+function m4ortho(l, r, b, t, n, f) { return new Float32Array([2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -2 / (f - n), 0, -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1]); }
+function m4mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function m4lookAt(eye, target, up) { const f = norm(sub(target, eye)); let s = cross(f, up); if (len(s) < 1e-6) s = cross(f, [1, 0, 0]); s = norm(s); const u = cross(s, f); return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]); }
+
+// ---------------------------------------------------------------- deterministic randomness
+function mulberry32(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(20261204);
+function hash2i(x, y) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = (h ^ (h >>> 13)) | 0; h = Math.imul(h, 1274126177); h = (h ^ (h >>> 16)) >>> 0; return h / 4294967296; }
+function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy; const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); const a = hash2i(ix, iy), b = hash2i(ix + 1, iy), c = hash2i(ix, iy + 1), d = hash2i(ix + 1, iy + 1); return mix(mix(a, b, sx), mix(c, d, sx), sy); }
+function fbm(x, y) { return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 3.7) * 0.15; }
+
+// ---------------------------------------------------------------- GL helpers
+function compileShader(type, src, name) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const info = gl.getShaderInfoLog(sh); const lines = info.split('\n');
+    console.error('[shader] ' + name + ' failed:\n' + info);
+    const m = /ERROR:\s*\d+:(\d+)/.exec(info); if (m) { const ln = +m[1]; console.error('[shader] ' + name + ' line ' + ln + ': ' + src.split('\n')[ln - 1]); }
+    throw new Error('shader compile failed: ' + name + ' ' + lines[0]);
+  }
+  return sh;
+}
+function makeProgram(vsSrc, fsSrc, name) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc, name + '.vs'));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc, name + '.fs'));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { const info = gl.getProgramInfoLog(p); console.error('[program] ' + name + ' link failed: ' + info); throw new Error('link failed ' + name); }
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const nm = info.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, info.name); }
+  p.u = u; p.name = name; return p;
+}
+function makeTex(w, h, ifmt, fmt, type, filter) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function log(...a) { console.log('[soh]', ...a); }
+
+
+// ---------------------------------------------------------------- 2D polygon toolkit (x,z plane, CCW = positive math orientation in x-z)
+function signedArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
+function ensureCCW(p) { return signedArea(p) < 0 ? p.slice().reverse() : p; }
+function pointInPoly(p, poly) { let inside = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside; } return inside; }
+function pointInTri(p, a, b, c) {
+  const d1 = (p[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[1] - b[1]);
+  const d2 = (p[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (p[1] - c[1]);
+  const d3 = (p[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[1] - a[1]);
+  const hasNeg = (d1 < -1e-7) || (d2 < -1e-7) || (d3 < -1e-7), hasPos = (d1 > 1e-7) || (d2 > 1e-7) || (d3 > 1e-7);
+  return !(hasNeg && hasPos) && (Math.abs(d1) > 1e-7 || Math.abs(d2) > 1e-7 || Math.abs(d3) > 1e-7);
+}
+function triangulate(pts) {
+  const n = pts.length; if (n < 3) return [];
+  const idx = []; for (let i = 0; i < n; i++) idx.push(i);
+  const tris = []; let guard = 0;
+  const cr2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  while (idx.length > 3 && guard++ < 200000) {
+    let found = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+      const a = pts[ia], b = pts[ib], c = pts[ic];
+      if (cr2(a, b, c) <= 1e-9) continue;
+      let inside = false;
+      for (let k = 0; k < idx.length; k++) { const j = idx[k]; if (j === ia || j === ib || j === ic) continue; const p = pts[j]; if (Math.abs(p[0] - a[0]) < 1e-9 && Math.abs(p[1] - a[1]) < 1e-9) continue; if (Math.abs(p[0] - b[0]) < 1e-9 && Math.abs(p[1] - b[1]) < 1e-9) continue; if (Math.abs(p[0] - c[0]) < 1e-9 && Math.abs(p[1] - c[1]) < 1e-9) continue; if (pointInTri(p, a, b, c)) { inside = true; break; } }
+      if (inside) continue;
+      tris.push([ia, ib, ic]); idx.splice(i, 1); found = true; break;
+    }
+    if (!found) { let best = 0, bv = Infinity; for (let i = 0; i < idx.length; i++) { const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length]; const v = Math.abs(cr2(pts[ia], pts[ib], pts[ic])); if (v < bv) { bv = v; best = i; } } idx.splice(best, 1); }
+  }
+  if (idx.length === 3 && cr2(pts[idx[0]], pts[idx[1]], pts[idx[2]]) > 0) tris.push([idx[0], idx[1], idx[2]]);
+  return tris;
+}
+function clipHalfPlane(p, fn) {  // keep points where fn(p) >= 0
+  const out = []; const n = p.length;
+  for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; const da = fn(a), db = fn(b);
+    if (da >= 0) out.push(a);
+    if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }
+  return out;
+}
+function bridgeHole(outer, hole) {  // both CCW; returns a simple polygon with the hole stitched in
+  outer = ensureCCW(outer); hole = ensureCCW(hole);
+  let mi = 0; for (let i = 1; i < hole.length; i++) if (hole[i][1] > hole[mi][1] + 1e-9 || (Math.abs(hole[i][1] - hole[mi][1]) <= 1e-9 && hole[i][0] > hole[mi][0])) mi = i;
+  const M = hole[mi];
+  let ki = 0, kd = Infinity;
+  for (let i = 0; i < outer.length; i++) { const o = outer[i]; if (o[1] < M[1]) continue; const d = (o[0] - M[0]) ** 2 + (o[1] - M[1]) ** 2; if (d < kd) { kd = d; ki = i; } }
+  const out = [];
+  for (let i = 0; i < outer.length; i++) out.push(outer[(ki + i) % outer.length]);
+  out.push(outer[ki].slice(), M.slice());
+  const n = hole.length;
+  for (let i = 1; i < n; i++) { const j = ((mi - i) % n + n) % n; out.push(hole[j].slice()); }
+  out.push(M.slice());
+  return out;
+}
+function catmullRom(ctrl, per) {
+  const n = ctrl.length, out = [];
+  for (let i = 0; i < n; i++) { const p0 = ctrl[(i - 1 + n) % n], p1 = ctrl[i], p2 = ctrl[(i + 1) % n], p3 = ctrl[(i + 2) % n];
+    for (let k = 0; k < per; k++) { const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); } }
+  return out;
+}
+function curveNormals(p) {  // outward normals for a CCW curve (in x,z)
+  const n = p.length, out = [];
+  for (let i = 0; i < n; i++) { const a = p[(i - 1 + n) % n], b = p[(i + 1) % n]; const dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; out.push([dz / l, -dx / l]); }
+  return out;
+}
+function offsetCurve(p, d) { const nn = curveNormals(p); return p.map((q, i) => [q[0] + nn[i][0] * d, q[1] + nn[i][1] * d]); }
+function curveLengths(p, closed) { const L = [0]; const n = p.length, m = closed ? n : n - 1; for (let i = 0; i < m; i++) { const a = p[i], b = p[(i + 1) % n]; L.push(L[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); } return L; }
+function pointAt(p, L, s) {  // point at arc length s along an open polyline with cumulative lengths L
+  const n = p.length; if (s <= 0) return [p[0][0], p[0][1], Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0])];
+  if (s >= L[n - 1]) { const a = p[n - 2], b = p[n - 1]; return [b[0], b[1], Math.atan2(b[1] - a[1], b[0] - a[0])]; }
+  let lo = 0, hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (L[mid] <= s) lo = mid; else hi = mid; }
+  const a = p[lo], b = p[hi], t = (s - L[lo]) / Math.max(1e-9, L[hi] - L[lo]);
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])];
+}
+function pointOnClosed(p, L, s) { const total = L[p.length]; s = ((s % total) + total) % total; return pointAt(p.concat([p[0]]), L, s); }
+
+// ---------------------------------------------------------------- mesh builder (interleaved: pos3 nrm3 col3 uv2 inst1)
+const STRIDE = 12;
+class MB {
+  // Vertices are written into a right-handed world (x east, y up, −z north): the z mirror here turns the authored +z = north data into that frame,
+  // and every face swaps two indices so the winding keeps agreeing with the mirrored normals.
+  constructor() { this.v = []; this.groups = new Map(); }
+  V(p, n, c, uv, inst) { const i = this.v.length / STRIDE; this.v.push(p[0], p[1], -p[2], n[0], n[1], -n[2], c[0], c[1], c[2], uv[0], uv[1], inst || 0); return i; }
+  face(g, a, b, c) { let arr = this.groups.get(g); if (!arr) { arr = []; this.groups.set(g, arr); } arr.push(a, c, b); }
+  tri(g, a, b, c, n, col, uvs, inst) { n = n || norm(cross(sub(b, a), sub(c, a))); this.face(g, this.V(a, n, col, uvs ? uvs[0] : [0, 0], inst), this.V(b, n, col, uvs ? uvs[1] : [0, 0], inst), this.V(c, n, col, uvs ? uvs[2] : [0, 0], inst)); }
+  quad(g, a, b, c, d, n, col, uvs, inst) { n = n || norm(cross(sub(b, a), sub(c, a))); const i0 = this.V(a, n, col, uvs ? uvs[0] : [0, 0], inst), i1 = this.V(b, n, col, uvs ? uvs[1] : [0, 0], inst), i2 = this.V(c, n, col, uvs ? uvs[2] : [0, 0], inst), i3 = this.V(d, n, col, uvs ? uvs[3] : [0, 0], inst); this.face(g, i0, i1, i2); this.face(g, i0, i2, i3); }
+  // quad whose winding is forced to agree with the wanted normal N
+  quadN(g, a, b, c, d, N, col, uvs, inst) { const nn = cross(sub(b, a), sub(c, a)); if (dot(nn, N) < 0) { const u2 = uvs ? [uvs[3], uvs[2], uvs[1], uvs[0]] : undefined; this.quad(g, d, c, b, a, N, col, u2, inst); } else this.quad(g, a, b, c, d, N, col, uvs, inst); }
+  build() {
+    const data = new Float32Array(this.v); const groups = []; let total = 0; const idx = [];
+    for (const [name, arr] of this.groups) { groups.push({ name, start: total, count: arr.length }); for (let i = 0; i < arr.length; i++) idx.push(arr[i]); total += arr.length; }
+    return { data, indices: new Uint32Array(idx), groups };
+  }
+}
+function extrudeWalls(mb, g, pts, y0, y1, col, u0, inst) {  // CCW polygon side walls between y0 and y1, outward normals
+  const n = pts.length; let u = u0 || 0;
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; const dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nn = [dz / l, 0, -dx / l];
+    const A = [a[0], y0, a[1]], D = [a[0], y1, a[1]], C = [b[0], y1, b[1]], B = [b[0], y0, b[1]];
+    mb.quad(g, A, D, C, B, nn, col, [[u, y0], [u, y1], [u + l, y1], [u + l, y0]], inst); u += l; }
+  return u;
+}
+function capUp(mb, g, pts, tris, y, col, uvFn, inst) {  // upward-facing triangulated cap; tris from triangulate() (2D CCW) → reversed for +y
+  const up = [0, 1, 0]; for (const t of tris) { const a = pts[t[0]], b = pts[t[1]], c = pts[t[2]]; const uv = uvFn || (q => [q[0], q[1]]);
+    mb.tri(g, [a[0], y, a[1]], [c[0], y, c[1]], [b[0], y, b[1]], up, col, [uv(a), uv(c), uv(b)], inst); }
+}
+function sweepProfile(mb, curve, normals, profile, uvS) {  // profile: [{o, y, g, c}] swept along a closed CCW curve; smooth along the curve, sharp across the profile
+  const n = curve.length; uvS = uvS || 1; const us = [0]; for (let i = 0; i < n; i++) { const a = curve[i], b = curve[(i + 1) % n]; us.push(us[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  let v0 = 0, lastG = null, lastC = null;
+  for (let j = 0; j < profile.length - 1; j++) {
+    const A = profile[j], B = profile[j + 1]; const dO = B.o - A.o, dY = B.y - A.y; const dl = Math.hypot(dO, dY);
+    if (A.g !== undefined) lastG = A.g; if (B.g !== undefined) lastG = B.g; if (A.c) lastC = A.c; if (B.c) lastC = B.c;
+    const g = lastG || 'stone', col = lastC || [1, 1, 1]; const ra = [], rb = [];
+    for (let i = 0; i <= n; i++) { const k = i % n; const p = curve[k], nn = normals[k]; const u = us[i];
+      const nrm = norm([-dY * nn[0], dO, -dY * nn[1]]);
+      ra.push(mb.V([p[0] + nn[0] * A.o, A.y, p[1] + nn[1] * A.o], nrm, col, [u * uvS, v0 * uvS]));
+      rb.push(mb.V([p[0] + nn[0] * B.o, B.y, p[1] + nn[1] * B.o], nrm, col, [u * uvS, (v0 + dl) * uvS])); }
+    for (let i = 0; i < n; i++) { mb.face(g, ra[i], ra[i + 1], rb[i + 1]); mb.face(g, ra[i], rb[i + 1], rb[i]); }
+    v0 += dl;
+  }
+}
+function lathe(mb, center, profile, segs, firstRing) {  // profile: [{r, y, g, c}] from the top edge downward; the first ring is shared with the cap when given
+  for (let j = 0; j < profile.length - 1; j++) {
+    const A = profile[j], B = profile[j + 1]; const dR = B.r - A.r, dY = B.y - A.y;
+    const g = B.g !== undefined ? B.g : A.g, col = B.c || A.c;
+    const mk = P => { const r = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; const nrm = norm([-dY * Math.cos(a), dR, -dY * Math.sin(a)]); r.push(mb.V([center[0] + Math.cos(a) * P.r, P.y, center[1] + Math.sin(a) * P.r], nrm, col, [a * P.r, P.y])); } return r; };
+    const r0 = (j === 0 && firstRing) ? firstRing : mk(A), r1 = mk(B);
+    for (let i = 0; i < segs; i++) { const i1 = (i + 1) % segs; mb.face(g, r0[i], r0[i1], r1[i1]); mb.face(g, r0[i], r1[i1], r1[i]); }
+  }
+}
+function box(mb, g, cx, cz, w, d, y0, y1, col, rotY, top, bottom, uvS, inst) {
+  rotY = rotY || 0; uvS = uvS || 1; const c = Math.cos(rotY), s = Math.sin(rotY);
+  const P = (x, z) => [cx + x * c - z * s, 0, cz + x * s + z * c];
+  const hw = w / 2, hd = d / 2;
+  const corners = [P(-hw, -hd), P(hw, -hd), P(hw, hd), P(-hw, hd)];
+  const nrm = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]].map(v => [v[0] * c - v[2] * s, 0, v[0] * s + v[2] * c]);
+  const widths = [w, d, w, d];
+  for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4]; const wdt = widths[i];
+    mb.quad(g, [a[0], y0, a[2]], [a[0], y1, a[2]], [b[0], y1, b[2]], [b[0], y0, b[2]], nrm[i], col, [[0, y0 * uvS], [0, y1 * uvS], [wdt * uvS, y1 * uvS], [wdt * uvS, y0 * uvS]], inst); }
+  if (top !== false) mb.quad(g, [corners[3][0], y1, corners[3][2]], [corners[2][0], y1, corners[2][2]], [corners[1][0], y1, corners[1][2]], [corners[0][0], y1, corners[0][2]], [0, 1, 0], col, [[0, 0], [w * uvS, 0], [w * uvS, d * uvS], [0, d * uvS]], inst);
+  if (bottom) mb.quad(g, [corners[0][0], y0, corners[0][2]], [corners[1][0], y0, corners[1][2]], [corners[2][0], y0, corners[2][2]], [corners[3][0], y0, corners[3][2]], [0, -1, 0], col, [[0, 0], [w * uvS, 0], [w * uvS, d * uvS], [0, d * uvS]], inst);
+}
+function cyl(mb, g, cx, cz, y0, y1, r0, r1, segs, col, capTop, capBottom, uvS, inst) {
+  uvS = uvS || 1;
+  for (let i = 0; i < segs; i++) { const a0 = i / segs * TAU, a1 = (i + 1) / segs * TAU;
+    const p0 = [cx + Math.cos(a0) * r0, y0, cz + Math.sin(a0) * r0], p1 = [cx + Math.cos(a1) * r0, y0, cz + Math.sin(a1) * r0];
+    const q1 = [cx + Math.cos(a1) * r1, y1, cz + Math.sin(a1) * r1], q0 = [cx + Math.cos(a0) * r1, y1, cz + Math.sin(a0) * r1];
+    const nn = norm([Math.cos((a0 + a1) / 2) * (y1 - y0), (r0 - r1), Math.sin((a0 + a1) / 2) * (y1 - y0)]);
+    const u0 = a0 * r0, u1 = a1 * r0; mb.quad(g, p0, q0, q1, p1, nn, col, [[u0 * uvS, y0 * uvS], [u0 * uvS, y1 * uvS], [u1 * uvS, y1 * uvS], [u1 * uvS, y0 * uvS]], inst); }
+  if (capTop && r1 > 1e-4) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r1, cz + Math.sin(a) * r1]); } capUp(mb, g, ring, triangulate(ring), y1, col, null, inst); }
+  if (capBottom && r0 > 1e-4) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r0, cz + Math.sin(a) * r0]); } const tris = triangulate(ring); for (const t of tris) { const a = ring[t[0]], b = ring[t[1]], c = ring[t[2]]; mb.tri(g, [a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y0, c[1]], [0, -1, 0], col, null, inst); } }
+}
+function ringStrip(mb, g, inner, outer, y, col, uvS) {  // flat strip between two closed curves with equal sample counts (both CCW), faces up
+  uvS = uvS || 1; const n = inner.length; let u = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; const a = inner[i], b = inner[j], c = outer[j], d = outer[i]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); const wdt = Math.hypot(d[0] - a[0], d[1] - a[1]);
+    mb.quad(g, [a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], [d[0], y, d[1]], [0, 1, 0], col, [[u * uvS, 0], [(u + l) * uvS, 0], [(u + l) * uvS, wdt * uvS], [u * uvS, wdt * uvS]]); u += l; }
+}
+function catmullRomOpen(ctrl, per) {  // open Catmull-Rom through [r, y] control points
+  const n = ctrl.length, out = [];
+  const P = i => ctrl[Math.max(0, Math.min(n - 1, i))];
+  for (let i = 0; i < n - 1; i++) { const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    for (let k = 0; k < per; k++) { const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); } }
+  out.push(ctrl[n - 1].slice());
+  return out;
+}
+// Smooth lathe from the bottom upward: ctrl [[r,y],...] resampled with Catmull-Rom, per-point normals from the tangent. firstRing shares the bottom ring.
+function latheSmooth(mb, center, ctrl, segs, g, col, per, firstRing, uvS, jitter) {
+  per = per || 4; uvS = uvS || 1; const pts = catmullRomOpen(ctrl, per), n = pts.length;
+  if (firstRing && firstRing.length !== segs) { log('WARNING: latheSmooth firstRing has', firstRing.length, 'verts but segs =', segs); firstRing = null; }
+  const nr = [], ny = [], L = [0];
+  for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1; nr.push(dy / l); ny.push(-dr / l); if (i) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+  const rings = [];
+  for (let i = 0; i < n; i++) {
+    if (i === 0 && firstRing) { rings.push(firstRing); continue; }
+    const ring = [];
+    for (let s = 0; s < segs; s++) { const a = s / segs * TAU, ca = Math.cos(a), sa = Math.sin(a); let r = pts[i][0]; if (jitter) r *= 1 + jitter(i, s); const nl = Math.hypot(nr[i], ny[i]) || 1;
+      ring.push(mb.V([center[0] + ca * r, pts[i][1], center[1] + sa * r], [nr[i] / nl * ca, ny[i] / nl, nr[i] / nl * sa], col, [a * Math.max(r, 0.3) * uvS, L[i] * uvS])); }
+    rings.push(ring);
+  }
+  for (let i = 0; i < n - 1; i++) { const r0 = rings[i], r1 = rings[i + 1]; for (let s = 0; s < segs; s++) { const s1 = (s + 1) % segs; mb.face(g, r0[s], r1[s], r1[s1]); mb.face(g, r0[s], r1[s1], r0[s1]); } }
+  return rings[n - 1];
+}
+// Cylinder between two arbitrary points
+function limb(mb, g, a, b, r0, r1, segs, col, inst, capEnd) {
+  const ax = norm(sub(b, a)); let u = Math.abs(ax[1]) < 0.9 ? cross(ax, [0, 1, 0]) : cross(ax, [1, 0, 0]); u = norm(u); const w = cross(ax, u);
+  const ring = (p, r) => { const o = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); o.push(mb.V([p[0] + nx * r, p[1] + ny * r, p[2] + nz * r], [nx, ny, nz], col, [i / segs, 0], inst)); } return o; };
+  const rA = ring(a, r0), rB = ring(b, r1);
+  for (let i = 0; i < segs; i++) { const j = (i + 1) % segs; mb.face(g, rA[i], rB[j], rB[i]); mb.face(g, rA[i], rA[j], rB[j]); }
+  if (capEnd) { const nn = ax; const c = mb.V(b, nn, col, [0, 0], inst); const ring2 = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); ring2.push(mb.V([b[0] + nx * r1, b[1] + ny * r1, b[2] + nz * r1], [nx, ny, nz], col, [0, 0], inst)); } for (let i = 0; i < segs; i++) mb.face(g, c, ring2[i], ring2[(i + 1) % segs]); }
+}
+// Merlons along a polyline: small boxes spaced `step` centred on the line, from y to y+h
+function merlons(mb, g, pts, y, h, w, d, col, step, closed) {
+  const L = curveLengths(pts, closed); const total = L[pts.length - (closed ? 0 : 1)]; const n = Math.max(1, Math.round(total / step)); const st = total / n;
+  for (let k = 0; k < n; k++) { const s = (k + 0.5) * st; const q = closed ? pointOnClosed(pts, L, s) : pointAt(pts, L, s); box(mb, g, q[0], q[1], w, d, y, y + h, col, q[2], true, false, 1); }
+}
+// Rect slab helper: axis-aligned box from (x0,z0) to (x1,z1) between y0 and y1
+function slab(mb, g, x0, z0, x1, z1, y0, y1, col, top, bottom) { box(mb, g, (x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(z1 - z0), y0, y1, col, 0, top !== false, !!bottom, 1); }
+// Flat upward cap from an axis-aligned rectangle
+function rectCap(mb, g, x0, z0, x1, z1, y, col, uvS) { uvS = uvS || 1; mb.quad(g, [x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0], col, [[x0 * uvS, z0 * uvS], [x0 * uvS, z1 * uvS], [x1 * uvS, z1 * uvS], [x1 * uvS, z0 * uvS]]); }
+// ---------------------------------------------------------------- the shells: every piece cut from one sphere of shared radius
+const SPHERE_R = 85.5, SHELL_T = 1.6;
+// Sphere-pair centre for a hall whose big mouth has apex height H, foot half-width w and a ridge run L back to the podium (all on the same radius).
+// Right half: centre at (-e, cy, cz) in the hall frame (ridge on x = 0, mouth facing +z, apex station at z = 0).
+function shellPair(H, w, L) {
+  const f = cy => { const e = (H * H - 2 * H * cy - w * w) / (2 * w), cz = (H * H - 2 * H * cy - L * L) / (2 * L); return e * e + (H - cy) * (H - cy) + cz * cz - SPHERE_R * SPHERE_R; };
+  let lo = -90, hi = 20; if (f(lo) < 0 || f(hi) > 0) log('WARNING: shellPair bracket', f(lo), f(hi));
+  for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (f(m) > 0) lo = m; else hi = m; }
+  const cy = 0.5 * (lo + hi), e = (H * H - 2 * H * cy - w * w) / (2 * w), cz = (H * H - 2 * H * cy - L * L) / (2 * L);
+  if (!(e > 0)) log('WARNING: shellPair produced e <= 0', e);
+  return { e, cy, cz, H, w, L };
+}
+function ridgeY(P, z) { const q = SPHERE_R * SPHERE_R - P.e * P.e - (z - P.cz) * (z - P.cz); return P.cy + Math.sqrt(Math.max(0, q)); }
+function ridgeFootZ(P, y) { const q = SPHERE_R * SPHERE_R - P.e * P.e - (y - P.cy) * (y - P.cy); return P.cz - Math.sqrt(Math.max(0, q)); }
+function makeHall(o) {
+  const base = o.pair || shellPair(o.H, o.w, o.L), rot = o.rot || 0, cs = Math.cos(rot), sn = Math.sin(rot);
+  // tilt the sphere pair about the ridge apex so the ridge descends steadily southward instead of doming (same radius)
+  const beta = (o.beta || 0) * DEG, cb = Math.cos(beta), sb = Math.sin(beta), dy = base.cy - base.H;
+  const pair = o.beta ? { e: base.e, cy: base.H + dy * cb - base.cz * sb, cz: dy * sb + base.cz * cb } : base;
+  const bands = o.bandZ.map((z, k) => ({ z, H: ridgeY(pair, z), tau: ((o.taus && o.taus[k]) || 0) * DEG }));
+  const x0 = o.x0, yP = o.yP, z0 = o.z0;
+  const hall = Object.assign({ pair, bands, rot }, o);
+  hall.frame = p => [x0 + p[0] * cs + p[2] * sn, yP + p[1], z0 - p[0] * sn + p[2] * cs];
+  hall.frameN = n => [n[0] * cs + n[2] * sn, n[1], -n[0] * sn + n[2] * cs];
+  hall.mouthDir = [sn, 0, cs];
+  return hall;
+}
+// quad whose winding is forced to agree with the normal stored on its first vertex
+function quadNv(mb, g, a, b, c, d) {
+  const v = mb.v, P = i => [v[i * STRIDE], v[i * STRIDE + 1], v[i * STRIDE + 2]], n = [v[a * STRIDE + 3], v[a * STRIDE + 4], v[a * STRIDE + 5]];
+  if (dot(cross(sub(P(b), P(a)), sub(P(c), P(a))), n) > 0) { mb.face(g, a, d, c); mb.face(g, a, c, b); } else { mb.face(g, a, b, c); mb.face(g, a, c, d); }
+}
+// one half of one shell band: sphere ∩ {x·s ≥ 0} ∩ {y ≥ 0} ∩ {behind mouth plane k} ∩ {in front of mouth plane k−1}
+function buildBand(mb, hall, k, s) {
+  const P = hall.pair, R = SPHERE_R, e = P.e, cy = P.cy, cz = P.cz, t = SHELL_T;
+  const F = hall.bands[k], B = k > 0 ? hall.bands[k - 1] : null;
+  const rho = z => Math.sqrt(Math.max(1e-6, R * R - (z - cz) * (z - cz)));
+  const thB = z => Math.asin(clamp(-cy / rho(z), -1, 1)), thR = z => Math.acos(clamp(e / rho(z), -1, 1));
+  const planeZ = (th, Pl) => { const st = Math.sin(Pl.tau), ct = Math.cos(Pl.tau), sh = Math.sin(th); const g = z => st * (cy + rho(z) * sh - Pl.H) + ct * (z - Pl.z);
+    let lo = cz - R + 0.05, hi = cz + R - 0.05; for (let i = 0; i < 40; i++) { const m = 0.5 * (lo + hi); if (g(m) < 0) lo = m; else hi = m; } return 0.5 * (lo + hi); };
+  const zBack = B ? B.z : hall.zBack, zLen = F.z - zBack, NU = 28, NZ = Math.max(6, Math.round(zLen / 1.3));
+  const W = hall.frame, WN = hall.frameN, k2 = (R - t) / R;
+  const outer = [], inner = [];
+  for (let i = 0; i <= NU; i++) {
+    const u = i / NU, ro = [], ri = [];
+    let th = thB(F.z) + (thR(F.z) - thB(F.z)) * u, zb = zBack, zf = F.z;
+    for (let it = 0; it < 3; it++) { zb = B ? planeZ(th, B) : zBack; zf = planeZ(th, F); const zm = 0.5 * (zb + zf); th = thB(zm) + (thR(zm) - thB(zm)) * u; }
+    for (let j = 0; j <= NZ; j++) {
+      const z = zb + (zf - zb) * (j / NZ), r = rho(z), thz = thB(z) + (thR(z) - thB(z)) * u, c = Math.cos(thz), sn = Math.sin(thz);
+      const lx = -e + r * c, ly = cy + r * sn, n = [c * r / R, sn * r / R, (z - cz) / R], vv = (thR(z) - thz) * r;
+      ro.push(mb.V(W([lx * s, ly, z]), WN([n[0] * s, n[1], n[2]]), COL.shell, [z * 0.1, vv * 0.1]));
+      const ix = -e + (lx + e) * k2, iy = cy + (ly - cy) * k2, iz = cz + (z - cz) * k2;
+      ri.push(mb.V(W([ix * s, iy, iz]), WN([-n[0] * s, -n[1], -n[2]]), COL.shellIn, [z * 0.1, vv * 0.1]));
+    }
+    outer.push(ro); inner.push(ri);
+  }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NZ; j++) {
+    quadNv(mb, 'tiles', outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j]);
+    quadNv(mb, 'shellIn', inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1]);
+  }
+  return { outer, inner, NU, NZ };
+}
+function vidPos(mb, i) { const v = mb.v; return [v[i * STRIDE], v[i * STRIDE + 1], -v[i * STRIDE + 2]]; }  // authored (unmirrored) coordinates
+function vidNrm(mb, i) { const v = mb.v; return [v[i * STRIDE + 3], v[i * STRIDE + 4], -v[i * STRIDE + 5]]; }
+// substantial rim along a mouth arch: from the outer front column down to the inner front column, overhanging in front of the edge
+function mouthRim(mb, band, s, mouthDir) {
+  const pts = [], nrms = [], bot = [];
+  for (let i = 0; i <= band.NU; i++) { pts.push(vidPos(mb, band.outer[i][band.NZ])); nrms.push(vidNrm(mb, band.outer[i][band.NZ])); bot.push(vidPos(mb, band.inner[i][band.NZ])); }
+  const n = pts.length, rings = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], nn = nrms[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], tg = norm(sub(b, a));
+    let f = cross(nn, tg); if (dot(f, mouthDir) < 0) f = scale(f, -1); f = norm(f);
+    const up = scale(nn, 0.55), bk = scale(f, -0.9), fr = scale(f, 0.6), dn = add(bot[i], scale(nn, 0.05));
+    const c0 = add(add(p, up), bk), c1 = add(add(p, up), fr), c2 = add(dn, fr), c3 = add(dn, bk);
+    const nTop = nn, nFr = f, nBk = scale(f, -1), nBot = scale(nn, -1);
+    rings.push([mb.V(c0, nTop, COL.concrete, [i * 0.3, 0]), mb.V(c1, nTop, COL.concrete, [i * 0.3, 1.5]), mb.V(c1, nFr, COL.concrete, [i * 0.3, 0]), mb.V(c2, nFr, COL.concrete, [i * 0.3, 2.2]), mb.V(c2, nBot, COL.concrete, [i * 0.3, 1.5]), mb.V(c3, nBot, COL.concrete, [i * 0.3, 0]), mb.V(c3, nBk, COL.concrete, [i * 0.3, 2.2])]);
+  }
+  for (let i = 0; i < n - 1; i++) for (let q = 0; q < 6; q++) {
+    const a = rings[i][q], b = rings[i][(q + 1) % 7], c = rings[i + 1][(q + 1) % 7], d = rings[i + 1][q];
+    quadNv(mb, 'concrete', a, b, c, d);
+  }
+  // end caps: at the foot and at the apex
+  for (const i of [0, n - 1]) { const r = rings[i], nn = i === 0 ? [0, -1, 0] : scale(mouthDir, -1); const ids = [r[0], r[1], r[3], r[4], r[5], r[6]]; let cx = 0, cy = 0, cz = 0; for (const q of ids) { const p = vidPos(mb, q); cx += p[0]; cy += p[1]; cz += p[2]; } const ctr = mb.V([cx / 6, cy / 6, cz / 6], nn, COL.concrete, [0, 0]); for (let q = 0; q < 6; q++) quadNv(mb, 'concrete', ctr, ids[q], ids[(q + 1) % 6], ids[(q + 1) % 6]); }
+  return { foot: pts[0], apex: pts[n - 1] };
+}
+// raised ridge rib along the ridge circle of one sphere pair, from local z = zA to z = zB
+function ridgeRib(mb, hall, zA, zB, step) {
+  const P = hall.pair, cs = [0, P.cy, P.cz], n = Math.max(4, Math.round(Math.abs(zB - zA) / step)), rings = [];
+  for (let i = 0; i <= n; i++) {
+    const z = zA + (zB - zA) * (i / n), y = ridgeY(P, z), r = norm([0, y - P.cy, z - P.cz]);  // radial from the ridge circle centre
+    const tg = [0, -r[2], r[1]];  // tangent in the y–z plane
+    let f = cross(r, tg); if (f[0] < 0) f = scale(f, -1); f = norm(f);  // = +x
+    const p = [0, y, z], up = add(p, scale(r, 0.7)), dn = add(p, scale(r, -SHELL_T - 0.3));
+    const c0 = add(up, scale(f, -0.75)), c1 = add(up, scale(f, 0.75)), c2 = add(dn, scale(f, 0.75)), c3 = add(dn, scale(f, -0.75));
+    const W = hall.frame, WN = hall.frameN, u = i * step;
+    rings.push([mb.V(W(c0), WN(r), COL.concrete, [u, 0]), mb.V(W(c1), WN(r), COL.concrete, [u, 1.5]), mb.V(W(c1), WN(f), COL.concrete, [u, 0]), mb.V(W(c2), WN(f), COL.concrete, [u, 2.2]), mb.V(W(c2), WN(scale(r, -1)), COL.concrete, [u, 1.5]), mb.V(W(c3), WN(scale(r, -1)), COL.concrete, [u, 0]), mb.V(W(c3), WN(scale(f, -1)), COL.concrete, [u, 2.2]), mb.V(W(c0), WN(scale(f, -1)), COL.concrete, [u, 0])]);
+  }
+  for (let i = 0; i < n; i++) for (let q = 0; q < 7; q++) { const a = rings[i][q], b = rings[i][(q + 1) % 8], c = rings[i + 1][(q + 1) % 8], d = rings[i + 1][q]; quadNv(mb, 'concrete', a, b, c, d); }
+  for (const i of [0, n]) { const r = rings[i], nn = i === 0 ? [0, 0, -1] : [0, 0, 1], zc = i === 0 ? zA : zB, ctr = mb.V(hall.frame([0, ridgeY(P, zc), zc]), hall.frameN(nn), COL.concrete, [0, 0]); for (let q = 0; q < 7; q++) quadNv(mb, 'concrete', ctr, r[q], r[(q + 1) % 7], r[(q + 1) % 7]); }
+}
+// recessed amber glass filling the inner arch at the vertical station zg
+function glassWall(mb, hall, zg) {
+  const P = hall.pair, R = SPHERE_R - SHELL_T, e = P.e, cy = P.cy, cz = P.cz, r = Math.sqrt(Math.max(1, R * R - (zg - cz) * (zg - cz)));
+  const thB = Math.asin(clamp(-cy / r, -1, 1)), thR = Math.acos(clamp(e / r, -1, 1)), N = 18, poly = [];
+  for (let i = 0; i <= N; i++) { const th = thB + (thR - thB) * (i / N); poly.push([-e + r * Math.cos(th), cy + r * Math.sin(th)]); }
+  for (let i = N - 1; i >= 0; i--) { const th = thB + (thR - thB) * (i / N); poly.push([e - r * Math.cos(th), cy + r * Math.sin(th)]); }
+  const W = hall.frame, n = hall.frameN([0, 0, 1]), ccw = ensureCCW(poly), tris = triangulate(ccw);
+  const ids = ccw.map(p => mb.V(W([p[0], p[1], zg]), n, COL.glass, [p[0] * 0.1, p[1] * 0.1]));
+  for (const t of tris) { const a = ccw[t[0]], b = ccw[t[1]], c = ccw[t[2]]; const g = cross(sub([b[0], b[1], 0], [a[0], a[1], 0]), sub([c[0], c[1], 0], [a[0], a[1], 0])); if (g[2] > 0) mb.face('glass', ids[t[0]], ids[t[1]], ids[t[2]]); else mb.face('glass', ids[t[0]], ids[t[2]], ids[t[1]]); }
+  // mullion frames: a thin dark frame along the glass outline and the sill
+  return { apex: W([0, cy + Math.sqrt(Math.max(0, r * r - e * e)), zg]), feet: [W([poly[0][0], 0, zg]), W([poly[poly.length - 1][0], 0, zg])] };
+}
+// a complete hall: bands (south → north), rims, ridge, glass, springing blocks; optional south-facing shell with its own glass
+function buildHall(mb, hall) {
+  let apexY = 0;
+  for (let k = 0; k < hall.bands.length; k++) for (const s of [1, -1]) {
+    const band = buildBand(mb, hall, k, s), rim = mouthRim(mb, band, s, hall.mouthDir);
+    apexY = Math.max(apexY, rim.apex[1]);
+    if (k === hall.bands.length - 1) {  // the big mouth: springing block at the foot
+      const f = rim.foot, bx = Math.round(f[0]), bz = Math.round(f[2]); box(mb, 'concrete', f[0], f[2], 3.2, 3.2, hall.yP - 0.5, hall.yP + 3.0, COL.concrete, hall.rot, true, false, 1);
+    }
+  }
+  ridgeRib(mb, hall, hall.zBack + 3, 0.4, 1.5);
+  const g = glassWall(mb, hall, hall.glassZ); apexY = Math.max(apexY, g.apex[1]);
+  if (hall.south) {
+    const S = hall.south; const sh = makeHall({ x0: hall.x0, z0: S.z, yP: hall.yP, rot: hall.rot + PI, H: S.H, w: S.w, L: S.L, pair: S, bandZ: [0], taus: [S.tau], zBack: -S.L + 3, glassZ: -S.recess });
+    for (const s of [1, -1]) { const band = buildBand(mb, sh, 0, s), rim = mouthRim(mb, band, s, sh.mouthDir); apexY = Math.max(apexY, rim.apex[1]); const f = rim.foot; box(mb, 'concrete', f[0], f[2], 3.2, 3.2, hall.yP - 0.5, hall.yP + 3.0, COL.concrete, hall.rot, true, false, 1); }
+    ridgeRib(mb, sh, -S.L + 5, 0.4, 1.5);
+    const gs = glassWall(mb, sh, sh.glassZ); apexY = Math.max(apexY, gs.apex[1]);
+    hall.southHall = sh;
+  }
+  hall.apexY = apexY;
+  return apexY;
+}
+
+// ---------------------------------------------------------------- site constants (x east, z north, y up; one unit ≈ one metre)
+const BASE_X = 230, BASE_Z0 = -250, BASE_Z1 = 250, BASE_R = 40, BASE_BOTTOM = -36, NC = 12;
+const WATER_Y = -0.4, BED_Y = -3.2, RIM_W = 3.5, FLOOR_Y = BASE_BOTTOM;
+const WALK_Y = 4, PODIUM_Y = 10, QUAY_Y = 3, LANDING_Y = 1.6;
+const RISE = 0.5;
+const STEPS = { x0: -56, x1: -44, z0: -40, z1: 20, n: 12 };      // Monumental Steps: rise east onto the podium
+const NSTEPS = { z0: 36, z1: 48, x0: -30, x1: 60, n: 12 };       // northern broad stairs: descend north to the walk
+const HEADLAND = [[-16, -246.5], [-22, -215], [-44, -190], [-62, -160], [-72, -120], [-70, -90], [-64, -60], [-64, -20], [-66, 20], [-70, 44], [-58, 60], [-30, 72], [0, 76], [26, 72], [52, 62], [72, 50], [92, 38], [112, 24], [128, 8], [134, -20], [134, -60], [124, -90], [140, -120], [170, -150], [195, -185], [206, -246.5]];
+const PODIUM = [[-44, -72], [124, -72], [124, 12], [72, 36], [-44, 36]];
+const GARDEN = [[20, -246.5], [206, -246.5], [195, -185], [170, -150], [140, -120], [130, -131], [20, -131]];
+const GATE = { x0: 84, x1: 96, z: -131 };
+const QUAY = [[-226.5, -246.5], [-196, -246.5], [-196, -60], [-206, -30], [-226.5, -20]];
+const LANDING = { x0: -74, x1: -64, z0: -22, z1: 22 };
+const COL = {
+  ivory: lin([0.90, 0.88, 0.83]), groove: lin([0.58, 0.55, 0.50]), low: lin([0.78, 0.75, 0.70]), floor: lin([0.90, 0.86, 0.78]), bed: lin([0.10, 0.19, 0.19]),
+  shell: lin([0.96, 0.95, 0.92]), shellIn: lin([0.88, 0.85, 0.79]), concrete: lin([0.80, 0.78, 0.73]), glass: lin([0.30, 0.20, 0.08]),
+  pave: lin([0.70, 0.62, 0.56]), granite: lin([0.66, 0.46, 0.38]), graniteDark: lin([0.56, 0.38, 0.31]), seawall: lin([0.72, 0.67, 0.58]), coping: lin([0.78, 0.74, 0.66]),
+  lawn: lin([0.26, 0.40, 0.13]), path: lin([0.74, 0.66, 0.55]), trunk: lin([0.32, 0.24, 0.16]), broad: lin([0.17, 0.30, 0.11]), broadLight: lin([0.24, 0.36, 0.13]),
+  lampDark: lin([0.14, 0.14, 0.13]), lamp: lin([0.96, 0.92, 0.82]), dark: lin([0.10, 0.10, 0.10]), steel: lin([0.62, 0.63, 0.64]), wood: lin([0.52, 0.38, 0.22]), white: lin([0.95, 0.95, 0.94]),
+  hullWhite: lin([0.92, 0.92, 0.89]), hullBlue: lin([0.10, 0.22, 0.42]), rubber: lin([0.08, 0.08, 0.08]), rope: lin([0.78, 0.70, 0.52]), ferryGreen: lin([0.05, 0.35, 0.25]), ferryYellow: lin([0.95, 0.75, 0.15]),
+  skin: lin([0.70, 0.52, 0.40]), hair: lin([0.12, 0.09, 0.07]), gull: lin([0.92, 0.92, 0.93]), gullTip: lin([0.25, 0.25, 0.27]),
+};
+const SHIRTS = [[0.92, 0.92, 0.95], [0.85, 0.2, 0.2], [0.2, 0.35, 0.7], [0.95, 0.85, 0.4], [0.3, 0.6, 0.35], [0.9, 0.5, 0.2], [0.75, 0.3, 0.5], [0.25, 0.25, 0.3], [0.95, 0.6, 0.65], [0.6, 0.7, 0.85], [0.98, 0.98, 0.98], [0.5, 0.4, 0.6], [0.95, 0.75, 0.3], [0.4, 0.55, 0.55]].map(c => lin(c));
+// the three shell groups (all from SPHERE_R)
+const HALLS = [
+  makeHall({ name: 'concert', x0: -14, z0: 0, yP: PODIUM_Y, H: 62, w: 28, L: 70, beta: -10, bandZ: [-38, -20, 0], taus: [3, 6, 10], zBack: -60.8, glassZ: -3,
+    south: Object.assign(shellPair(46, 24, 28), { z: -64, tau: 8, recess: 3 }) }),
+  makeHall({ name: 'theatre', x0: 42, z0: -4, yP: PODIUM_Y, H: 52, w: 22, L: 62, beta: -10, bandZ: [-36, -18, 0], taus: [2, 5, 7], zBack: -52.8, glassZ: -2.8,
+    south: Object.assign(shellPair(40, 21, 25), { z: -58, tau: 6, recess: 3 }) }),
+  makeHall({ name: 'restaurant', x0: 92, z0: -50, yP: PODIUM_Y, rot: 225 * DEG, H: 24, w: 13, L: 28, bandZ: [-18, -9, 0], taus: [4, 8, 14], zBack: -26.5, glassZ: -2.5 }),
+];
+// ---------------------------------------------------------------- ground height shared by geometry, feet and fixtures (null over water)
+function inRect(x, z, r) { return x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1; }
+function groundY(x, z) {
+  if (pointInPoly([x, z], PODIUM)) return PODIUM_Y;
+  if (inRect(x, z, STEPS)) return WALK_Y + Math.min(STEPS.n, Math.floor((x - STEPS.x0) / (STEPS.x1 - STEPS.x0) * STEPS.n) + 1) * RISE;
+  if (inRect(x, z, NSTEPS)) return PODIUM_Y - Math.min(NSTEPS.n, Math.floor((z - NSTEPS.z0) / (NSTEPS.z1 - NSTEPS.z0) * NSTEPS.n) + 1) * RISE;
+  if (pointInPoly([x, z], HEADLAND)) return WALK_Y;
+  if (pointInPoly([x, z], QUAY)) return QUAY_Y;
+  return null;
+}
+// ---------------------------------------------------------------- rounded-rectangle outline (CCW in x–z), with an outward offset
+function baseOutline(off) {
+  const pts = [], X = BASE_X + off, Z0 = BASE_Z0 - off, Z1 = BASE_Z1 + off, R = BASE_R + off, arc = (cx, cz, a0, a1) => { for (let k = 1; k <= NC; k++) { const a = (a0 + (a1 - a0) * k / NC) * DEG; pts.push([cx + R * Math.cos(a), cz + R * Math.sin(a)]); } };
+  pts.push([-(X - R), Z0]); pts.push([X - R, Z0]); arc(X - R, Z0 + R, -90, 0); pts.push([X, Z1 - R]); arc(X - R, Z1 - R, 0, 90); pts.push([-(X - R), Z1]); arc(-(X - R), Z1 - R, 90, 180); pts.push([-X, Z0 + R]); arc(-(X - R), Z0 + R, 180, 270);
+  return pts;
+}
+// ---------------------------------------------------------------- the display base: one watertight solid (rim, side layers, underside) around the harbour bed
+function buildBase(mb) {
+  const ol = baseOutline(0), n = ol.length, inn = baseOutline(-RIM_W);
+  const nn = curveNormals(ol), us = [0]; for (let i = 0; i < n; i++) { const a = ol[i], b = ol[(i + 1) % n]; us.push(us[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const R0 = ol.map(p => mb.V([p[0], 0, p[1]], [0, 1, 0], COL.ivory, [0, 0]));
+  const R1 = inn.map((p, i) => mb.V([p[0], 0, p[1]], [0, 1, 0], COL.ivory, [0, 0]));
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; mb.face('plinth', R0[i], R0[j], R1[j]); mb.face('plinth', R0[i], R1[j], R1[i]); }
+  // inner wall of the rim down to the bed (hard 90° edge at the rim: own vertices, inward normals)
+  const P0 = inn.map(p => [p[0], 0, p[1]]), P2 = inn.map(p => [p[0], BED_Y, p[1]]);
+  for (let i = 0; i < n; i++) { const i1 = (i + 1) % n; const a = P0[i], b = P0[i1], d = P2[i], c = P2[i1];
+    const N = norm(cross(sub(d, a), sub(b, a)));  // inward for a CCW outline
+    mb.quad('seawall', a, d, c, b, N, COL.seawall, [[us[i] * 0.1, 0], [us[i] * 0.1, 3.2], [us[i1] * 0.1, 3.2], [us[i1] * 0.1, 0]]); }
+  // side layers from the rim edge down to the underside
+  const prof = [[0, 0], [0, -7], [0.7, -7.7], [0.7, -8.6], [0, -9.3], [0, -33], [0.9, -34.2], [0, BASE_BOTTOM]];
+  const groups = ['plinth', 'plinth', 'plinthGroove', 'plinthGroove', 'plinthLow', 'plinthLow', 'plinthLow'], cols = [COL.ivory, COL.ivory, COL.groove, COL.groove, COL.low, COL.low, COL.low];
+  let prev = R0, v0 = 0;
+  for (let j = 0; j < 7; j++) {
+    const A = prof[j], B = prof[j + 1], dO = B[0] - A[0], dY = B[1] - A[1], dl = Math.hypot(dO, dY);
+    const cur = ol.map((p, i) => mb.V([p[0] + nn[i][0] * B[0], B[1], p[1] + nn[i][1] * B[0]], norm([-dY * nn[i][0], dO, -dY * nn[i][1]]), cols[j], [us[i] * 0.1, (v0 + dl) * 0.1]));
+    for (let i = 0; i < n; i++) { const i1 = (i + 1) % n; mb.face(groups[j], prev[i], prev[i1], cur[i1]); mb.face(groups[j], prev[i], cur[i1], cur[i]); }
+    prev = cur; v0 += dl;
+  }
+  const poly = ol.map(p => [p[0], p[1]]); for (const t of triangulate(ensureCCW(poly))) mb.face('plinthLow', prev[t[0]], prev[t[2]], prev[t[1]]);
+  // harbour bed at the bottom of the inner wall (own ring, facing up)
+  const RB = inn.map(p => mb.V([p[0], BED_Y, p[1]], [0, 1, 0], COL.bed, [0, 0]));
+  const bp = inn.map(p => [p[0], p[1]]); for (const t of triangulate(ensureCCW(bp))) mb.face('bed', RB[t[0]], RB[t[2]], RB[t[1]]);
+  // studio floor: warm off-white, only outside the footprint
+  const F = 6000; mb.quad('floor', [-F, FLOOR_Y, -F], [-F, FLOOR_Y, F], [F, FLOOR_Y, F], [F, FLOOR_Y, -F], [0, 1, 0], COL.floor, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+  return { ol, inn, nn };
+}
+
+// ---------------------------------------------------------------- land polygon solid: seawall from below the bed, coping lip with an overhang, top cap
+function landSolid(mb, poly, yTop, capGroup, capCol, lip) {
+  const p = ensureCCW(poly), nn = curveNormals(p);
+  extrudeWalls(mb, 'seawall', p, BED_Y - 0.8, yTop + 0.05, COL.seawall, 0);
+  if (lip) sweepProfile(mb, p, nn, [{ o: -1.2, y: yTop, g: 'coping', c: COL.coping }, { o: -1.2, y: yTop + 0.5 }, { o: 0.4, y: yTop + 0.5 }, { o: 0.4, y: yTop + 0.3 }, { o: 0, y: yTop + 0.05 }], 1);
+  const tris = triangulate(p);
+  for (const t of tris) { const a = p[t[0]], b = p[t[1]], c = p[t[2]]; mb.tri(capGroup, [a[0], yTop, a[1]], [c[0], yTop, c[1]], [b[0], yTop, b[1]], [0, 1, 0], capCol, [[a[0] * 0.1, a[1] * 0.1], [c[0] * 0.1, c[1] * 0.1], [b[0] * 0.1, b[1] * 0.1]]); }
+}
+// slab over a polygon (lawn beds etc.), sides in the side colour
+function polySlab(mb, poly, y0, y1, gTop, gSide, colTop, colSide) {
+  const p = ensureCCW(poly); extrudeWalls(mb, gSide, p, y0, y1, colSide, 0);
+  for (const t of triangulate(p)) { const a = p[t[0]], b = p[t[1]], c = p[t[2]]; mb.tri(gTop, [a[0], y1, a[1]], [c[0], y1, c[1]], [b[0], y1, b[1]], [0, 1, 0], colTop, [[a[0] * 0.1, a[1] * 0.1], [c[0] * 0.1, c[1] * 0.1], [b[0] * 0.1, b[1] * 0.1]]); }
+}
+// podium walls with a per-point [offset, height] profile (same level count); hard edges, explicit end caps where the ledge stops
+function steppedSolid(mb, poly, profs, groups, cols, capGroup, capCol, capFilter) {
+  const p = ensureCCW(poly), n = p.length, nn = curveNormals(p), us = [0];
+  for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; us.push(us[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const L = profs[0].length, P = (k, lvl) => { const q = p[k], pr = profs[k], o = pr[lvl][0]; return [q[0] + nn[k][0] * o, pr[lvl][1], q[1] + nn[k][1] * o]; };
+  const nrmOf = (k, j) => { const A = profs[k][j], B = profs[k][j + 1], dO = B[0] - A[0], dY = B[1] - A[1]; return [-dY * nn[k][0], dO, -dY * nn[k][1]]; };
+  for (let j = 0; j < L - 1; j++) {
+    let v0 = 0; for (let q = 0; q < j; q++) v0 += Math.hypot(profs[0][q + 1][0] - profs[0][q][0], profs[0][q + 1][1] - profs[0][q][1]);
+    const dl = Math.hypot(profs[0][j + 1][0] - profs[0][j][0], profs[0][j + 1][1] - profs[0][j][1]);
+    for (let i = 0; i < n; i++) {
+      const i1 = (i + 1) % n, len = Math.hypot(p[i1][0] - p[i][0], p[i1][1] - p[i][1]);
+      if (len < 1e-6) {  // end cap of the ledge: faces along the direction of travel
+        const ip = (i + n - 1) % n, i2 = (i1 + 1) % n, N = norm([p[i2][0] - p[ip][0], 0, p[i2][1] - p[ip][1]]);
+        mb.quadN(groups[j], P(i, j), P(i, j + 1), P(i1, j + 1), P(i1, j), N, cols[j], [[0, v0 * 0.1], [0, (v0 + dl) * 0.1], [1.5 * 0.1, (v0 + dl) * 0.1], [1.5 * 0.1, v0 * 0.1]]); continue; }
+      const N = norm(add(nrmOf(i, j), nrmOf(i1, j)));
+      mb.quadN(groups[j], P(i, j), P(i1, j), P(i1, j + 1), P(i, j + 1), N, cols[j], [[us[i] * 0.1, v0 * 0.1], [us[i1] * 0.1, v0 * 0.1], [us[i1] * 0.1, (v0 + dl) * 0.1], [us[i] * 0.1, (v0 + dl) * 0.1]]);
+    }
+  }
+  const ring = p.map(q => mb.V([q[0], profs[0][0][1], q[1]], [0, 1, 0], capCol, [q[0] * 0.1, q[1] * 0.1]));
+  for (const t of triangulate(p)) { const a = p[t[0]], b = p[t[1]], c = p[t[2]]; const g = capFilter ? capFilter((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3) : capGroup; mb.face(g, ring[t[0]], ring[t[2]], ring[t[1]]); }
+}
+function buildPodium(mb) {
+  const STEP = [[0, PODIUM_Y], [0, 7.5], [1.5, 7.5], [1.5, WALK_Y]], PLAIN = [[0, PODIUM_Y], [0, 8.5], [0, 6], [0, WALK_Y]];
+  const S = { x0: -44, x1: 124, z0: -72, z1: 12 };
+  void S;
+  // CCW outline with doubled points where the stairs replace the stepped wall
+  const pts = [[-44, -72], [124, -72], [124, 12], [72, 36], [60, 36, 1], [60, 36, 0], [-30, 36, 0], [-30, 36, 1], [-44, 36], [-44, 20, 1], [-44, 20, 0], [-44, -40, 0], [-44, -40, 1]];
+  const profs = pts.map(q => q[2] ? STEP : PLAIN), poly = pts.map(q => [q[0], q[1]]);
+  steppedSolid(mb, poly, profs, ['granite', 'granite', 'granite'], [COL.granite, COL.granite, COL.graniteDark], 'granite', COL.granite);
+  // Monumental Steps: long continuous flight from the forecourt landing up to the podium, broad at both ends
+  const d = (STEPS.x1 - STEPS.x0) / STEPS.n;
+  for (let k = 0; k < STEPS.n; k++) slab(mb, 'granite', STEPS.x0 + k * d, STEPS.z0, STEPS.x1, STEPS.z1, WALK_Y, WALK_Y + (k + 1) * RISE, COL.granite);
+  // low cheek walls either side of the flight
+  for (const z of [STEPS.z0 - 0.6, STEPS.z1 + 0.6]) { for (let k = 0; k < STEPS.n; k++) slab(mb, 'coping', STEPS.x0 + k * d, z - 0.6, STEPS.x1, z + 0.6, WALK_Y, WALK_Y + (k + 1) * RISE + 0.4, COL.coping); }
+  // northern broad stairs down to the harbour walk
+  const dz = (NSTEPS.z1 - NSTEPS.z0) / NSTEPS.n;
+  for (let k = 0; k < NSTEPS.n; k++) slab(mb, 'granite', NSTEPS.x0, NSTEPS.z0, NSTEPS.x1, NSTEPS.z0 + (k + 1) * dz, WALK_Y, PODIUM_Y - (k + 1) * RISE, COL.granite);
+  for (const x of [NSTEPS.x0 - 0.6, NSTEPS.x1 + 0.6]) slab(mb, 'coping', x - 0.6, NSTEPS.z0, x + 0.6, NSTEPS.z1, WALK_Y, PODIUM_Y + 0.4, COL.coping);
+  // parapet along the podium's north terrace edge outside the stairs
+  for (const [a, b] of [[[-44, 36], [-30, 36]], [[60, 36], [72, 36]]]) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); box(mb, 'coping', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, L, 0.8, PODIUM_Y, PODIUM_Y + 1.1, COL.coping, 0, true, false, 1); }
+}
+function pathSlab(mb, pts, w, y0, y1, g, col) {
+  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); box(mb, g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, L + w * 0.4, w, y0, y1, col, Math.atan2(b[1] - a[1], b[0] - a[0]), true, false, 1); }
+}
+const GARDEN_PATHS = [
+  [[90, -131], [96, -160], [110, -185], [125, -205], [135, -246]],
+  [[96, -160], [70, -180], [50, -205], [40, -246]],
+  [[110, -185], [150, -195], [180, -215], [195, -246]],
+  [[110, -185], [118, -215], [110, -246]],
+];
+function buildGarden(mb, lampList) {
+  polySlab(mb, GARDEN, WALK_Y, WALK_Y + 0.15, 'lawn', 'coping', COL.lawn, COL.coping);
+  for (const p of GARDEN_PATHS) pathSlab(mb, p, 5, WALK_Y + 0.02, WALK_Y + 0.18, 'path', COL.path);
+  // garden wall with the Opera House gate
+  for (const [a, b] of [[20, GATE.x0], [GATE.x1, 130]]) { slab(mb, 'granite', a, GATE.z - 0.6, b, GATE.z + 0.6, WALK_Y, WALK_Y + 2.6, COL.granite); slab(mb, 'coping', a - 0.1, GATE.z - 0.75, b + 0.1, GATE.z + 0.75, WALK_Y + 2.6, WALK_Y + 2.95, COL.coping); }
+  for (const x of [GATE.x0, GATE.x1]) { box(mb, 'granite', x, GATE.z, 2.2, 2.2, WALK_Y, WALK_Y + 4.2, COL.granite, 0, true, true, 1); box(mb, 'coping', x, GATE.z, 2.7, 2.7, WALK_Y + 4.2, WALK_Y + 4.6, COL.coping, 0, true, true, 1); }
+  // open iron gate leaves swung into the garden
+  for (const s of [-1, 1]) { const hx = s < 0 ? GATE.x0 + 1.1 : GATE.x1 - 1.1; box(mb, 'dark', hx + s * 2.2, GATE.z - 4.6, 0.12, 4.6, WALK_Y + 0.3, WALK_Y + 3.0, COL.dark, 0, false, false, 1); }
+  // benches on the forecourt and the north walk
+  for (const [x, z, r] of [[-20, -80, PI], [20, -80, PI], [60, -80, PI], [-10, 58, 0], [12, 58, 0], [34, 58, 0], [100, -140, 2.4], [126, -190, -0.6]]) {
+    box(mb, 'wood', x, z, 2.4, 0.6, WALK_Y + 0.45, WALK_Y + 0.52, COL.wood, r, true, false, 1); box(mb, 'wood', x, z, 2.4, 0.1, WALK_Y + 0.55, WALK_Y + 1.05, COL.wood, r, true, false, 1);
+    for (const s of [-1, 1]) box(mb, 'dark', x + Math.cos(r) * s * 1.0, z + Math.sin(r) * s * 1.0, 0.1, 0.5, WALK_Y, WALK_Y + 0.45, COL.dark, r, false, false, 1); }
+  // lamp posts along the forecourt, the west and north walks and the garden paths
+  for (let x = -30; x <= 110; x += 20) lampPost(mb, x, -76, WALK_Y, 4.2, lampList);
+  for (let z = -60; z <= 40; z += 20) lampPost(mb, -62.2, z, WALK_Y, 4.2, lampList);
+  for (let x = -36; x <= 60; x += 24) lampPost(mb, x, 59.5, WALK_Y, 4.2, lampList);
+  for (const [x, z] of [[86, -146], [109, -172], [74, -172], [66, -196], [130, -200], [172, -203], [150, -140]]) lampPost(mb, x, z, WALK_Y + 0.15, 3.8, lampList);
+}
+function lampPost(mb, x, z, y, h, lampList) {
+  cyl(mb, 'lampDark', x, z, y, y + h, 0.12, 0.09, 8, COL.lampDark, false, false);
+  box(mb, 'lamp', x, z, 0.5, 0.5, y + h, y + h + 0.5, COL.lamp, 0, false, false);
+  box(mb, 'lampDark', x, z, 0.64, 0.64, y + h + 0.5, y + h + 0.58, COL.lampDark, 0, true, true);
+  if (lampList) lampList.push([x, y + h + 0.25, z, 0.9]);
+}
+// ---------------------------------------------------------------- planting: broad-canopied figs (noise-displaced canopies), every tree seeded
+function canopyPoint(cx, cy, cz, rx, ry, rz, seed, th, ph) {  // th: azimuth, ph: elevation from the equator
+  const dx = Math.cos(ph) * Math.cos(th), dy = Math.sin(ph), dz = Math.cos(ph) * Math.sin(th);
+  const n = 0.6 * vnoise(dx * 2.8 + seed * 0.37, dy * 2.8 + dz * 2.1 + seed * 0.11) + 0.4 * vnoise(dz * 3.7 - seed * 0.23, dx * 2.2 + dy * 1.9 + seed * 0.05);
+  const k = 1 + 0.55 * (n - 0.5) * (0.5 + 0.5 * Math.abs(dy));
+  return [cx + dx * rx * k, cy + dy * ry * k, cz + dz * rz * k];
+}
+function broadleaf(mb, x, z, h, seed, wide) {
+  const s = h / 10, r = mulberry32(seed), w = wide || 1, cy = 5.6 * s, rx = 6.4 * s * w, ry = 4.6 * s, rz = 5.8 * s * w;
+  cyl(mb, 'trunk', x, z, 0, 4.6 * s, 0.6 * s, 0.46 * s, 7, COL.trunk, true, false);
+  for (let i = 0; i < 4; i++) { const a = r() * TAU; limb(mb, 'trunk', [x, 3.4 * s, z], [x + Math.cos(a) * 3.2 * s * w, cy - 0.4 * s, z + Math.sin(a) * 3.2 * s * w], 0.24 * s, 0.13 * s, 5, COL.trunk); }
+  const NT = 18, NP = 9, grid = [];
+  for (let j = 0; j <= NP; j++) { const ph = -0.55 + (1.62 + 0.55) * j / NP, row = []; for (let i = 0; i < NT; i++) { const th = i / NT * TAU; const p = canopyPoint(x, cy, z, rx, ry, rz, seed, th, ph), e = 0.01;
+    const pu = sub(canopyPoint(x, cy, z, rx, ry, rz, seed, th + e, ph), p), pv = sub(canopyPoint(x, cy, z, rx, ry, rz, seed, th, ph + e), p); let n = cross(pu, pv); if (dot(n, sub(p, [x, cy - 0.4 * s, z])) < 0) n = scale(n, -1);
+    row.push(mb.V(p, norm(n), COL.broad, [i / NT * 6, j / NP * 3])); } grid.push(row); }
+  for (let j = 0; j < NP; j++) for (let i = 0; i < NT; i++) { const i1 = (i + 1) % NT; quadNv(mb, 'broadleaf', grid[j][i], grid[j][i1], grid[j + 1][i1], grid[j + 1][i]); }
+  const cb = mb.V([x, cy - ry * 0.35, z], [0, -1, 0], COL.broad, [0, 0]); for (let i = 0; i < NT; i++) quadNv(mb, 'broadleaf', cb, grid[0][(i + 1) % NT], grid[0][i], grid[0][i]);
+}
+function buildTrees(mb) {
+  let seed = 7000; const T = [];
+  for (const [x, z, h, w] of [[60, -150, 15, 1.25], [130, -145, 16, 1.3], [170, -170, 14, 1.2], [55, -225, 13, 1.2], [95, -215, 16, 1.3], [150, -230, 15, 1.25], [185, -200, 13, 1.2], [35, -190, 12, 1.15], [120, -120, 11, 1.1], [160, -125, 12, 1.15], [80, -235, 14, 1.2], [200, -240, 12, 1.2], [30, -235, 13, 1.2], [40, -150, 11, 1.1]]) T.push([x, z, h, w]);
+  for (let z = -240; z <= -60; z += 22) T.push([212 + (hash2i(seed, 1) - 0.5) * 6, z + (hash2i(seed, 2) - 0.5) * 8, 11 + hash2i(seed, 3) * 4, 1.2]), seed++;
+  for (const [x, z] of [[-212, -200], [-212, -160], [-212, -120], [-212, -80]]) T.push([x + (hash2i(seed, 1) - 0.5) * 4, z, 9 + hash2i(seed, 3) * 3, 1.1]), seed++;
+  for (const [x, z, h, w] of T) broadleaf(mb, x + (hash2i(seed, 4) - 0.5) * 4, z + (hash2i(seed, 5) - 0.5) * 4, h, seed++, w);
+  return T.length;
+}
+// ---------------------------------------------------------------- Circular Quay shore, ferry, service landing, quay furniture
+function buildQuay(mb) {
+  landSolid(mb, QUAY, QUAY_Y, 'pave', COL.pave, true);
+  // a Sydney harbour ferry alongside the quay
+  const fx = -201.5, fz = -120, hull = ensureCCW([[0, 15], [4.4, 10], [5, -10], [0, -15], [-5, -10], [-4.4, 10]].map(p => [p[0] + fx, p[1] + fz]));
+  extrudeWalls(mb, 'ferryGreen', hull, -1.2, 2.2, COL.ferryGreen, 0); extrudeWalls(mb, 'ferryYellow', hull, 2.2, 2.9, COL.ferryYellow, 0);
+  capUp(mb, 'white', hull, triangulate(hull), 2.9, COL.white, q => [q[0] * 0.1, q[1] * 0.1]);
+  box(mb, 'white', fx, fz, 7.5, 20, 2.9, 5.6, COL.white, 0, true, true, 1); box(mb, 'ferryGreen', fx, fz, 7.7, 20.2, 4.2, 4.5, COL.ferryGreen, 0, false, false, 1);
+  box(mb, 'white', fx, fz - 1, 6.4, 12, 5.6, 6.3, COL.white, 0, true, true, 1); box(mb, 'ferryGreen', fx, fz - 1, 6.6, 12.2, 6.3, 6.5, COL.ferryGreen, 0, true, false, 1);
+  box(mb, 'white', fx, fz + 3, 4.2, 4.2, 6.5, 8.3, COL.white, 0, true, true, 1); cyl(mb, 'steel', fx, fz - 2, 6.5, 10.5, 0.12, 0.08, 6, COL.steel, true, false);
+  // wharf bollards and a small ticket kiosk on the quay
+  for (let z = -230; z <= -80; z += 30) cyl(mb, 'lampDark', -198, z, QUAY_Y, QUAY_Y + 0.8, 0.3, 0.26, 8, COL.lampDark, true, false);
+  box(mb, 'white', -212, -150, 6, 5, QUAY_Y, QUAY_Y + 3.2, COL.white, 0, true, true, 1); box(mb, 'ferryYellow', -212, -150, 6.6, 5.6, QUAY_Y + 3.2, QUAY_Y + 3.6, COL.ferryYellow, 0, true, true, 1);
+}
+function cleat(mb, x, y, z, rot) {
+  box(mb, 'steel', x, z, 0.9, 0.22, y, y + 0.12, COL.steel, rot, true, false, 1);
+  const c = Math.cos(rot), s = Math.sin(rot); for (const e of [-1, 1]) box(mb, 'steel', x + c * e * 0.3, z + s * e * 0.3, 0.22, 0.5, y + 0.12, y + 0.42, COL.steel, rot, true, true, 1);
+}
+function buildLanding(mb) {
+  slab(mb, 'coping', LANDING.x0, LANDING.z0, LANDING.x1, LANDING.z1, LANDING_Y - 0.3, LANDING_Y, COL.coping, true, true);
+  for (const z of [-18, -8, 2, 12, 20]) for (const x of [-71, -66]) cyl(mb, 'dark', x, z, BED_Y - 0.5, LANDING_Y - 0.3, 0.35, 0.35, 8, COL.dark, false, false);
+  // cross bracing under the deck
+  for (const z of [-18, 20]) limb(mb, 'dark', [-71, BED_Y + 0.3, z], [-66, LANDING_Y - 0.4, z], 0.12, 0.12, 6, COL.dark);
+  // railing along the north and south edges and the outer corners
+  for (const z of [LANDING.z0 + 0.4, LANDING.z1 - 0.4]) { for (let x = LANDING.x0 + 0.5; x <= LANDING.x1 - 0.3; x += 4.9) cyl(mb, 'steel', x, z, LANDING_Y, LANDING_Y + 1.1, 0.05, 0.05, 6, COL.steel, false, false);
+    limb(mb, 'steel', [LANDING.x0 + 0.5, LANDING_Y + 1.1, z], [LANDING.x1 - 0.3, LANDING_Y + 1.1, z], 0.05, 0.05, 6, COL.steel); limb(mb, 'steel', [LANDING.x0 + 0.5, LANDING_Y + 0.6, z], [LANDING.x1 - 0.3, LANDING_Y + 0.6, z], 0.04, 0.04, 6, COL.steel); }
+  // ladder from the walk down to the landing, against the seawall
+  for (const dz of [-0.3, 0.3]) cyl(mb, 'steel', -64.4, -32 + dz, LANDING_Y, WALK_Y + 1.0, 0.06, 0.06, 6, COL.steel, true, false);
+  for (let y = LANDING_Y + 0.3; y < WALK_Y + 0.9; y += 0.38) limb(mb, 'steel', [-64.4, y, -32.3], [-64.4, y, -31.7], 0.04, 0.04, 6, COL.steel);
+  // fender beam along the landing's outer face on its own piles: what the tender's fenders press against
+  for (const z of [-20, -10, 0, 10, 20]) cyl(mb, 'dark', -74.2, z, BED_Y - 0.5, 1.0, 0.3, 0.3, 8, COL.dark, true, false);
+  slab(mb, 'wood', -75.05, -22, -74.45, 22, -0.1, 0.75, COL.wood, true, true);
+  for (const z of [-20, -10, 0, 10, 20]) limb(mb, 'dark', [-74.9, 0.9, z], [-72.5, LANDING_Y - 0.3, z], 0.12, 0.12, 6, COL.dark);
+  // quay cleats on the landing's outer edge and along the seawall coping
+  cleat(mb, LANDING.x0 + 0.6, LANDING_Y, 12, 0); cleat(mb, LANDING.x0 + 0.6, LANDING_Y, -12, 0);
+  for (const z of [-48, -34, 32, 44]) cleat(mb, -64.8, WALK_Y + 0.5, z, PI / 2);
+  // bollards on the forecourt edge
+  for (let z = -60; z <= 30; z += 18) cyl(mb, 'lampDark', -57, z, WALK_Y, WALK_Y + 1.0, 0.16, 0.13, 8, COL.lampDark, true, false);
+}
+// ---------------------------------------------------------------- the harbour: one fixed, connected water object with a per-vertex depth attribute
+function polyDist(poly, x, z) {  // signed distance to a polygon (negative inside)
+  let best = Infinity; const n = poly.length; let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) { const a = poly[j], b = poly[i]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2; t = clamp(t, 0, 1); best = Math.min(best, Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t))); }
+  return inside ? -best : best;
+}
+function waterDepth(x, z) { return Math.min(polyDist(HEADLAND, x, z), polyDist(QUAY, x, z), polyDist(PODIUM, x, z)); }
+// radial map from the bounding box onto the rounded rectangle (offset −3.7) so the grid reaches the rim wall everywhere
+function warpWater(x, z) {
+  const off = -3.7, X = BASE_X + off, Z = BASE_Z1 + off, R = BASE_R + off, Ix = X - R, Iz = Z - R, ax = Math.abs(x), az = Math.abs(z);
+  const sBBox = Math.min(ax > 1e-9 ? X / ax : Infinity, az > 1e-9 ? Z / az : Infinity), inside = s => Math.hypot(Math.max(ax * s - Ix, 0), Math.max(az * s - Iz, 0)) <= R;
+  let lo = 0, hi = sBBox * 1.5; for (let i = 0; i < 40; i++) { const m = 0.5 * (lo + hi); if (inside(m)) lo = m; else hi = m; }
+  const k = lo / sBBox; return [x * k, z * k];
+}
+function buildWater(mb) {
+  const NX = 44, NZ = 48, X = BASE_X - 3.7, Z = BASE_Z1 - 3.7, W = [0.5, 0.5, 0.5], ids = [];
+  for (let j = 0; j <= NZ; j++) { const row = []; for (let i = 0; i <= NX; i++) { const x = -X + 2 * X * i / NX, z = -Z + 2 * Z * j / NZ, p = warpWater(x, z); row.push(mb.V([p[0], WATER_Y, p[1]], [0, 1, 0], W, [p[0] * 0.02, p[1] * 0.02], clamp(waterDepth(p[0], p[1]), -40, 60))); } ids.push(row); }
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = ids[j][i], b = ids[j][i + 1], c = ids[j + 1][i + 1], d = ids[j + 1][i]; mb.face('water', a, b, c); mb.face('water', a, c, d); }
+}
+// ---------------------------------------------------------------- harbour swell and the work tender at the service landing
+// Every period divides 16 s, so the 16 s swell and the 96 s master loop share their seam; all components are phased to crest at the berth near t = 4 s.
+const WAVES = [
+  { A: 0.55, dx: 0.86, dz: 0.51, lam: 48, per: 16, d: 0.0 },
+  { A: 0.18, dx: -0.42, dz: 0.91, lam: 29, per: 8, d: 0.4 },
+  { A: 0.07, dx: 0.33, dz: -0.94, lam: 16, per: 16 / 3, d: -0.5 },
+  { A: 0.03, dx: 0.72, dz: -0.69, lam: 9, per: 4, d: 0.9 },
+  { A: 0.015, dx: -0.93, dz: 0.36, lam: 5, per: 2, d: -1.1 },
+];
+const TENDER = { x: -78.6, z: 0, L: 14, B: 4.6, yG: 0.95, draft: 1.0 };
+const WALL_X = -75.05, FENDER_L0 = 1.3, FENDER_R = 0.6, CREST_T = 4;
+const CLEATS = [[LANDING.x0 + 0.55, LANDING_Y + 0.42, 12], [LANDING.x0 + 0.55, LANDING_Y + 0.42, -12]];
+for (const w of WAVES) { w.k = TAU / w.lam; w.om = TAU / w.per; w.ph = w.om * CREST_T - w.k * (TENDER.x * w.dx + TENDER.z * w.dz) + w.d; }
+function waveH(x, z, t) { let h = 0; for (const w of WAVES) h += w.A * Math.cos(w.k * (x * w.dx - z * w.dz) - w.om * t + w.ph); return h; }  // authored z runs opposite to the shader's world z
+function waveGrad(x, z, t) { let gx = 0, gz = 0; for (const w of WAVES) { const s = -w.A * Math.sin(w.k * (x * w.dx - z * w.dz) - w.om * t + w.ph) * w.k; gx += s * w.dx; gz += -s * w.dz; } return [gx, gz]; }
+function waveGLSL() {  // the same wave family for the water shader (slope + height)
+  let s = 'vec3 waveHS(vec2 p, float t){ float h = 0.0; vec2 g = vec2(0.0);\n';
+  for (const w of WAVES) s += `  { float ph = ${w.k.toFixed(6)} * dot(p, vec2(${w.dx.toFixed(4)}, ${w.dz.toFixed(4)})) - ${w.om.toFixed(6)} * t + ${w.ph.toFixed(6)}; h += ${w.A.toFixed(4)} * cos(ph); g += ${(-w.A * w.k).toFixed(6)} * sin(ph) * vec2(${w.dx.toFixed(4)}, ${w.dz.toFixed(4)}); }\n`;
+  return s + '  return vec3(g, h); }\n';
+}
+// each line is cut just longer than its longest reach over the swell, so it keeps a little slack and never dips below the water
+const LINE_LEN = (() => { const out = []; for (let i = 0; i < 2; i++) { let dm = 0; for (let k = 0; k < 256; k++) { const p = tenderPose(k / 16), d = len(sub(tXf([[0, TENDER.yG + 0.35, 6.0], [0, TENDER.yG + 0.35, -6.4]][i], p), CLEATS[i])); dm = Math.max(dm, d); } out.push(dm + 0.18); } return out; })();
+const beamAt = z => z >= 2 ? 2.3 * Math.sqrt(Math.max(0, 1 - ((z - 2) / 5.2) ** 2)) : 2.3 - 0.4 * smoothstep(-4, -7, z);
+const draftAt = z => TENDER.draft - 0.65 * smoothstep(3, 7, z);
+function hullPoint(z, s) { const b = beamAt(z), d = draftAt(z), a = Math.abs(s); return [Math.sign(s) * b * Math.pow(a, 0.6), TENDER.yG - (TENDER.yG + d) * (1 - Math.pow(a, 1.6)), z]; }
+function hullNormal(z, s) { const e = 0.02, p = hullPoint(z, s), pz = sub(hullPoint(z + e, s), hullPoint(z - e, s)), ps = sub(hullPoint(z, s + e), hullPoint(z, s - e)); let n = cross(pz, ps); if (dot(n, sub([0, -draftAt(z) * 0.5, z], p)) > 0) n = scale(n, -1); return norm(n); }
+// rigid pose from the same wave field sampled at bow, stern and both sides
+function tenderPose(t) {
+  const hB = waveH(TENDER.x, TENDER.z + 5.5, t), hS = waveH(TENDER.x, TENDER.z - 5.5, t), hP = waveH(TENDER.x - 2.2, TENDER.z, t), hSt = waveH(TENDER.x + 2.2, TENDER.z, t);
+  const heave = 0.5 * (hB + hS), pitch = Math.atan2(hB - hS, 11), roll = -Math.atan2(hP - hSt, 4.4), sway = 0.4 * (heave / 0.55) + 0.03 * Math.sin(TAU * t / 8 + 0.7);
+  return { heave, pitch, roll, sway, hB, hS, hP, hSt };
+}
+function tXf(p, pose) { const cr = Math.cos(pose.roll), sr = Math.sin(pose.roll); const x1 = p[0] * cr - p[1] * sr, y1 = p[0] * sr + p[1] * cr; const cp = Math.cos(pose.pitch), sp = Math.sin(pose.pitch); return [x1 + TENDER.x + pose.sway, y1 * cp + p[2] * sp + WATER_Y + pose.heave, -y1 * sp + p[2] * cp + TENDER.z]; }
+function tNrm(n, pose) { const cr = Math.cos(pose.roll), sr = Math.sin(pose.roll); const x1 = n[0] * cr - n[1] * sr, y1 = n[0] * sr + n[1] * cr; const cp = Math.cos(pose.pitch), sp = Math.sin(pose.pitch); return norm([x1, y1 * cp + n[2] * sp, -y1 * sp + n[2] * cp]); }
+const tenderMB = new MB(); let tenderInfo = null;
+function buildTender(t) {
+  const mb = tenderMB; mb.v.length = 0; mb.groups.clear(); const pose = tenderPose(t);
+  const NZ = 22, NS = 12, grid = [];
+  for (let j = 0; j <= NZ; j++) { const z = -7 + 14 * j / NZ, row = []; for (let i = 0; i <= NS; i++) { const s = -1 + 2 * i / NS; row.push(mb.V(hullPoint(z, s), hullNormal(z, s), COL.hullWhite, [z * 0.2, s * 0.2])); } grid.push(row); }
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NS; i++) quadNv(mb, 'hull', grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]);
+  // boot-top stripe just above the waterline
+  for (let j = 0; j < NZ; j++) for (const sgn of [-1, 1]) { const z0 = -7 + 14 * j / NZ, z1 = -7 + 14 * (j + 1) / NZ; mb.quadN('hullBlue', hullPoint(z0, sgn * 0.985), hullPoint(z1, sgn * 0.985), hullPoint(z1, sgn * 0.9), hullPoint(z0, sgn * 0.9), hullNormal((z0 + z1) / 2, sgn * 0.95), COL.hullBlue); }
+  // deck: flat cap at the gunwale (local frame, then transformed with everything else)
+  const outline = []; for (let j = 0; j <= NZ; j++) outline.push(hullPoint(-7 + 14 * j / NZ, -1)); for (let j = NZ; j >= 0; j--) outline.push(hullPoint(-7 + 14 * j / NZ, 1));
+  const ccw = ensureCCW(outline.map(p => [p[0], p[2]])), tris = triangulate(ccw);
+  const dids = ccw.map(p => mb.V([p[0], TENDER.yG, p[1]], [0, 1, 0], COL.wood, [p[0] * 0.2, p[1] * 0.2]));
+  for (const q of tris) { const a = ccw[q[0]], b = ccw[q[1]], c = ccw[q[2]]; const g = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (g > 0) mb.face('deck', dids[q[0]], dids[q[1]], dids[q[2]]); else mb.face('deck', dids[q[0]], dids[q[2]], dids[q[1]]); }
+  // transom
+  { const sec = []; for (let i = 0; i <= NS; i++) sec.push(hullPoint(-7, -1 + 2 * i / NS)); const ids = sec.map(p => mb.V(p, [0, 0, -1], COL.hullWhite, [p[0] * 0.2, p[1] * 0.2])); const c0 = mb.V([0, -draftAt(-7) / 2, -7], [0, 0, -1], COL.hullWhite, [0, 0]); for (let i = 0; i < NS; i++) mb.face('hull', c0, ids[i + 1], ids[i]); }
+  // bulwark: a deck edge with real thickness
+  for (const sgn of [-1, 1]) for (let j = 0; j < NZ; j++) { const z0 = -7 + 14 * j / NZ, z1 = -7 + 14 * (j + 1) / NZ, g0 = hullPoint(z0, sgn), g1 = hullPoint(z1, sgn);
+    const nOut = hullNormal((z0 + z1) / 2, sgn);
+    mb.quadN('hullWhite', g0, g1, [g1[0], g1[1] + 0.35, z1], [g0[0], g0[1] + 0.35, z0], nOut, COL.hullWhite);
+    mb.quadN('hullWhite', [g0[0], g0[1] + 0.35, z0], [g1[0], g1[1] + 0.35, z1], [g1[0] - sgn * 0.12, g1[1] + 0.35, z1], [g0[0] - sgn * 0.12, g0[1] + 0.35, z0], [0, 1, 0], COL.hullWhite);
+    mb.quadN('hullWhite', [g0[0] - sgn * 0.12, g0[1] + 0.35, z0], [g1[0] - sgn * 0.12, g1[1] + 0.35, z1], [g1[0] - sgn * 0.12, g1[1], z1], [g0[0] - sgn * 0.12, g0[1], z0], scale(nOut, -1), COL.hullWhite); }
+  { const a = hullPoint(-7, -1), b = hullPoint(-7, 1); mb.quadN('hullWhite', a, b, [b[0], b[1] + 0.35, -7], [a[0], a[1] + 0.35, -7], [0, 0, -1], COL.hullWhite); }
+  // wheelhouse with a window band, roof, mast and light, exhaust stack, tow post, fairleads
+  box(mb, 'hullWhite', 0, -3.4, 3.0, 3.4, TENDER.yG + 0.35, TENDER.yG + 2.3, COL.hullWhite, 0, false, false, 1);
+  box(mb, 'dark', 0, -3.4, 3.06, 3.46, TENDER.yG + 1.2, TENDER.yG + 1.9, COL.dark, 0, false, false, 1);
+  box(mb, 'hullWhite', 0, -3.4, 3.3, 3.7, TENDER.yG + 2.3, TENDER.yG + 2.45, COL.hullWhite, 0, true, true, 1);
+  cyl(mb, 'steel', 0.9, -4.2, TENDER.yG + 2.45, TENDER.yG + 4.6, 0.06, 0.05, 6, COL.steel, true, false); box(mb, 'lamp', 0.9, -4.2, 0.22, 0.22, TENDER.yG + 4.6, TENDER.yG + 4.85, COL.lamp, 0, true, true, 1);
+  cyl(mb, 'dark', -0.9, -4.6, TENDER.yG + 2.45, TENDER.yG + 3.2, 0.12, 0.1, 6, COL.dark, true, false);
+  cyl(mb, 'steel', 0, 4.2, TENDER.yG + 0.35, TENDER.yG + 1.05, 0.16, 0.13, 8, COL.steel, true, true);
+  const fl = [[0, TENDER.yG + 0.35, 6.0], [0, TENDER.yG + 0.35, -6.4]];
+  for (const f of fl) cyl(mb, 'steel', f[0], f[2], f[1], f[1] + 0.1, 0.22, 0.22, 10, COL.steel, true, true, 1);
+  // rigid pose on everything built so far
+  const nLocal = mb.v.length / STRIDE;
+  for (let i = 0; i < nLocal; i++) { const p = [mb.v[i * STRIDE], mb.v[i * STRIDE + 1], -mb.v[i * STRIDE + 2]], n = [mb.v[i * STRIDE + 3], mb.v[i * STRIDE + 4], -mb.v[i * STRIDE + 5]]; const w = tXf(p, pose), wn = tNrm(n, pose); mb.v[i * STRIDE] = w[0]; mb.v[i * STRIDE + 1] = w[1]; mb.v[i * STRIDE + 2] = -w[2]; mb.v[i * STRIDE + 3] = wn[0]; mb.v[i * STRIDE + 4] = wn[1]; mb.v[i * STRIDE + 5] = -wn[2]; }
+  // fenders between the starboard side and the fender beam (world frame), squash with the gap
+  const fenders = [];
+  for (const z of [3.4, 0, -4.6]) { const side = hullPoint(z, 1), pw = tXf([side[0] - 0.05, 0.45, z], pose), wall = [WALL_X, pw[1], pw[2]], gap = wall[0] - pw[0], r = FENDER_R * Math.sqrt(Math.max(0.3, FENDER_L0 / Math.max(0.3, gap)));
+    limb(mb, 'rubber', pw, wall, r, r, 12, COL.rubber, 0, true); limb(mb, 'rope', [wall[0] + 0.08, pw[1] + r * 0.85, pw[2]], tXf([side[0] + 0.05, TENDER.yG + 0.35, z], pose), 0.03, 0.03, 4, COL.rope); fenders.push({ gap, comp: 1 - gap / FENDER_L0, z }); }
+  // two slack mooring lines from the quay cleats to the moving fairleads (parabolic sag from the slack)
+  const lines = [];
+  for (let i = 0; i < 2; i++) { const A = CLEATS[i], B = tXf(fl[i], pose), d = len(sub(B, A)), Ltot = LINE_LEN[i], slack = Math.max(0, Ltot - d), sag = Math.sqrt(3 * d * slack / 8), pts = [];
+    for (let k = 0; k <= 12; k++) { const u = k / 12, p = mix3(A, B, u); p[1] -= sag * 4 * u * (1 - u); pts.push(p); }
+    for (let k = 0; k < 12; k++) limb(mb, 'rope', pts[k], pts[k + 1], 0.05, 0.05, 5, COL.rope); lines.push({ A, B, sag, slack, min: Math.min(...pts.map(p => p[1])) }); }
+  tenderInfo = { pose, fenders, lines, fairleads: fl.map(f => tXf(f, pose)) };
+  return tenderInfo;
+}
+
+// ---------------------------------------------------------------- shaders
+const GLSL_COMMON = `
+precision highp float; precision highp sampler2D;
+const float PI = 3.14159265;
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x), mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.1)*0.3 + vnoise(p*4.3+3.7)*0.15; }
+vec3 skyColor(vec3 d, vec3 sunDir, vec3 zen, vec3 hor, vec3 haze, vec3 glow){
+  float h = d.y; float t = pow(clamp(h, 0.0, 1.0), 0.45);
+  vec3 col = mix(hor, zen, t);
+  float c = max(dot(d, sunDir), 0.0);
+  col += glow * (0.25*pow(c, 6.0) + 1.4*pow(c, 220.0));
+  if (h < 0.0) col = mix(hor, haze, clamp(-h*3.0, 0.0, 1.0));
+  return col;
+}`;
+const GLSL_FRAG_FUNCS = `
+float band(float u, float a, float b, float f){ f = max(f, 0.003); return smoothstep(a - f, a + f, u) * (1.0 - smoothstep(b - f, b + f, u)); }
+float gridLines(vec2 q, float h){ vec2 g = abs(fract(q) - 0.5); vec2 f = min(fwidth(q), 0.4); return max(smoothstep(h - f.x, h, g.x), smoothstep(h - f.y, h, g.y)); }
+float lineAt(float x, float period, float w){ float f = fwidth(x) / period; float d = abs(fract(x / period + 0.5) - 0.5) * period; return mix(1.0 - smoothstep(w, w + f * period * 1.5, d), 0.0, smoothstep(0.08, 0.3, f)); }`;
+
+const VS_STATIC = `#version 300 es
+${GLSL_COMMON}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUV; layout(location=4) in float aInst;
+uniform mat4 uVP, uLightVP, uReflVP;
+out vec3 vW, vN, vC; out vec2 vUV; out vec3 vSh; out vec4 vRf;
+void main(){ vW = aPos; vN = aNrm; vC = aCol; vUV = aUV; vSh = (uLightVP * vec4(aPos, 1.0)).xyz; vRf = uReflVP * vec4(aPos, 1.0); gl_Position = uVP * vec4(aPos, 1.0); }`;
+
+const VS_WATER = `#version 300 es
+${GLSL_COMMON}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUV; layout(location=4) in float aInst;
+uniform mat4 uVP, uLightVP, uReflVP;
+out vec3 vW, vN, vC; out vec2 vUV; out vec3 vSh; out vec4 vRf; out float vDepth;
+void main(){ vW = aPos; vN = aNrm; vC = aCol; vUV = aUV; vDepth = aInst; vSh = (uLightVP * vec4(aPos, 1.0)).xyz; vRf = uReflVP * vec4(aPos, 1.0); gl_Position = uVP * vec4(aPos, 1.0); }`;
+
+const VS_DEPTH = `#version 300 es
+layout(location=0) in vec3 aPos; uniform mat4 uLightVP;
+void main(){ gl_Position = uLightVP * vec4(aPos, 1.0); }`;
+const FS_DEPTH = `#version 300 es
+precision highp float; out vec4 frag; void main(){ frag = vec4(1.0); }`;
+
+const FS_MAIN = `#version 300 es
+${GLSL_COMMON}
+${GLSL_FRAG_FUNCS}
+in vec3 vW, vN, vC; in vec2 vUV; in vec3 vSh;
+uniform vec3 uSunDir, uSunCol, uAmbSky, uAmbGnd, uSkyZen, uSkyHor, uHaze, uGlow, uBackdrop;
+uniform float uSunAng, uTime, uPract, uTwoSided, uClipOn, uClipY; uniform vec3 uViewDir;
+uniform vec3 uAlbedo; uniform float uRough, uMetal, uSearch; uniform int uPattern;
+uniform sampler2D uShadowMap; uniform vec4 uLamps[32];
+out vec4 frag;
+
+float shadowPCSS(vec3 sh, float ndl){
+  vec3 sc = sh * 0.5 + 0.5;
+  if (sc.x < 0.002 || sc.x > 0.998 || sc.y < 0.002 || sc.y > 0.998 || sc.z >= 1.0 || sc.z <= 0.0) return 1.0;
+  float bias = 0.00025 + 0.0009 * (1.0 - ndl);
+  float z = sc.z - bias;
+  float searchR = min(uSearch * z, 0.012);
+  float bsum = 0.0; int bc = 0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float d = texture(uShadowMap, sc.xy + vec2(float(i), float(j)) * searchR * 0.5).r; if (d < z) { bsum += d; bc++; } }
+  if (bc == 0) return 1.0;
+  float pen = clamp((z - bsum / float(bc)) * uSearch, 0.0, 0.009);
+  float ang = hash12(gl_FragCoord.xy) * 6.2832; vec2 ca = vec2(cos(ang), sin(ang));
+  float s = 0.0;
+  for (int k = 0; k < 12; k++) { float r = sqrt((float(k) + 0.5) / 12.0), th = float(k) * 2.39996; vec2 t = vec2(cos(th), sin(th)) * r; t = vec2(t.x * ca.x - t.y * ca.y, t.x * ca.y + t.y * ca.x); s += step(z, texture(uShadowMap, sc.xy + t * pen).r); }
+  return s / 12.0;
+}
+float wetBand(){ return smoothstep(-0.6, 1.5, vW.y); }   // 0 in the splash zone above the water, 1 on dry stone
+// pattern chain: every material keeps its own UV fixed to its surface
+void applyPattern(inout vec3 alb, inout float rough, inout float metal, inout float sss, out vec3 emis, out float fade, out vec3 nb){
+  emis = vec3(0.0); fade = 0.0; sss = 0.0; nb = vec3(0.0);
+  float vU2 = vnoise(vUV * 2.0), vU7 = vnoise(vUV * 7.0), vU23 = vnoise(vUV * 23.0);
+  float wet = wetBand();
+#ifdef GROUND
+  if (uPattern == 9) { float n = fbm(vW.xz * 0.08), b = vnoise(vW.xz * 1.7), m = vnoise(vW.xz * 0.5 + 3.0); alb = mix(vec3(0.19, 0.33, 0.10), vec3(0.30, 0.44, 0.14), n) * (0.88 + 0.24 * b) * (0.95 + 0.1 * m); rough = 0.95; }
+  else if (uPattern == 10) { alb = vC * (0.90 + 0.18 * fbm(vW.xz * 0.6)) * (0.94 + 0.12 * vU23); rough = 0.9; }
+  else if (uPattern == 11 || uPattern == 12) { if (uPattern == 11) { float n = fbm(vW.xz * 0.35 + vW.y * 0.2), f = vnoise(vW.xz * 3.1 + vW.y * 2.3); alb = mix(vec3(0.12, 0.24, 0.08), vec3(0.28, 0.42, 0.14), n) * (0.8 + 0.4 * f); rough = 0.85; sss = 0.5; } else { alb = vC * (0.8 + 0.4 * vnoise(vec2(vUV.x * 40.0, vUV.y * 3.0))); rough = 0.9; } }
+  else if (uPattern == 25) { alb = vC * (0.9 + 0.2 * fbm(vW.xz * 0.2)); rough = 0.95; }
+  else { alb *= 0.95 + 0.1 * vU2; }
+#else
+  if (uPattern == 1) {  // shell tiles: chevron lids of glossy white and matte cream along the rib and ridge directions, joints filtered by distance
+    vec2 q = vUV * 10.0;
+    float id = mod(floor((q.x + q.y) / 4.0) + floor((q.x - q.y) / 4.0), 2.0);
+    vec2 cell = floor(vec2((q.x + q.y) / 0.3, (q.x - q.y) / 0.3)); float tv = hash12(cell);
+    float joints = gridLines(vec2((q.x + q.y) / 0.3, (q.x - q.y) / 0.3), 0.44);
+    float rib = lineAt(q.x, 1.5, 0.02) * 0.06;  // the rib lines across the shell, every 1.5 m along the ridge
+    vec3 white = vec3(0.975, 0.975, 0.965) * (0.975 + 0.045 * tv), cream = vec3(0.90, 0.86, 0.77) * (0.96 + 0.07 * tv);
+    alb = mix(cream, white, id) * (1.0 - 0.2 * joints) * (1.0 - rib) * (0.98 + 0.04 * vU23);
+    rough = mix(0.55, 0.18, id) + 0.12 * joints;
+    float rs = (fract(q.x / 1.5) - 0.5); nb = vec3(0.0, 0.0, rs * 0.12 * (1.0 - smoothstep(0.04, 0.15, fwidth(q.x) / 1.5)));
+    emis = alb * 0.32 * uPract;
+  }
+  else if (uPattern == 2) { alb = vC * (0.94 + 0.1 * fbm(vUV * 3.0)) * (1.0 - 0.08 * lineAt(vUV.x * 10.0, 1.5, 0.03)); rough = 0.8; emis = alb * 0.1 * uPract; }
+  else if (uPattern == 3) { alb = vC * (0.95 + 0.08 * vU23) * (0.97 + 0.06 * fbm(vUV * 2.0)); rough = 0.72; }
+  else if (uPattern == 4) {  // amber glass: mullions, transoms, floor slabs behind, a hint of interior structure
+    vec2 q = vUV * 10.0;
+    float mu = lineAt(q.x, 2.4, 0.07), tr = lineAt(q.y, 7.0, 0.08), col = lineAt(q.x, 12.0, 0.2);
+    float frame = max(mu, max(tr, col * 0.9));
+    float slab = band(fract(q.y / 8.5 + 0.02), 0.0, 0.07, fwidth(q.y / 8.5)) * 0.5;
+    float rooms = smoothstep(0.3, 0.9, vnoise(vec2(floor(q.x / 6.0), floor(q.y / 8.5)) * 7.3));
+    vec3 glass = mix(vec3(0.22, 0.15, 0.06), vec3(0.42, 0.30, 0.13), clamp(q.y / 45.0, 0.0, 1.0)) * (0.9 + 0.2 * vU7);
+    glass = mix(glass, vec3(0.10, 0.07, 0.04), slab);
+    alb = mix(glass, vec3(0.16, 0.13, 0.10), frame);
+    rough = mix(0.08, 0.5, frame);
+    emis = vec3(1.0, 0.72, 0.42) * rooms * uPract * 0.35 * (1.0 - frame) * (1.0 - slab);
+  }
+  else if (uPattern == 5 || uPattern == 6) {  // pink-brown granite podium and the paved walks
+    float blocks = (uPattern == 5) ? gridLines(vW.xz / 1.2, 0.47) : gridLines(vW.xz / 0.9, 0.47);
+    float agg = vnoise(vW.xz * 9.0 + vW.y * 7.0) * 0.5 + vnoise(vW.xz * 31.0) * 0.5;
+    float pv = hash12(floor(vW.xz / (uPattern == 5 ? 1.2 : 0.9)));
+    alb = vC * (0.88 + 0.24 * agg) * (0.95 + 0.1 * pv) * (1.0 - 0.14 * blocks * step(0.6, abs(vN.y)));
+    rough = (uPattern == 5 ? 0.62 + 0.2 * smoothstep(4.0, 10.0, vW.y) : 0.78) * mix(0.75, 1.0, wet);
+    alb *= mix(0.5, 1.0, wet);
+  }
+  else if (uPattern == 7) {  // seawall sandstone blocks with staggered coursing (u along the wall, v up)
+    vec2 q = vUV; float row = floor(q.y / 0.8); float bx = floor((q.x + mod(row, 2.0) * 0.8) / 1.6); float bv = hash12(vec2(bx, row));
+    float joint = max(lineAt(q.y, 0.8, 0.02), lineAt(q.x + mod(row, 2.0) * 0.8, 1.6, 0.02));
+    alb = vC * (0.9 + 0.18 * bv) * (0.92 + 0.16 * vU23) * (1.0 - 0.25 * joint);
+    rough = mix(0.55, 0.85, wet) * (1.0 - 0.3 * joint); alb *= mix(0.48, 1.0, wet);
+  }
+  else if (uPattern == 8) { alb = vC * (0.95 + 0.08 * fbm(vUV * 1.3)) * (0.97 + 0.06 * vU23); rough = 0.6 * mix(0.7, 1.0, wet); alb *= mix(0.6, 1.0, wet); }
+  else if (uPattern == 13) { alb = vC; rough = 0.6; }
+  else if (uPattern == 14) { alb = vC * (0.96 + 0.08 * vU7); rough = 0.55; }
+  else if (uPattern == 15) { alb = vC * (0.98 + 0.04 * vU2); rough = 0.22; }
+  else if (uPattern == 16) { alb = vC * (0.95 + 0.1 * vU7); rough = 0.85; }
+  else if (uPattern == 17) { metal = 1.0; rough = 0.38; alb = vC * (0.95 + 0.1 * vU2); }
+  else if (uPattern == 18) { alb = vC * (0.85 + 0.3 * vnoise(vec2(vUV.x * 25.0, vUV.y * 2.0))) * (0.9 + 0.2 * vU7); rough = 0.75; }
+  else if (uPattern == 19) { float planks = lineAt(vW.z, 0.16, 0.006); alb = vC * (0.85 + 0.3 * vnoise(vec2(vW.x * 2.0, vW.z * 30.0))) * (1.0 - 0.5 * planks); rough = 0.7; }
+  else if (uPattern == 20) { emis = alb * 4.0 * uPract; alb *= (0.3 + 0.7 * (1.0 - uPract)); rough = 0.3; }
+  else if (uPattern == 21) { alb = vC * (0.95 + 0.1 * vU2); rough = 0.55; }
+  else if (uPattern == 22) { alb = vC; rough = 0.35; }
+  else if (uPattern == 23) { float d = length(vW.xz); fade = smoothstep(700.0, 2200.0, d); alb = vC * (0.985 + 0.03 * fbm(vW.xz * 0.05)); rough = 0.85; }
+  else if (uPattern == 24) { alb = vC * (0.97 + 0.05 * vU2) * (0.98 + 0.04 * vnoise(vec2(vUV.x * 2.0, vUV.y * 40.0))); rough = 0.5; }
+  else if (uPattern == 26) { alb = vC * (0.95 + 0.1 * vU2); rough = 0.7; }
+  else { alb *= 0.95 + 0.1 * vU2; }
+#endif
+}
+
+void main(){
+  if (uClipOn > 0.5 && vW.y < uClipY) discard;
+  vec3 N = normalize(vN); vec3 V = -uViewDir;
+  if (uTwoSided > 0.5 && dot(N, V) < 0.0) N = -N;
+  vec3 albedo = uAlbedo * vC; float rough = uRough, metal = uMetal; vec3 emis; float fade, sss; vec3 nb;
+  applyPattern(albedo, rough, metal, sss, emis, fade, nb);
+  if (dot(nb, nb) > 0.0) { vec3 T = normalize(cross(N, vec3(0.0, 0.0, 1.0)) + vec3(1e-4)); vec3 B = cross(N, T); N = normalize(N + T * nb.x + B * nb.z); }
+  float ndl = dot(N, uSunDir); float sh = shadowPCSS(vSh, max(ndl, 0.0));
+  float ndv = max(dot(N, V), 1e-4);
+  vec3 F0 = mix(vec3(0.04), albedo, metal);
+  vec3 direct = vec3(0.0);
+  if (ndl > 0.0) {
+    vec3 H = normalize(uSunDir + V); float ndh = max(dot(N, H), 0.0), vdh = max(dot(V, H), 0.0);
+    float a = max(rough * rough, uSunAng * uSunAng * 0.5); float a2 = a * a;
+    float D = a2 / (PI * pow(ndh * ndh * (a2 - 1.0) + 1.0, 2.0));
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+    float k = (rough + 1.0); k = k * k / 8.0;
+    float G = (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k));
+    vec3 spec = D * F * G / (4.0 * ndv * ndl + 1e-4);
+    vec3 diff = albedo / PI * (1.0 - F0) * (1.0 - metal);
+    direct = (diff + spec) * uSunCol * ndl * sh;
+  }
+  vec3 R = reflect(-V, N); if (R.y < 0.0) R.y *= 0.35; R = normalize(R);
+  vec3 skyR = skyColor(R, uSunDir, uSkyZen, uSkyHor, uHaze, uGlow);
+  vec3 irr = mix(uAmbGnd, uAmbSky, N.y * 0.5 + 0.5);
+  vec3 Famb = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
+  vec3 envSpec = mix(skyR, mix(uSkyHor, uSkyZen, 0.5), smoothstep(0.15, 0.9, rough));
+  vec3 col = albedo * irr * (1.0 - F0) * (1.0 - metal) + Famb * envSpec * (1.0 - rough * 0.6);
+  if (uPract > 0.001) {
+    vec3 lamp = vec3(0.0);
+    for (int i = 0; i < 32; i++) { vec4 L = uLamps[i]; if (L.w <= 0.0) continue; vec3 d = L.xyz - vW; float dist = length(d); float att = clamp(1.0 - dist / 40.0, 0.0, 1.0); att *= att; lamp += vec3(1.0, 0.8, 0.58) * L.w * att * max(dot(N, d / dist), 0.0); }
+    direct += lamp * albedo * (1.0 - metal) / PI;
+  }
+  vec3 lit = direct + col + emis * uPract;
+  frag = vec4(mix(lit, uBackdrop, fade), 1.0);
+}`;
+const FS_GROUND = FS_MAIN.replace('#version 300 es', '#version 300 es\n#define GROUND 1');
+const FS_SKY = `#version 300 es
+${GLSL_COMMON}
+in vec2 vNdc; out vec4 frag;
+uniform vec3 uSunDir, uSkyZen, uSkyHor, uHaze, uGlow, uRayDir;
+void main(){ frag = vec4(skyColor(normalize(uRayDir), uSunDir, uSkyZen, uSkyHor, uHaze, uGlow), 1.0); }`;
+const VS_FULL = `#version 300 es
+out vec2 vNdc;
+void main(){ vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0); vNdc = p; gl_Position = vec4(p, 0.999, 1.0); }`;
+const FS_WATER = `#version 300 es
+${GLSL_COMMON}
+${waveGLSL()}
+in vec3 vW, vN, vC; in vec2 vUV; in vec3 vSh; in vec4 vRf; in float vDepth;
+uniform vec3 uSunDir, uSunCol, uViewDir, uDeep, uShallow; uniform float uTime, uSunAng, uF0; uniform sampler2D uRefl; uniform sampler2D uShadowMap;
+out vec4 frag;
+float shadowSoft(vec3 sh){ vec3 sc = sh * 0.5 + 0.5; if (sc.x < 0.002 || sc.x > 0.998 || sc.y < 0.002 || sc.y > 0.998 || sc.z >= 1.0 || sc.z <= 0.0) return 1.0; float s = 0.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += step(sc.z - 0.0008, texture(uShadowMap, sc.xy + vec2(float(i), float(j)) * 0.0015).r); return s / 9.0; }
+void main(){
+  vec2 p = vW.xz; float t = uTime;
+  vec3 whs = waveHS(p, t); vec2 g = whs.xy;
+  // fine chop and micro-ripple (all periods divide 16 s), faded out at distance to stay clean
+  float fw = fwidth(p.x) + fwidth(p.y); float fine = 1.0 - smoothstep(0.4, 1.5, fw);
+  g += fine * (vec2(0.8, 0.6) * 0.011 * cos(dot(p, vec2(0.8, 0.6)) * 3.9 - t * 1.9635) + vec2(-0.5, 0.866) * 0.008 * cos(dot(p, vec2(-0.5, 0.866)) * 6.3 - t * 3.9270 + 1.0));
+  g += fine * 0.006 * vec2(vnoise(p * 2.1 + t * 0.4) - 0.5, vnoise(p * 2.1 + 7.7 - t * 0.37) - 0.5);
+  g *= mix(0.3, 1.0, smoothstep(0.0, 5.0, vDepth));  // the swell lies down in the shallows along the seawall, the reflection itself stays
+  vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+  float cosT = clamp(-uViewDir.y, 0.0, 1.0);  // Fresnel from the level surface: the slope drives the reflection lookup and the specular, not the brightness
+  vec2 uv = vRf.xy * 0.5 + 0.5 + g * 0.16 * (0.6 + 0.8 * (1.0 - cosT));
+  vec3 refl = texture(uRefl, uv).rgb;
+  float F = mix(uF0, 1.0, pow(1.0 - cosT, 3.5));
+  float shallow = 1.0 - smoothstep(0.0, 9.0, vDepth);
+  vec3 deep = mix(uDeep, uShallow, shallow * 0.55);
+  vec3 col = mix(deep, refl, F);
+  float sh = shadowSoft(vSh);
+  vec3 H = normalize(uSunDir - uViewDir); float a = max(uSunAng * 2.5, 0.009); float ndh = max(dot(N, H), 0.0); float a2 = a * a;
+  float D = a2 / (PI * pow(ndh * ndh * (a2 - 1.0) + 1.0, 2.0));
+  col += uSunCol * D * F * 0.035 * sh;
+  frag = vec4(col, 0.93 - 0.3 * shallow);
+}`;
+const FS_POST = `#version 300 es
+precision highp float; in vec2 vNdc; out vec4 frag; uniform sampler2D uTex; uniform float uExposure;
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main(){ vec2 uv = vNdc * 0.5 + 0.5; vec3 c = texture(uTex, uv).rgb * uExposure; c = aces(c); frag = vec4(srgb(c), 1.0); }`;
+
+// ---------------------------------------------------------------- life: walkers with planted feet on the walks, steps and garden paths; gulls over the harbour
+const WALKS = [
+  { p: [[-59, -60], [-59, 30]] }, { p: [[-34, 54], [56, 54]] }, { p: [[-40, -92], [70, -92]] }, { p: [[-54, -10], [-46, -10]], steps: true },
+  { p: [[-30, 24], [54, 24]] }, { p: [[10, 37.5], [10, 46.5]], steps: true }, { p: [[90, -134], [96, -160], [110, -185], [125, -205]] }, { p: [[96, -160], [70, -180], [50, -205]] },
+  { p: [[130, -60], [130, 0]] }, { p: [[-206, -200], [-206, -70]] }, { p: [[40, -100], [90, -128]] }, { p: [[96, -160], [118, -215], [110, -246]] },
+];
+const people = [];
+function makePeople() {
+  let ci = 0;
+  for (const w of WALKS) { const L = curveLengths(w.p, false), len = L[L.length - 1], n = 1 + Math.floor(rnd() * 2.4);
+    for (let k = 0; k < n; k++) { const dir = rnd() < 0.5 ? 1 : -1, span = Math.min(len * 0.8, 14 + rnd() * 30), s0 = dir > 0 ? rnd() * (len - span) : span + rnd() * (len - span);
+      people.push({ path: w, L, s0, dir, P: 24 + Math.floor(rnd() * 3) * 8, span, phase: rnd(), legL: 0.92 + rnd() * 0.1, shirt: SHIRTS[ci++ % SHIRTS.length], skin: lin([0.70 + rnd() * 0.18, 0.50 + rnd() * 0.22, 0.36 + rnd() * 0.2]), scale: 0.92 + rnd() * 0.14, pants: lin([0.18 + rnd() * 0.2, 0.2 + rnd() * 0.15, 0.28 + rnd() * 0.25]) }); } }
+}
+// position along a route: out and back with a turn in place at each end (cosine easing), deterministic in T
+function walkerState(p, T) {
+  const phi = (T / p.P + p.phase) % 1, tri = (1 - Math.cos(TAU * phi)) / 2, s = p.s0 + p.dir * p.span * tri, sw = Math.sin(TAU * phi), fwd = p.dir * sw > 0;
+  const q = pointAt(p.path.p, p.L, s), y = groundY(q[0], q[1]);
+  const turn = 1 - smoothstep(0, 0.35, Math.abs(sw)), u = fwd ? turn * 0.5 : 1 - turn * 0.5;  // yaw eases through a half turn at each end
+  const yaw = q[2] + PI * u, v = p.span * Math.PI * Math.abs(sw) / p.P;  // speed along the route
+  return { x: q[0], z: q[1], y, yaw, speed: v, dist: p.span * (phi < 0.5 ? tri : 2 - tri) };
+}
+const peopleMB = new MB();
+function buildWalkers(T) {
+  const mb = peopleMB; mb.v.length = 0; mb.groups.clear();
+  for (const p of people) {
+    const st = walkerState(p, T), sc = p.scale, l = p.legL * sc, hipY0 = l * 0.95, stride = 0.75 * l;
+    const speed = st.speed * sc, ph = (st.dist / stride + p.phase * 7) % 1, moving = speed > 0.06;
+    const heading = st.yaw, hx = Math.cos(heading), hz = Math.sin(heading), rx = -hz, rz = hx;  // forward and right vectors
+    const W = (f, r, y) => [st.x + hx * f * sc + rx * r * sc, st.y + (y - (0)) * sc, st.z + hz * f * sc + rz * r * sc];
+    // legs: stance foot planted (moves backward with the body), swing foot lifts and comes forward
+    const legs = [];
+    for (const side of [-1, 1]) { const phl = (ph + (side > 0 ? 0.5 : 0)) % 1; let fx, fy, lift;
+      if (phl < 0.6) { const u = phl / 0.6; fx = stride * (0.5 - u); fy = 0; } else { const u = (phl - 0.6) / 0.4, e = u * u * (3 - 2 * u); fx = stride * (-0.5 + e); fy = 0.14 * l * Math.sin(PI * u); }
+      legs.push({ fx, fy, side }); }
+    const hipY = Math.max(hipY0 * 0.9, Math.sqrt(Math.max(0.2, l * l - Math.max(Math.abs(legs[0].fx), Math.abs(legs[1].fx)) ** 2 - Math.max(legs[0].fy, legs[1].fy) ** 2)));
+    const bodyY = hipY; const bob = 0.02 * Math.sin(TAU * 2 * ph) * (speed > 0.05 ? 1 : 0);
+    for (const lg of legs) { const hip = W(0, lg.side * 0.11, bodyY), foot = W(lg.fx, lg.side * 0.11, lg.fy + 0.02); limb(mb, 'people', hip, foot, 0.075 * sc, 0.06 * sc, 6, p.pants); box(mb, 'people', foot[0] + hx * 0.05, foot[2] + hz * 0.05, 0.22 * sc, 0.11 * sc, st.y + lg.fy * sc, st.y + (lg.fy + 0.07) * sc, COL.dark, heading, false, false, 1); }
+    // torso, head, arms swinging against the legs
+    const shoulder = bodyY + 0.52 * sc, hip = bodyY; cyl(mb, 'people', st.x + hx * 0.0, st.z + hz * 0.0, st.y + hip * sc, st.y + shoulder * sc + bob, 0.2 * sc, 0.17 * sc, 8, p.shirt, true, false);
+    cyl(mb, 'people', st.x, st.z, st.y + shoulder * sc + bob, st.y + (shoulder + 0.06) * sc + bob, 0.06 * sc, 0.055 * sc, 6, p.skin, false, false);
+    latheSmooth(mb, [st.x, st.z], [[0.02 * sc, st.y + (shoulder + 0.08) * sc + bob], [0.08 * sc, st.y + (shoulder + 0.11) * sc + bob], [0.11 * sc, st.y + (shoulder + 0.19) * sc + bob], [0.105 * sc, st.y + (shoulder + 0.26) * sc + bob], [0.07 * sc, st.y + (shoulder + 0.3) * sc + bob], [0.02 * sc, st.y + (shoulder + 0.32) * sc + bob]], 8, 'people', p.skin, 2, null, 1);
+    latheSmooth(mb, [st.x - hx * 0.02, st.z - hz * 0.02], [[0.1 * sc, st.y + (shoulder + 0.2) * sc + bob], [0.11 * sc, st.y + (shoulder + 0.23) * sc + bob], [0.09 * sc, st.y + (shoulder + 0.29) * sc + bob], [0.03 * sc, st.y + (shoulder + 0.33) * sc + bob]], 8, 'people', COL.hair, 2, null, 1);
+    for (const lg of legs) { const sw = -lg.fx * 0.9; const sh = W(0, lg.side * 0.24, shoulder - 0.02 + bob / sc), hand = W(sw, lg.side * 0.26, shoulder - 0.5 + bob / sc); limb(mb, 'people', sh, hand, 0.055 * sc, 0.045 * sc, 5, p.shirt); }
+  }
+}
+// ---------------------------------------------------------------- gulls: circling over the harbour, every circle a whole number per loop
+const gulls = [{ r: 55, h: 48, P: 32, phi: 0.1, cx: -10, cz: 70 }, { r: 70, h: 60, P: 48, phi: 0.45, cx: 30, cz: 90 }, { r: 40, h: 40, P: 24, phi: 0.7, cx: -40, cz: 20 }, { r: 90, h: 70, P: 96, phi: 0.85, cx: 0, cz: 100 }, { r: 48, h: 52, P: 32, phi: 0.3, cx: 80, cz: 60 }, { r: 34, h: 36, P: 24, phi: 0.55, cx: -90, cz: -20 }];
+const gullMB = new MB();
+function buildGulls(T) {
+  const mb = gullMB; mb.v.length = 0; mb.groups.clear();
+  for (const b of gulls) {
+    const a = TAU * T / b.P + b.phi, cx = b.cx + Math.cos(a) * b.r, cz = b.cz + Math.sin(a) * b.r, cy = b.h + 2.5 * Math.sin(TAU * T / 16 + b.phi * 3);
+    const fwd = norm([-Math.sin(a), 0, Math.cos(a)]), right = [fwd[2], 0, -fwd[0]], up = [0, 1, 0];
+    const Pp = (f, r, u) => [cx + fwd[0] * f + right[0] * r, cy + u, cz + fwd[2] * f + right[2] * r];
+    // body: a small lathe along the heading
+    latheSmooth(mb, [cx, cz], [[0.02, cy - 0.1], [0.08, cy - 0.06], [0.11, cy], [0.07, cy + 0.08], [0.02, cy + 0.12]], 6, 'gull', COL.gull, 1, null, 1);
+    const flap = 0.55 * Math.sin(TAU * 2.5 * T + b.phi * 7) + 0.15;
+    for (const side of [-1, 1]) {
+      const S = [cx, cy + 0.04, cz], M = Pp(0.05, side * (0.12 + 0.55 * Math.cos(flap)), 0.55 * Math.sin(flap)), Tp = Pp(-0.1, side * (0.12 + 1.1 * Math.cos(flap * 1.2)), 1.0 * Math.sin(flap) + 0.25 * Math.sin(flap * 1.2));
+      const chord = (p, c0, c1) => [Pp(0, 0, 0).map(() => 0), p];
+      const mk = (p, c0, c1) => [[p[0] + fwd[0] * c0, p[1], p[2] + fwd[2] * c0], [p[0] + fwd[0] * c1, p[1], p[2] + fwd[2] * c1]];
+      const s0 = mk(S, 0.12, -0.1), m0 = mk(M, 0.1, -0.1), t0 = mk(Tp, 0.03, -0.05);
+      const wn = norm(cross(sub(m0[0], s0[0]), sub(s0[1], s0[0])));
+      for (const [a1, b1, c1, d1, col] of [[s0[0], m0[0], m0[1], s0[1], COL.gull], [m0[0], t0[0], t0[1], m0[1], COL.gullTip]]) { for (const q of [a1, b1, c1, d1]) mb.V(q, wn, col, [0, 0]); const i0 = mb.v.length / STRIDE - 4; mb.face('gull', i0, i0 + 1, i0 + 2); mb.face('gull', i0, i0 + 2, i0 + 3); }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- renderer: materials, Local Light presets, programs, meshes, render targets, passes
+const MAT = {
+  tiles: { rough: 0.3, metal: 0, pattern: 1 }, shellIn: { rough: 0.8, metal: 0, pattern: 2 }, concrete: { rough: 0.72, metal: 0, pattern: 3 }, glass: { rough: 0.1, metal: 0, pattern: 4 },
+  granite: { rough: 0.7, metal: 0, pattern: 5 }, pave: { rough: 0.78, metal: 0, pattern: 6 }, seawall: { rough: 0.75, metal: 0, pattern: 7 }, coping: { rough: 0.6, metal: 0, pattern: 8 },
+  lawn: { rough: 0.95, metal: 0, pattern: 9 }, path: { rough: 0.9, metal: 0, pattern: 10 }, broadleaf: { rough: 0.85, metal: 0, pattern: 11 }, trunk: { rough: 0.9, metal: 0, pattern: 12 },
+  people: { rough: 0.6, metal: 0, pattern: 13 }, gull: { rough: 0.55, metal: 0, pattern: 14, twoSided: true }, hull: { rough: 0.22, metal: 0, pattern: 15 }, rubber: { rough: 0.85, metal: 0, pattern: 16 }, rope: { rough: 0.9, metal: 0, pattern: 16 },
+  steel: { rough: 0.38, metal: 1, pattern: 17 }, wood: { rough: 0.75, metal: 0, pattern: 18 }, deck: { rough: 0.7, metal: 0, pattern: 19 }, lamp: { rough: 0.3, metal: 0, pattern: 20 }, lampDark: { rough: 0.55, metal: 0, pattern: 21 }, dark: { rough: 0.6, metal: 0, pattern: 21 },
+  white: { rough: 0.35, metal: 0, pattern: 22 }, floor: { rough: 0.85, metal: 0, pattern: 23 }, ferryGreen: { rough: 0.35, metal: 0, pattern: 24 }, ferryYellow: { rough: 0.35, metal: 0, pattern: 24 }, bed: { rough: 0.95, metal: 0, pattern: 25 },
+  plinth: { rough: 0.5, metal: 0, pattern: 26 }, plinthGroove: { rough: 0.6, metal: 0, pattern: 26 }, plinthLow: { rough: 0.55, metal: 0, pattern: 26 }, hullBlue: { rough: 0.3, metal: 0, pattern: 26 },
+};
+// Local Light: compass bearings (clockwise from north). Sydney is in the southern hemisphere, so the sun lives in the northern sky. Default = hard clean midday daylight.
+const PRESETS = {
+  midday: { az: 338, el: 52, sun: lin([1.0, 0.97, 0.92]), sunI: 3.1, zen: lin([0.50, 0.66, 0.88]), hor: lin([0.82, 0.87, 0.91]), haze: lin([0.80, 0.82, 0.84]), glow: lin([1.0, 0.97, 0.9]), ambSky: lin([0.56, 0.63, 0.78]), ambGnd: lin([0.50, 0.42, 0.36]), pract: 0, expo: 0.9, back: lin([0.92, 0.89, 0.82]), deep: lin([0.02, 0.11, 0.12]), shallow: lin([0.07, 0.25, 0.23]), ang: 0.012 },
+  dawn: { az: 78, el: 13, sun: lin([1.0, 0.80, 0.62]), sunI: 2.4, zen: lin([0.36, 0.50, 0.80]), hor: lin([0.78, 0.70, 0.74]), haze: lin([0.72, 0.68, 0.72]), glow: lin([1.0, 0.72, 0.55]), ambSky: lin([0.42, 0.44, 0.60]), ambGnd: lin([0.36, 0.28, 0.26]), pract: 0.25, expo: 1.05, back: lin([0.90, 0.82, 0.80]), deep: lin([0.03, 0.08, 0.10]), shallow: lin([0.08, 0.18, 0.20]), ang: 0.016 },
+  golden: { az: 262, el: 9, sun: lin([1.0, 0.64, 0.36]), sunI: 2.6, zen: lin([0.34, 0.40, 0.60]), hor: lin([0.94, 0.68, 0.46]), haze: lin([0.70, 0.52, 0.40]), glow: lin([1.0, 0.58, 0.28]), ambSky: lin([0.48, 0.42, 0.52]), ambGnd: lin([0.42, 0.30, 0.22]), pract: 0.65, expo: 1.05, back: lin([0.90, 0.74, 0.58]), deep: lin([0.04, 0.05, 0.07]), shallow: lin([0.09, 0.11, 0.10]), ang: 0.025 },
+  night: { az: 20, el: 42, sun: lin([0.55, 0.65, 0.95]), sunI: 0.22, zen: lin([0.03, 0.04, 0.10]), hor: lin([0.17, 0.18, 0.26]), haze: lin([0.08, 0.08, 0.12]), glow: lin([0.6, 0.7, 1.0]), ambSky: lin([0.2, 0.22, 0.34]), ambGnd: lin([0.09, 0.09, 0.13]), pract: 1, expo: 1.6, back: lin([0.09, 0.095, 0.12]), deep: lin([0.01, 0.012, 0.02]), shallow: lin([0.02, 0.025, 0.035]), ang: 0.006 },
+};
+let presetName = 'midday', presetFrom = null, presetT = 1;
+const light = { sunDir: [0, 1, 0], sunCol: [1, 1, 1], zen: [0, 0, 0], hor: [0, 0, 0], haze: [0, 0, 0], glow: [0, 0, 0], ambSky: [0, 0, 0], ambGnd: [0, 0, 0], pract: 0, expo: 1, back: [0, 0, 0], deep: [0, 0, 0], shallow: [0, 0, 0], ang: 0.012, sunI: 3, az: 345, el: 55 };
+function setPreset(name) { if (!PRESETS[name] || (name === presetName && presetT >= 1)) return; presetFrom = Object.assign({}, light); presetName = name; presetT = 0; document.body.classList.toggle('night', name === 'night'); document.querySelectorAll('.light').forEach(b => b.classList.toggle('on', b.dataset.l === name)); }
+function updateLight(dt) {
+  const P = Object.assign({}, PRESETS[presetName]); P.sunCol = P.sun;
+  let az, el;
+  if (presetT < 1) { presetT = Math.min(1, presetT + dt / 1.5); const k = smoothstep(0, 1, presetT); const F = presetFrom || light;
+    for (const key of ['sunCol', 'zen', 'hor', 'haze', 'glow', 'ambSky', 'ambGnd', 'back', 'deep', 'shallow']) light[key] = mix3(F[key], P[key], k);
+    light.sunI = mix(F.sunI, P.sunI, k); light.pract = mix(F.pract, P.pract, k); light.expo = mix(F.expo, P.expo, k); light.ang = mix(F.ang, P.ang, k); az = mix(F.az, P.az, k); el = mix(F.el, P.el, k);
+  } else { light.sunCol = P.sun; light.zen = P.zen; light.hor = P.hor; light.haze = P.haze; light.glow = P.glow; light.ambSky = P.ambSky; light.ambGnd = P.ambGnd; light.back = P.back; light.deep = P.deep; light.shallow = P.shallow; light.sunI = P.sunI; light.pract = P.pract; light.expo = P.expo; light.ang = P.ang; az = P.az; el = P.el; }
+  light.az = az; light.el = el; az *= DEG; el *= DEG; light.sunDir = [Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)];  // compass bearing (clockwise from north), north = −z
+}
+setPreset('midday'); presetT = 1; updateLight(0);
+
+const progMain = makeProgram(VS_STATIC, FS_MAIN, 'main'), progGround = makeProgram(VS_STATIC, FS_GROUND, 'ground');
+const progDepth = makeProgram(VS_DEPTH, FS_DEPTH, 'depth');
+const progSky = makeProgram(VS_FULL, FS_SKY, 'sky'), progWater = makeProgram(VS_WATER, FS_WATER, 'water'), progPost = makeProgram(VS_FULL, FS_POST, 'post');
+const VAO_EMPTY = gl.createVertexArray();
+
+function uploadMesh(m, dynamic) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.STATIC_DRAW);
+  const S = STRIDE * 4; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, S, 24); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, S, 36); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, S, 44);
+  gl.bindVertexArray(null); return { vao, vbo, ibo, count: m.indices.length, groups: m.groups, data: m.data, indices: m.indices };
+}
+function updateDynamic(d, m) { gl.bindBuffer(gl.ARRAY_BUFFER, d.vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, d.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.DYNAMIC_DRAW); d.count = m.indices.length; d.groups = m.groups; d.data = m.data; d.indices = m.indices; }
+const SHADOW_RES = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), SHADOW_HALF = 400, LIGHT_NEAR = 700, LIGHT_FAR = 2300, LIGHT_C = [0, 0, 0];
+const shadowTex = makeTex(SHADOW_RES, SHADOW_RES, gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT, gl.NEAREST);
+const shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+let lightVP = new Float32Array(16);
+function updateLightVP() { const eye = add(LIGHT_C, scale(light.sunDir, 1500)); const view = m4lookAt(eye, LIGHT_C, [0, 1, 0]); lightVP = m4mul(m4ortho(-SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, SHADOW_HALF, LIGHT_NEAR, LIGHT_FAR), view); }
+const SAMPLES = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+let W = 1, H = 1, targets = null;
+function makeTargets(w, h) {
+  if (targets) { gl.deleteFramebuffer(targets.msaa); gl.deleteFramebuffer(targets.resolveFB); gl.deleteFramebuffer(targets.reflFB); gl.deleteRenderbuffer(targets.msColor); gl.deleteRenderbuffer(targets.msDepth); gl.deleteRenderbuffer(targets.reflDepth); gl.deleteTexture(targets.resolveTex); gl.deleteTexture(targets.reflTex); }
+  const msaa = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, msaa);
+  const msColor = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msColor); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msColor);
+  const msDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msDepth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msDepth);
+  const resolveTex = makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR); const resolveFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, resolveFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resolveTex, 0);
+  const rw = Math.max(8, Math.round(w * 0.6)), rh = Math.max(8, Math.round(h * 0.6));
+  const reflTex = makeTex(rw, rh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR); const reflFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, reflFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflTex, 0);
+  const reflDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, reflDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, rw, rh); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, reflDepth);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); targets = { msaa, msColor, msDepth, resolveTex, resolveFB, reflFB, reflTex, reflDepth, rw, rh };
+}
+const lampArr = new Float32Array(32 * 4);
+function setCommon(p, T) {
+  const u = p.u, s = (n, v) => { if (u[n]) gl.uniform3fv(u[n], v); }, f = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
+  s('uSunDir', light.sunDir); s('uSunCol', mulc(light.sunCol, light.sunI)); s('uAmbSky', light.ambSky); s('uAmbGnd', light.ambGnd); s('uSkyZen', light.zen); s('uSkyHor', light.hor); s('uHaze', light.haze); s('uGlow', mulc(light.glow, light.sunI * 0.3)); s('uBackdrop', light.back); s('uDeep', light.deep); s('uShallow', light.shallow);
+  f('uSunAng', light.ang); f('uTime', T); f('uPract', light.pract); f('uSearch', Math.tan(light.ang) * (LIGHT_FAR - LIGHT_NEAR) / (2 * SHADOW_HALF));
+  if (u.uLamps) gl.uniform4fv(u.uLamps, lampArr);
+}
+const hiddenGroups = new Set();
+const GROUND_GROUPS = new Set(['lawn', 'path', 'broadleaf', 'trunk', 'bed']);
+function drawGroups(mesh, prog, progAlt, skip) {
+  for (const g of mesh.groups) { if (skip && skip.has(g.name)) continue; if (hiddenGroups.has(g.name)) continue; const m = MAT[g.name] || MAT.concrete;
+    const p = (progAlt && GROUND_GROUPS.has(g.name)) ? progAlt : prog; gl.useProgram(p);
+    if (p.u.uAlbedo) gl.uniform3f(p.u.uAlbedo, 1, 1, 1); if (p.u.uRough) gl.uniform1f(p.u.uRough, m.rough); if (p.u.uMetal) gl.uniform1f(p.u.uMetal, m.metal); if (p.u.uPattern) gl.uniform1i(p.u.uPattern, m.pattern); if (p.u.uTwoSided) gl.uniform1f(p.u.uTwoSided, m.twoSided ? 1 : 0);
+    gl.cullFace(gl.BACK); gl.enable(gl.CULL_FACE); if (m.twoSided) gl.disable(gl.CULL_FACE);
+    gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4); }
+  gl.enable(gl.CULL_FACE);
+}
+function drawScene(progStatic, progGround, vp, viewDir, reflVP, T, staticMesh, dyn, clipOn) {
+  const setup = p => { gl.useProgram(p); gl.uniformMatrix4fv(p.u.uVP, false, vp); gl.uniformMatrix4fv(p.u.uLightVP, false, lightVP); if (p.u.uReflVP) gl.uniformMatrix4fv(p.u.uReflVP, false, reflVP); gl.uniform3fv(p.u.uViewDir, viewDir); setCommon(p, T); if (p.u.uClipOn) gl.uniform1f(p.u.uClipOn, clipOn); if (p.u.uClipY) gl.uniform1f(p.u.uClipY, WATER_Y); };
+  setup(progStatic); setup(progGround); gl.bindVertexArray(staticMesh.vao); drawGroups(staticMesh, progStatic, progGround);
+  for (const d of dyn) { gl.bindVertexArray(d.vao); drawGroups(d, progStatic); }
+}
+function render(T, camM, staticMesh, waterMesh, dyn) {
+  updateLightVP();
+  // 1. shadow pass (static + dynamic life)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SHADOW_RES, SHADOW_RES); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false); gl.disable(gl.CULL_FACE);
+  gl.useProgram(progDepth); gl.uniformMatrix4fv(progDepth.u.uLightVP, false, lightVP); gl.bindVertexArray(staticMesh.vao); gl.drawElements(gl.TRIANGLES, staticMesh.count, gl.UNSIGNED_INT, 0);
+  for (const d of dyn) { gl.bindVertexArray(d.vao); gl.drawElements(gl.TRIANGLES, d.count, gl.UNSIGNED_INT, 0); }
+  gl.colorMask(true, true, true, true); gl.enable(gl.CULL_FACE);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  for (const p of [progMain, progGround, progWater]) { gl.useProgram(p); if (p.u.uShadowMap) gl.uniform1i(p.u.uShadowMap, 1); }
+  // 2. reflection pass: the camera mirrored under the harbour surface, clipped at the water level
+  const reflM = camM.refl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.reflFB); gl.viewport(0, 0, targets.rw, targets.rh); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(progSky); setCommon(progSky, T); gl.uniform3fv(progSky.u.uRayDir, reflM.viewDir); gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  drawScene(progMain, progGround, reflM.vp, reflM.viewDir, reflM.vp, T, staticMesh, dyn, 1);
+  // 3. main pass (multisampled HDR)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa); gl.viewport(0, 0, W, H); gl.clearColor(light.back[0], light.back[1], light.back[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  drawScene(progMain, progGround, camM.vp, camM.viewDir, reflM.vp, T, staticMesh, dyn, 0);
+  // water (blended, after all opaque geometry, so the hull hides its submerged part)
+  gl.useProgram(progWater); gl.uniformMatrix4fv(progWater.u.uVP, false, camM.vp); gl.uniformMatrix4fv(progWater.u.uLightVP, false, lightVP); gl.uniformMatrix4fv(progWater.u.uReflVP, false, reflM.vp); gl.uniform3fv(progWater.u.uViewDir, camM.viewDir); setCommon(progWater, T);
+  gl.uniform1f(progWater.u.uF0, 0.5); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.reflTex); gl.uniform1i(progWater.u.uRefl, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+  gl.bindVertexArray(waterMesh.vao); gl.drawElements(gl.TRIANGLES, waterMesh.count, gl.UNSIGNED_INT, 0);
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE);
+  // 4. resolve + one tone map and output conversion to the canvas
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.resolveFB); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(progPost); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.resolveTex); gl.uniform1i(progPost.u.uTex, 0); gl.uniform1f(progPost.u.uExposure, light.expo);
+  gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---------------------------------------------------------------- camera (orthographic, 35° elevation) and UI
+// camera azimuth in the right-handed world: the home shot stands over Sydney Cove at the NNW and looks ESE at the halls
+const HOME_AZ = 240 * DEG, CAM_EL = 35 * DEG, CAM_DIST = 2200, LOOP = 96, FRAME_HALF_H = 300, FRAME_HALF_W = 338, REFL_OVER = 90;
+const CAM_TARGET = [6, 14, 10]; let camTarget = CAM_TARGET.slice();
+const cam = { az: HOME_AZ, zoom: 1, zoomTarget: 1, cine: true, cineBase: HOME_AZ, vel: 0, anim: null, dragging: false, el: CAM_EL };
+function cameraMatrices(az, zoom, aspect, el) {
+  el = el || cam.el; const dir = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)];
+  const T = camTarget, eye = add(T, scale(dir, CAM_DIST)), view = m4lookAt(eye, T, [0, 1, 0]);
+  const fw = aspect < 1 ? FRAME_HALF_W * 1.2 : FRAME_HALF_W; const halfH = Math.max(FRAME_HALF_H, fw / aspect) / zoom, halfW = halfH * aspect, proj = m4ortho(-halfW, halfW, -halfH, halfH, 800, 3800), vp = m4mul(proj, view);
+  const viewDir = scale(dir, -1);
+  // the camera mirrored under the harbour surface for the planar reflection
+  const eye2 = [eye[0], 2 * WATER_Y - eye[1], eye[2]], tgt2 = [T[0], 2 * WATER_Y - T[1], T[2]];
+  const view2 = m4lookAt(eye2, tgt2, [0, -1, 0]), proj2 = m4ortho(-halfW - REFL_OVER, halfW + REFL_OVER, -halfH - REFL_OVER, halfH + REFL_OVER, 800, 3800), vp2 = m4mul(proj2, view2);
+  return { vp, viewDir, refl: { vp: vp2, viewDir: [viewDir[0], -viewDir[1], viewDir[2]] } };
+}
+function startAnim(to) { cam.cine = false; cam.anim = { from: cam.az, to, t: 0, dur: 0.9 }; cam.vel = 0; syncButtons(); }
+function syncButtons() { $('#cine').classList.toggle('on', cam.cine); }
+function setCine(on) { cam.cine = on; if (on) { cam.cineBase = cam.az - TAU * (scene.T / LOOP); cam.anim = null; cam.vel = 0; } syncButtons(); }
+function resetView() { scene.T = 0; scene.prevT = 0; camTarget = CAM_TARGET.slice(); cam.az = HOME_AZ; cam.zoom = 1; cam.zoomTarget = 1; cam.vel = 0; cam.anim = null; cam.cine = true; cam.cineBase = HOME_AZ; cam.el = CAM_EL; scene.paused = false; $('#paused').classList.remove('show'); audioResync(); syncButtons(); }
+function updateCamera(dt, T) {
+  if (cam.anim) { cam.anim.t += dt / cam.anim.dur; const k = smoothstep(0, 1, Math.min(1, cam.anim.t)); cam.az = mix(cam.anim.from, cam.anim.to, k); if (cam.anim.t >= 1) cam.anim = null; }
+  else if (cam.cine) cam.az = cam.cineBase + TAU * (T / LOOP);
+  else if (!cam.dragging) { cam.az += cam.vel * dt; cam.vel *= Math.pow(0.03, dt); if (Math.abs(cam.vel) < 0.002) cam.vel = 0; }
+  cam.zoom += (cam.zoomTarget - cam.zoom) * (1 - Math.pow(0.0005, dt));
+}
+function projectNdc(p, vp) { const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13], w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15]; return [x / w, y / w]; }
+// pointer input
+let lastInput = performance.now(), pointers = new Map(), pinchDist = 0, lastMove = null;
+function wake() { lastInput = performance.now(); $('#ui').classList.remove('idle'); }
+canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); audioUnlock(); if (pointers.size === 1) { cam.dragging = true; cam.cine = false; cam.anim = null; cam.vel = 0; canvas.classList.add('dragging'); lastMove = { x: e.clientX, t: performance.now() }; syncButtons(); } else if (pointers.size === 2) { const p = [...pointers.values()]; pinchDist = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); cam.dragging = false; } });
+canvas.addEventListener('pointermove', e => { wake(); if (!pointers.has(e.pointerId)) return; const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) { const p = [...pointers.values()]; const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (pinchDist > 0) cam.zoomTarget = clamp(cam.zoomTarget * d / pinchDist, 0.35, 14); pinchDist = d; return; }
+  if (cam.dragging && lastMove) { const daz = (e.clientX - prev[0]) / canvas.clientWidth * PI * 1.1; cam.az += daz; const now = performance.now(); const dt = Math.max(1, now - lastMove.t) / 1000; cam.vel = mix(cam.vel, daz / dt, 0.5); lastMove = { x: e.clientX, t: now }; } });
+const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size === 0) { cam.dragging = false; canvas.classList.remove('dragging'); if (lastMove && performance.now() - lastMove.t > 90) cam.vel = 0; } else if (pointers.size === 1) { cam.dragging = true; pinchDist = 0; lastMove = { x: e.clientX, t: performance.now() }; } };
+canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => { wake(); e.preventDefault(); cam.zoomTarget = clamp(cam.zoomTarget * Math.exp(-e.deltaY * 0.0012), 0.35, 14); }, { passive: false });
+window.addEventListener('keydown', e => { wake(); if (e.code === 'Space' && e.target && /BUTTON/.test(e.target.tagName)) e.preventDefault();
+  if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+  else if (e.key === 'r' || e.key === 'R') resetView();
+  else if (e.key === 'h' || e.key === 'H') toggleUI();
+  else if (e.key === 'm' || e.key === 'M') toggleMute();
+  else if (e.key === 'ArrowLeft') startAnim(cam.az - PI / 2);
+  else if (e.key === 'ArrowRight') startAnim(cam.az + PI / 2); });
+window.addEventListener('pointermove', wake, { passive: true }); window.addEventListener('touchstart', wake, { passive: true }); window.addEventListener('focusin', wake);
+function toggleUI() { $('#ui').classList.toggle('hidden'); }
+function togglePause() { scene.paused = !scene.paused; $('#paused').classList.toggle('show', scene.paused); audioPause(scene.paused); }
+const blurBtn = e => e.currentTarget.blur();
+$('#cine').addEventListener('click', e => { audioUnlock(); setCine(!cam.cine); blurBtn(e); });
+$('#reset').addEventListener('click', e => { audioUnlock(); resetView(); blurBtn(e); });
+$('#left').addEventListener('click', e => { audioUnlock(); startAnim(cam.az - PI / 2); blurBtn(e); });
+$('#right').addEventListener('click', e => { audioUnlock(); startAnim(cam.az + PI / 2); blurBtn(e); });
+$('#snap').addEventListener('click', e => { audioUnlock(); startAnim(HOME_AZ + Math.round((cam.az - HOME_AZ) / (PI / 2)) * (PI / 2)); blurBtn(e); });
+document.querySelectorAll('.light').forEach(b => b.addEventListener('click', e => { audioUnlock(); setPreset(b.dataset.l); blurBtn(e); }));
+$('#mute').addEventListener('click', e => { audioUnlock(); toggleMute(); blurBtn(e); });
+
+// ---------------------------------------------------------------- original sound: Web Audio, synthesized, silent until the first click or tap
+const audio = { ctx: null, master: null, analyser: null, muted: false, paused: false, unlocked: false, schedUntil: 0, schedRig: 0, musicStarted: false, lastCueCycle: -1, events: [], noiseBuf: null };
+const NOTE = { D2: 73.42, E2: 82.41, F2: 87.31, A2: 110.0, C3: 130.81, D3: 146.83, F4: 349.23, A4: 440.0, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46 };
+const PHRASE = 16;
+// a 16 s chamber phrase: bowed cello-like bass, with a rest over the first strong swell (3.2–5.2 s) for the mooring, then a high soft mallet reply
+const BASS = [[0.0, 'D2', 2.9], [5.3, 'A2', 2.0], [7.6, 'F2', 2.1], [9.9, 'E2', 1.5], [11.7, 'D2', 3.9]];
+const MALLETS = [[5.65, 'A4'], [6.15, 'D5'], [6.75, 'F5'], [8.0, 'E5'], [8.6, 'C5'], [10.0, 'D5'], [10.45, 'A4'], [11.9, 'F4'], [12.4, 'A4'], [13.0, 'D5'], [13.7, 'E5'], [14.4, 'D5']];
+const RIG = (() => { const r = mulberry32(9091), out = []; let t = 2.5; while (t < 96) { out.push({ t, kind: r() < 0.5 ? 'creak' : 'clink', pan: r() * 1.2 - 0.6 }); t += 5 + r() * 9; } return out; })();
+function alog(msg) { audio.events.push(msg); console.log('[audio] ' + msg); }
+function audioUnlock() { if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; } try { audioUnlockImpl(); } catch (e) { console.error('[audio] unlock failed', e); audio.ctx = null; } }
+function audioUnlockImpl() {
+  if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const ctx = new AC(); audio.ctx = ctx;
+  const master = ctx.createGain(); master.gain.value = 0; const analyser = ctx.createAnalyser(); analyser.fftSize = 1024; audio.analyser = analyser;
+  master.connect(analyser); analyser.connect(ctx.destination); audio.master = master;
+  const music = ctx.createGain(); music.gain.value = 1; music.connect(master); audio.music = music;
+  // space around the mallets: a stereo delay with feedback through a dark filter
+  const delay = ctx.createDelay(1.0); delay.delayTime.value = 0.29; const fb = ctx.createGain(); fb.gain.value = 0.28; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+  delay.connect(fb); fb.connect(lp); lp.connect(delay); const wet = ctx.createGain(); wet.gain.value = 0.28; delay.connect(wet); wet.connect(music); audio.delay = delay;
+  const mkNoise = (len, seed, k) => { const b = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(seed); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * (1 - k) + (i ? d[i - 1] * k : 0); return b; };
+  const nbuf = mkNoise(4, 777, 0.3), nbuf2 = mkNoise(5, 991, 0.3); audio.noiseBuf = mkNoise(2, 313, 0.0);
+  // harbour lap (two beds crossfaded across the seam), wind over the rigging
+  const mkBed = (buf, type, freq, q) => { const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(master); src.start(); return g; };
+  audio.lapA = mkBed(nbuf, 'lowpass', 520, 0.7); audio.lapB = mkBed(nbuf2, 'lowpass', 480, 0.7);
+  audio.windA = mkBed(nbuf, 'bandpass', 900, 0.5); audio.windB = mkBed(nbuf2, 'bandpass', 1100, 0.5);
+  audio.unlocked = true; alog('unlock · context ' + ctx.state);
+  master.gain.setTargetAtTime(1.0, ctx.currentTime, 0.4);
+  alog('ambience start at scene t=' + scene.T.toFixed(2));
+  $('#soundHint').classList.add('wake'); $('#mute').textContent = 'Mute';
+}
+function toggleMute() { if (!audio.ctx) return; audio.muted = !audio.muted; $('#mute').textContent = audio.muted ? 'Unmute' : 'Mute'; applyGain(); alog(audio.muted ? 'mute' : 'unmute'); }
+function audioPause(p) { audio.paused = p; applyGain(); if (!p) audioResync(); if (audio.ctx) alog(p ? 'pause' : 'resume at scene t=' + scene.T.toFixed(2)); }
+function applyGain() { if (!audio.ctx) return; const on = !audio.muted && !audio.paused; audio.master.gain.setTargetAtTime(on ? 1.0 : 0.0, audio.ctx.currentTime, 0.15); }
+function audioResync() { audio.schedUntil = scene.T; audio.schedRig = scene.T; const c = Math.floor(scene.T / PHRASE); audio.lastCueCycle = (scene.T - c * PHRASE) >= CREST_T ? c : c - 1; }
+function panTo(node, pan, dest) { const ctx = audio.ctx; const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) { p.pan.value = clamp(pan, -1, 1); node.connect(p); p.connect(dest); } else node.connect(dest); }
+// bowed, cello-like tone: detuned saws through a lowpass that opens with the bow, plus a band-limited bow hiss that follows the envelope
+function bassNote(freq, when, dur, vel) {
+  const ctx = audio.ctx, end = when + dur + 0.5;
+  const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = freq; o1.detune.value = -5; const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = freq; o2.detune.value = 6;
+  const vib = ctx.createOscillator(); vib.frequency.value = 4.8; const vg = ctx.createGain(); vg.gain.setValueAtTime(0, when); vg.gain.linearRampToValueAtTime(freq * 0.006, when + 0.9); vib.connect(vg); vg.connect(o1.frequency); vg.connect(o2.frequency);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(380, when); f.frequency.linearRampToValueAtTime(1150, when + 0.35); f.frequency.setTargetAtTime(700, when + 0.35, 0.9);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vel, when + 0.16); g.gain.setValueAtTime(vel * 0.9, when + Math.max(0.2, dur - 0.5)); g.gain.linearRampToValueAtTime(0.0001, when + dur + 0.35);
+  o1.connect(f); o2.connect(f); f.connect(g);
+  const bow = ctx.createBufferSource(); bow.buffer = audio.noiseBuf; bow.loop = true; const bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 1700; bf.Q.value = 0.8; const bg = ctx.createGain();
+  bg.gain.setValueAtTime(0, when); bg.gain.linearRampToValueAtTime(vel * 0.16, when + 0.12); bg.gain.setValueAtTime(vel * 0.1, when + Math.max(0.2, dur - 0.5)); bg.gain.linearRampToValueAtTime(0.0001, when + dur + 0.3);
+  bow.connect(bf); bf.connect(bg); bg.connect(g);
+  panTo(g, -0.2, audio.music); panTo(g, -0.2, audio.delay);
+  o1.start(when); o2.start(when); vib.start(when); bow.start(when); o1.stop(end); o2.stop(end); vib.stop(end); bow.stop(end);
+}
+// high soft mallet: a sine with a soft 12 ms attack and long decay, a short 4th partial, and a distinct short tick of filtered noise at the strike
+function malletNote(freq, when, vel, pan) {
+  const ctx = audio.ctx, end = when + 2.2;
+  const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq; const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vel, when + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, when + 1.8);
+  const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 4.0; const g2 = ctx.createGain(); g2.gain.setValueAtTime(0, when); g2.gain.linearRampToValueAtTime(vel * 0.12, when + 0.004); g2.gain.exponentialRampToValueAtTime(0.0001, when + 0.14);
+  const tick = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.03), ctx.sampleRate), d = tick.getChannelData(0), r = mulberry32(Math.round(freq)); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * Math.exp(-i / d.length * 6);
+  const src = ctx.createBufferSource(); src.buffer = tick; const tf = ctx.createBiquadFilter(); tf.type = 'bandpass'; tf.frequency.value = 2600; tf.Q.value = 1.8; const tg = ctx.createGain(); tg.gain.value = vel * 0.35;
+  src.connect(tf); tf.connect(tg); tg.connect(g);
+  o.connect(g); o2.connect(g2); g2.connect(g);
+  panTo(g, pan, audio.music); panTo(g, pan, audio.delay);
+  o.start(when); o2.start(when); src.start(when); o.stop(end); o2.stop(when + 0.2);
+}
+function rigCue(kind, when, pan) {  // a rope creak or a halyard clink from the masthead
+  const ctx = audio.ctx;
+  if (kind === 'creak') { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(150, when); o.frequency.exponentialRampToValueAtTime(92, when + 0.32); const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.035, when + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, when + 0.4);
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 38; const lg = ctx.createGain(); lg.gain.value = 0.012; lfo.connect(lg); lg.connect(g.gain); panTo(g, pan, audio.master); o.start(when); lfo.start(when); o.stop(when + 0.45); lfo.stop(when + 0.45); }
+  else { for (const [fr, v] of [[2900, 0.05], [4150, 0.03], [6100, 0.015]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = fr; const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(v, when + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, when + 0.55); o.connect(g); panTo(g, pan, audio.master); o.start(when); o.stop(when + 0.6); } }
+}
+// rubber on stone: band-limited noise with stick-slip modulation; its length follows the swell envelope at the berth
+function fenderRub(when, pan, env, comp) {
+  const ctx = audio.ctx, dur = 0.45 + 0.55 * clamp(env, 0, 1), n = Math.round(ctx.sampleRate * (dur + 0.1)), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(4242);
+  let lp = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; const envl = Math.sin(PI * clamp(t / dur, 0, 1)) ** 1.5; const slip = 0.55 + 0.45 * Math.sin(TAU * 31 * t + 2.2 * Math.sin(TAU * 3.1 * t)); const x = (r() * 2 - 1); lp += (x - lp) * 0.16; d[i] = x * 0.35 * envl * slip + lp * 0.9 * envl; }
+  const src = ctx.createBufferSource(); src.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 430; f.Q.value = 1.1; const g = ctx.createGain(); g.gain.value = 0.22 + 0.3 * clamp(comp, 0, 1);
+  src.connect(f); f.connect(g); panTo(g, pan, audio.master); src.start(when);
+}
+function updateAudio(T, prevT, vp) {
+  if (!audio.ctx || !audio.lapA) return;
+  const ctx = audio.ctx, now = ctx.currentTime;
+  if (T < prevT) { if (audio.schedUntil > LOOP) audio.schedUntil -= LOOP; if (audio.schedRig > LOOP) audio.schedRig -= LOOP; audio.loops = (audio.loops || 0) + 1; audio.lastCueCycle = -1e9; }
+  // ambience: beds crossfade across the 96 s seam so the seam is quiet; the lap follows the swell envelope at the berth
+  const k = 0.5 - 0.5 * Math.cos(TAU * T / LOOP), swell = clamp(tenderPose(T).heave / 0.55, 0, 1), wind = 0.6 + 0.4 * Math.pow(0.5 + 0.5 * Math.sin(TAU * T / 41 + 1.0), 2), q = 0.05;
+  audio.lapA.gain.setTargetAtTime((0.09 + 0.11 * swell) * k, now, q); audio.lapB.gain.setTargetAtTime((0.09 + 0.11 * (1 - k) * swell) * (1 - k), now, q);
+  audio.windA.gain.setTargetAtTime(0.022 * k * wind, now, q); audio.windB.gain.setTargetAtTime(0.022 * (1 - k) * wind, now, q);
+  // leave space for the mooring: duck the music between 3.2 and 5.2 s of each phrase
+  const tp = ((T % PHRASE) + PHRASE) % PHRASE, duck = smoothstep(3.0, 3.5, tp) * (1 - smoothstep(5.0, 5.6, tp));
+  audio.music.gain.setTargetAtTime(1 - 0.65 * duck, now, 0.08);
+  if (audio.paused) return;
+  if (!audio.musicStarted) { audio.musicStarted = true; alog('music start at scene t=' + T.toFixed(2)); }
+  if (audio.schedUntil < T) audio.schedUntil = T;
+  const LA = 0.8;
+  for (let ph = Math.floor(audio.schedUntil / PHRASE); ph <= Math.floor((T + LA) / PHRASE); ph++) {
+    for (const n of BASS) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; bassNote(NOTE[n[1]], now + Math.max(0, tn - T), n[2], 0.11); }
+    for (const n of MALLETS) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; malletNote(NOTE[n[1]], now + Math.max(0, tn - T), 0.075, 0.3); }
+  }
+  audio.schedUntil = T + LA;
+  if (audio.schedRig < T) audio.schedRig = T;
+  for (const rg of RIG) for (let c = 0; c < Math.ceil((T + LA) / LOOP) - Math.floor(audio.schedRig / LOOP) + 1; c++) { const tn = (Math.floor(audio.schedRig / LOOP) + c) * LOOP + rg.t; if (tn < audio.schedRig || tn >= T + LA) continue; rigCue(rg.kind, now + Math.max(0, tn - T), rg.pan); }
+  audio.schedRig = T + LA;
+  // action cue: the fender rubs as the tender reaches the crest, once per crossing of t = 4 s in every 16 s cycle
+  const cyc = Math.floor(prevT / PHRASE), tc = CREST_T + cyc * PHRASE;
+  if (tc > prevT && tc <= T && audio.lastCueCycle !== cyc) { audio.lastCueCycle = cyc; const info = tenderInfo || buildTender(tc); const comp = Math.max(...info.fenders.map(f => f.comp)); const nd = projectNdc([LANDING.x0, LANDING_Y, 0], vp); const pan = clamp(nd[0] * 0.8, -1, 1);
+    fenderRub(now + Math.max(0, tc - T), pan, tenderPose(tc).heave / 0.55, comp); alog('fender_rub at scene t=' + tc.toFixed(2) + ' (cycle ' + ((audio.loops || 0) * 6 + cyc) + ') · compression ' + comp.toFixed(2) + ' · service landing [' + LANDING.x0 + ', 0] · pan ' + pan.toFixed(2)); }
+}
+
+// ---------------------------------------------------------------- assemble the world, the fixed water object, the main loop and the test hooks
+const scene = { T: 0, prevT: 0, paused: false };
+const t0 = performance.now(); const mb = new MB(), lampList = [];
+const TIMED = fn => { const t = performance.now(); const r = fn(); return [Math.round(performance.now() - t), r]; };
+const times = []; let APEX = 0, treeCount = 0;
+times.push(['base', TIMED(() => buildBase(mb))[0]]);
+times.push(['headland', TIMED(() => landSolid(mb, HEADLAND, WALK_Y, 'pave', COL.pave, true))[0]]);
+times.push(['podium+steps', TIMED(() => buildPodium(mb))[0]]);
+times.push(['quay', TIMED(() => buildQuay(mb))[0]]);
+times.push(['landing', TIMED(() => buildLanding(mb))[0]]);
+times.push(['garden', TIMED(() => buildGarden(mb, lampList))[0]]);
+times.push(['trees', TIMED(() => { treeCount = buildTrees(mb); })[0]]);
+times.push(['shells', TIMED(() => { for (const h of HALLS) APEX = Math.max(APEX, buildHall(mb, h)); })[0]]);
+lampList.sort((a, b) => b[3] - a[3]);
+// sanity: no vertex may fly off
+{ let bad = 0, first = -1; for (let i = 0; i < mb.v.length; i += STRIDE) { const x = mb.v[i], y = mb.v[i + 1], z = mb.v[i + 2]; if (!isFinite(x) || !isFinite(y) || !isFinite(z) || ((Math.abs(x) > 1500 || Math.abs(z) > 1500) && y !== FLOOR_Y) || Math.abs(y) > 400) { bad++; if (first < 0) first = i / STRIDE; } }
+  if (bad) { let grp = '?'; for (const [name, arr] of mb.groups) { if (arr.includes(first)) { grp = name; break; } } log('WARNING: runaway vertices', bad, 'first in group', grp, 'at', first, mb.v.slice(first * STRIDE, first * STRIDE + 3)); } }
+lampList.slice(0, 32).forEach((l, i) => { lampArr[i * 4] = l[0]; lampArr[i * 4 + 1] = l[1]; lampArr[i * 4 + 2] = l[2]; lampArr[i * 4 + 3] = l[3]; });
+const staticMesh = uploadMesh(mb.build());
+const mbW = new MB(); buildWater(mbW); const waterMesh = uploadMesh(mbW.build());
+makePeople();
+buildTender(0); const tenderMesh0 = uploadMesh(tenderMB.build(), true);
+buildWalkers(0); const peopleMesh0 = uploadMesh(peopleMB.build(), true);
+buildGulls(0); const gullMesh0 = uploadMesh(gullMB.build(), true);
+const dyn = [tenderMesh0, peopleMesh0, gullMesh0];
+log('geometry: static verts', staticMesh.data.length / STRIDE, 'groups', staticMesh.groups.length, '| water verts', waterMesh.data.length / STRIDE, '| lamps', Math.min(32, lampList.length), '| trees', treeCount, '| people', people.length, '| apex y', APEX.toFixed(1), '| built in', Math.round(performance.now() - t0), 'ms', times.map(t => t[0] + ' ' + t[1]).join(', '));
+log('renderer:', gl.getParameter(gl.RENDERER), '| samples', SAMPLES, '| shadow', SHADOW_RES, '| EXT_color_buffer_float', !!gl.getExtension('EXT_color_buffer_float'));
+
+function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, Math.round(canvas.clientWidth * dpr)); H = Math.max(1, Math.round(canvas.clientHeight * dpr)); canvas.width = W; canvas.height = H; makeTargets(W, H); }
+window.addEventListener('resize', resize); resize();
+
+let last = performance.now(), frameCount = 0, fpsT = 0, fpsN = 0, frameErrors = 0, fps = 0;
+function frame(now) {
+  try {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    scene.prevT = scene.T;  // stays above LOOP on the wrap frame so the audio can detect the seam
+    if (!scene.paused) { scene.T += dt; if (scene.T >= LOOP) scene.T -= LOOP; }
+    updateLight(dt); updateCamera(dt, scene.T);
+    buildTender(scene.T); buildWalkers(scene.T); buildGulls(scene.T);
+    updateDynamic(tenderMesh0, tenderMB.build()); updateDynamic(peopleMesh0, peopleMB.build()); updateDynamic(gullMesh0, gullMB.build());
+    const cm = cameraMatrices(cam.az, cam.zoom, W / H);
+    updateAudio(scene.T, scene.prevT, cm.vp);
+    render(scene.T, cm, staticMesh, waterMesh, dyn);
+    if (now - lastInput > 10000) $('#ui').classList.add('idle');
+    frameCount++; fpsN++; if (now - fpsT > 1000) { fps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now; }
+  } catch (e) { if (frameErrors++ < 3) console.error('[soh] frame error', e); }
+  requestAnimationFrame(frame);
+}
+// test hooks: deterministic seek, view control, state dump
+window.__soh = {
+  seek(t) { scene.T = ((t % LOOP) + LOOP) % LOOP; scene.prevT = scene.T; audioResync(); },
+  view(o) { if (o.az !== undefined) { cam.az = o.az; cam.cineBase = o.az - TAU * (scene.T / LOOP); } if (o.zoom !== undefined) { cam.zoom = o.zoom; cam.zoomTarget = o.zoom; } if (o.cine !== undefined) setCine(!!o.cine); cam.anim = null; cam.vel = 0; if (o.el !== undefined) cam.el = o.el; if (o.target) camTarget = [o.target[0], o.target[1], -o.target[2]]; if (o.resetTarget) { camTarget = CAM_TARGET.slice(); cam.el = CAM_EL; } },  // targets are given in authored (north = +z) coordinates
+  pause(p) { if (scene.paused !== !!p) togglePause(); },
+  light(name) { setPreset(name); },
+  hideUI(h) { $('#ui').classList.toggle('hidden', !!h); },
+  debug(o) { if (o.hide) o.hide.forEach(g => hiddenGroups.add(g)); if (o.show) o.show.forEach(g => hiddenGroups.delete(g)); return staticMesh.groups.map(g => g.name); },
+  audio() { if (!audio.analyser) return null; const a = new Float32Array(audio.analyser.fftSize); audio.analyser.getFloatTimeDomainData(a); let s = 0; for (const v of a) s += v * v; return { rms: Math.sqrt(s / a.length), state: audio.ctx.state, events: audio.events.slice(), muted: audio.muted }; },
+  tender() { buildTender(scene.T); const ti = tenderInfo; return { T: scene.T, lineLen: LINE_LEN, heave: ti.pose.heave, pitch: ti.pose.pitch, roll: ti.pose.roll, sway: ti.pose.sway, fenders: ti.fenders, lines: ti.lines, fairleads: ti.fairleads, hullSideX: TENDER.x + ti.pose.sway + 2.3 * Math.cos(ti.pose.roll), wallX: WALL_X }; },
+  walkers() { return people.slice(0, 6).map(p => walkerState(p, scene.T)); },
+  project(pts) { const cm = cameraMatrices(cam.az, cam.zoom, W / H); return pts.map(p => { const n = projectNdc([p[0], p[1], -p[2]], cm.vp); return [Math.round((n[0] * 0.5 + 0.5) * W), Math.round((0.5 - n[1] * 0.5) * H)]; }); },
+  state() { return { T: scene.T, paused: scene.paused, az: cam.az, home: HOME_AZ, zoom: cam.zoom, cine: cam.cine, preset: presetName, fps: Math.round(fps), W, H, frames: frameCount, people: people.length, lamps: lampList.length, apex: APEX, tris: (staticMesh.count + waterMesh.count + tenderMesh0.count + peopleMesh0.count + gullMesh0.count) / 3 }; },
+};
+requestAnimationFrame(frame);
+log('scene ready · loop', LOOP, 's · home bearing', HOME_AZ / DEG, '° · press Space to pause, R to reset, H to hide UI');
+})();
+
+</script>
+</body>
+</html>
