@@ -107,6 +107,12 @@ def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
             continue
         if SCAFFOLD.match(rel):
             continue
+        # source fragments the harness leaves beside a build: _scene.html, great-wall-src.html,
+        # parthenon_head.html, 074-shell.html. They carry the real build's <title> and got published
+        # as duplicate cards (7 Dec), so skip the shapes rather than trusting the title.
+        stem = parts[-1].rsplit(".", 1)[0].lower()
+        if stem.startswith("_") or stem.endswith(("-src", "_src", "-shell", "_shell", "-head", "_head")):
+            continue
         out.append(b)
     return out
 
