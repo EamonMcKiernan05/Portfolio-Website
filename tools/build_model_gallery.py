@@ -993,6 +993,38 @@ BUILDS = [
          variant='', title='Science Lab', prompt='science-lab', session='dee19646-fdd2-4936-989a-5d7681e7413d',
          followups=1, date='07 Dec 2026', build_min=44, kb=69,
          blurb='34 minutes first pass, then 1 follow-up — 44 minutes of working time.'),
+    dict(rel='GLM-5.4/sydney-opera-house.html', slug='glm-5-4-sydney-opera-house', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
+         variant='', title='sydney-opera-house', prompt='sydney-opera-house', session='ce694c2b-3964-45f3-a69a-dcd6937c2673',
+         followups=5, date='06 Dec 2026', build_min=109, kb=139,
+         blurb='23 minutes first pass, then 5 follow-ups — 1 h 49 m of working time.'),
+    dict(rel='Minimax M4/lavender-skep-yard.html', slug='minimax-m4-lavender-skep-yard', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='lavender-skep-yard', prompt='lavender-skep-yard', session='f824b4d3-eb7a-4761-ac17-a4cd4eb2e2b1',
+         followups=1, date='07 Dec 2026', build_min=134, kb=902,
+         blurb='1 h 3 m first pass, then 1 follow-up — 2 h 14 m of working time.'),
+    dict(rel='Minimax M4/library.html', slug='minimax-m4-library', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='library', prompt='science-lab', session='11f4d139-2a31-4c37-8f6f-75f56b7a111a',
+         followups=1, date='08 Dec 2026', build_min=141, kb=886,
+         blurb='2 h 20 m first pass, then 1 follow-up — 2 h 21 m of working time.'),
+    dict(rel='Minimax M4/lift-at-gull-steps.html', slug='minimax-m4-lift-at-gull-steps', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='lift-at-gull-steps', prompt='parthenon', session='e86e7828-3dae-4e88-85bc-1fb3199c5157',
+         followups=0, date='08 Dec 2026', build_min=139, kb=837,
+         blurb='One pass, 2 h 19 m.'),
+    dict(rel='Minimax M4/science-lab.html', slug='minimax-m4-science-lab', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='science-lab', prompt='science-lab', session='11f4d139-2a31-4c37-8f6f-75f56b7a111a',
+         followups=1, date='07 Dec 2026', build_min=141, kb=949,
+         blurb='2 h 20 m first pass, then 1 follow-up — 2 h 21 m of working time.'),
+    dict(rel='Minimax M4/stained-glass-studio.html', slug='minimax-m4-stained-glass-studio', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='stained-glass-studio', prompt='burj-khalifa', session='902b3865-bd7d-46f9-bd31-53f7db28ff83',
+         followups=5, date='08 Dec 2026', build_min=224, kb=865,
+         blurb='2 h 33 m first pass, then 5 follow-ups — 3 h 44 m of working time.'),
+    dict(rel='Minimax M4/colosseum/colosseum.html', slug='minimax-m4-colosseum', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='colosseum', prompt='colosseum', session='6a36c8aa-0908-49ed-b9e6-388f2a3c0420',
+         followups=7, date='07 Dec 2026', build_min=257, kb=983,
+         blurb='0 minutes first pass, then 7 follow-ups — 4 h 17 m of working time.'),
+    dict(rel='SubQ Savant 1.4/index.html', slug='subq-savant-1-4-index', model='SubQ Savant 1.4', group='SubQ Savant 1.4', harness='DeepSeek Harness',
+         variant='', title='index', prompt='science-lab', session='a3d42a15-a89f-4553-9bb9-7fed359ca644',
+         followups=0, date='07 Dec 2026', build_min=5, kb=697,
+         blurb='One pass, 5 minutes.'),
     ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -1014,7 +1046,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Tinsel Alpha', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG']
+GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Tinsel Alpha', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
