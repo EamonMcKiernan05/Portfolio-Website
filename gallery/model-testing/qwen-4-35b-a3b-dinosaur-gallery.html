@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dinosaur Gallery &middot; Qwen 4 35B A3B &middot; Model testing gallery — Eamon McKiernan</title>
+<meta name="description" content="Dinosaur Gallery — Qwen 4 35B A3B. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="author" content="Eamon McKiernan">
+<meta name="theme-color" content="#15130F">
+<meta property="og:title" content="Dinosaur Gallery — Qwen 4 35B A3B">
+<meta property="og:description" content="Dinosaur Gallery — Qwen 4 35B A3B. The one-shot prompt, verbatim, and the build it produced.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eamon McKiernan">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#15130F; --ink:#EDE5D8; --dim:#9A9184; --quiet:#585147; --line:#332E27; --line-strong:#4a4132; --accent:#D8A73C;
+  --display:'Franklin Gothic Demi Cond','Franklin Gothic Medium Cond','Franklin Gothic Medium','Franklin Gothic','Arial Narrow',Arial,sans-serif;
+  --sans:ui-sans-serif,system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mono:'DejaVu Sans Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.65;font-size:16px;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(216,167,60,.25)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(216,167,60,.32);transition:border-color .2s,color .2s}
+a:hover{border-color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:1px solid var(--accent);outline-offset:3px}
+code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;color:var(--ink)}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:16px;top:16px;z-index:9;background:var(--bg);border:1px solid var(--accent);padding:8px 14px;font-family:var(--mono);font-size:12px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+
+/* top + headings */
+.gal-top{padding:34px 0 0}
+.gal-back{font-family:var(--mono);font-size:12px;letter-spacing:0;text-transform:none;color:var(--dim);border:0}
+.gal-back:hover{color:var(--accent)}
+.gal-h1{font-family:var(--display);font-weight:600;font-size:clamp(36px,6.2vw,58px);line-height:1.02;letter-spacing:.005em;margin:30px 0 0;color:var(--accent);max-width:26ch}
+.gal-lede{font-size:15px;line-height:1.6;color:var(--dim);margin-top:14px;max-width:68ch}
+.gal-meta{font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--quiet);margin-top:18px;line-height:1.8}
+
+/* sections + subsections (collapsible) */
+.gal-sec{margin-top:76px}
+.gal-sec-m{margin-top:76px}
+.gal-sec-m>summary{display:flex;align-items:baseline;gap:16px;cursor:pointer;list-style:none;padding:2px 0}
+.gal-sec-m>summary::-webkit-details-marker{display:none}
+.gal-sec-m>summary:hover .gal-sec-t{color:#fff}
+.gal-sec-n{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;color:var(--accent);flex-shrink:0}
+.gal-sec-t{font-family:var(--display);font-size:clamp(22px,2.8vw,30px);font-weight:600;letter-spacing:-.005em;transition:color .2s}
+.gal-sec-rule{flex:1;height:1px;background:var(--line);align-self:center;min-width:24px}
+.gal-sec-c{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);flex-shrink:0}
+.gal-sec-m>summary::after{content:"+";font-family:var(--sans);font-size:19px;font-weight:400;line-height:1;color:var(--accent);flex-shrink:0;width:16px;text-align:center}
+.gal-sec-m[open]>summary::after{content:"–"}
+.gal-sec-s{font-size:14.5px;color:var(--quiet);margin:12px 0 26px;max-width:74ch}
+
+/* harness subsection */
+.gal-h{margin:30px 0 0}
+.gal-h>summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;list-style:none;padding:0 0 11px;border-bottom:1px solid var(--line)}
+.gal-h>summary::-webkit-details-marker{display:none}
+.gal-h-t{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);transition:color .2s}
+.gal-h[open]>summary .gal-h-t,.gal-h>summary:hover .gal-h-t{color:var(--ink)}
+.gal-h-c{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);margin-left:auto}
+.gal-h>summary::after{content:"+";font-family:var(--sans);font-size:15px;line-height:1;color:var(--dim);width:13px;text-align:center}
+.gal-h[open]>summary::after{content:"–";color:var(--accent)}
+.gal-h .gal-grid{margin-top:22px}
+
+/* cards (index) */
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px}
+.gal-card{display:flex;flex-direction:column;min-width:0;background:transparent;border:1px solid var(--line);color:inherit;transition:border-color .18s ease}
+.gal-card:hover{border-color:var(--accent)}
+.gal-card:focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-thumbwrap{display:block;aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--line);background:#0c0b08}
+.gal-thumbwrap img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.96) brightness(.94);transition:filter .25s var(--ease)}
+.gal-card:hover .gal-thumbwrap img{filter:saturate(1.04) brightness(1)}
+.gal-thumbwrap.empty{background:#12100c}
+.gal-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.gal-t{font-family:var(--display);font-size:19px;font-weight:600;line-height:1.15;letter-spacing:.005em;color:var(--ink)}
+.gal-m{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.gal-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 24px;margin-top:22px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gal-stat{display:flex;flex-direction:column;gap:5px;min-width:0}
+.gal-stat-k{font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--quiet)}
+.gal-stat-v{font-family:var(--mono);font-size:12.5px;letter-spacing:.02em;color:var(--ink);white-space:nowrap}
+.gal-time{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.gal-go{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--accent);margin-top:auto;padding-top:12px;transition:transform .2s var(--ease)}
+.gal-card:hover .gal-go{transform:translateX(3px)}
+
+/* build page */
+.gal-res{border:1px solid var(--line)}
+.gal-rt{padding:26px}
+.gal-rt-t{font-family:var(--display);font-size:22px;font-weight:600}
+.gal-rm{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);margin-top:8px}
+.gal-rd{font-size:14.5px;color:var(--dim);margin-top:14px;max-width:70ch}
+.gal-ra{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.gal-btn{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);background:transparent;border:1px solid var(--line-strong);padding:10px 16px;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.gal-btn:hover{color:var(--ink);border-color:var(--accent)}
+.gal-btn.on{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+.gal-btn.go{color:var(--ink);border-color:var(--line-strong)}
+a.gal-btn{border-bottom:1px solid var(--line-strong)}
+a.gal-btn:hover{border-bottom-color:var(--accent)}
+.gal-run{border-top:1px solid var(--line);background:#0f0d0a}
+.gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
+.gal-runhint{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--quiet);padding:10px 16px;border-top:1px solid var(--line)}
+
+/* prompt */
+.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.75;color:#d6cdbd;background:#1b1812;border:1px solid var(--line);padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
+.gal-prompt::selection{background:rgba(216,167,60,.3)}
+
+/* serving chips + description list */
+.gal-chip{align-self:flex-start;display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line-strong);color:var(--dim);margin-top:2px}
+.gal-chip.local{color:var(--accent);border-color:rgba(216,167,60,.45)}
+.gal-chip.cloud{color:var(--quiet)}
+.gal-chip.unknown{color:var(--quiet);border-style:dashed}
+.gal-hero{margin:38px 0 6px;border:1px solid var(--line);background:#0c0b08}
+.gal-hero img{display:block;width:100%;height:auto}
+.gal-hero figcaption{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);padding:11px 16px;border-top:1px solid var(--line)}
+.gal-dl{display:grid;grid-template-columns:170px 1fr;column-gap:0;margin-top:24px;border-top:1px solid var(--line)}
+.gal-dl dt{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);padding:15px 18px 15px 0;border-bottom:1px solid var(--line)}
+.gal-dl dd{font-size:14px;color:var(--dim);padding:15px 0;border-bottom:1px solid var(--line);line-height:1.62}
+
+/* footer */
+footer{border-top:1px solid var(--line);margin:84px 0 0;padding:26px 0 60px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.gal-f1,.gal-f2{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--quiet)}
+.gal-f2 a{color:var(--quiet);border-bottom-color:var(--line-strong)}
+.gal-f2 a:hover{color:var(--accent)}
+
+@media(max-width:980px){ .gal-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(max-width:640px){ .gal-grid{grid-template-columns:1fr} }
+@media(max-width:760px){
+  .wrap{padding:0 20px}
+  .gal-sec{margin-top:54px}
+  .gal-grid{grid-template-columns:1fr}
+  .gal-d{min-height:0}
+  .gal-run iframe{height:60vh}
+  .gal-rt{padding:20px}
+  .gal-prompt{font-size:11.5px;padding:16px;max-height:none}
+  .gal-dl{grid-template-columns:1fr}
+  .gal-dl dt{padding:12px 0 0;border-bottom:0}
+  .gal-dl dd{padding:6px 0 14px}
+  footer{flex-direction:column;gap:10px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+<div class="wrap gal-wrap">
+
+  <div class="gal-top">
+    <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
+  </div>
+
+  <h1 class="gal-h1">Dinosaur Gallery</h1>
+  <p class="gal-lede">50 minutes first pass, then 3 follow-ups — 1 h 38 m of working time.</p>
+  <p class="gal-meta">Qwen 4 35B A3B &middot; DeepSeek Harness &middot; 762 KB &middot; 08 Dec 2026</p>
+  <div class="gal-stats"><div class="gal-stat"><span class="gal-stat-k">goal sent</span><span class="gal-stat-v">08 Dec 2026 12:08</span></div><div class="gal-stat"><span class="gal-stat-k">build finished</span><span class="gal-stat-v">08 Dec 2026 14:08</span></div><div class="gal-stat"><span class="gal-stat-k">time working</span><span class="gal-stat-v">1 h 38 m</span></div><div class="gal-stat"><span class="gal-stat-k">first pass</span><span class="gal-stat-v">50 min</span></div><div class="gal-stat"><span class="gal-stat-k">follow-ups</span><span class="gal-stat-v">3</span></div><div class="gal-stat"><span class="gal-stat-k">model steps</span><span class="gal-stat-v">222</span></div><div class="gal-stat"><span class="gal-stat-k">tool calls</span><span class="gal-stat-v">247</span></div></div>
+  
+  <figure class="gal-hero"><img src="../../demos/thumbs/model-testing/qwen-4-35b-a3b-dinosaur-gallery.jpg?v=1796766907-229429" alt="Dinosaur Gallery — Qwen 4 35B A3B, running" width="1280" height="800"><figcaption>Qwen 4 35B A3B &middot; 08 Dec 2026 &middot; preview</figcaption></figure>
+
+  <section class="gal-sec">
+    <div class="gal-sec-h"><span class="gal-sec-n">01</span><div class="gal-sec-t">The build</div><span class="gal-sec-rule"></span></div>
+    <div class="gal-sec-s">One-shot output, unedited. Run it here or open it full size.</div>
+    <article class="gal-res">
+      <div class="gal-rt">
+        <div class="gal-rb">
+          <div class="gal-rt-t">Dinosaur Gallery</div>
+          <div class="gal-rm">Qwen 4 35B A3B &middot; 762 KB &middot; 08 Dec 2026</div>
+          <div class="gal-rd">50 minutes first pass, then 3 follow-ups — 1 h 38 m of working time.</div>
+          <div class="gal-ra">
+            <button class="gal-btn" type="button" data-run>run in this page</button>
+            <a class="gal-btn go" href="../../demos/model-testing/Qwen 4 35B A3B/dinosaur-gallery.html" target="_blank" rel="noopener">open in new tab &#8599;</a>
+            <a class="gal-btn" href="https://github.com/EamonMcKiernan05/Local-LLM-Testing/tree/main/Model%20Testing%20Gallery/Qwen%204%2035B%20A3B/dinosaur-gallery.html" target="_blank" rel="noopener">source &#8599;</a>
+          </div>
+        </div>
+      </div>
+      <div class="gal-run" hidden>
+        <iframe src="about:blank" data-src="../../demos/model-testing/Qwen 4 35B A3B/dinosaur-gallery.html" title="Dinosaur Gallery — live demo" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
+        <div class="gal-runhint">Runs sandboxed in this page — click inside to interact.</div>
+      </div>
+    </article>
+  </section>
+
+  <section class="gal-sec">
+    <div class="gal-sec-h"><span class="gal-sec-n">02</span><div class="gal-sec-t">How it was served</div><span class="gal-sec-rule"></span></div>
+    <dl class="gal-dl">
+      <dt>Provider</dt><dd>OpenRouter (custom)</dd>
+      <dt>Harness</dt><dd>DeepSeek Harness</dd>
+      <dt>Model</dt><dd>qwen4-35b-a3b</dd>
+    </dl>
+  </section>
+
+  <section class="gal-sec">
+    <div class="gal-sec-h"><span class="gal-sec-n">03</span><div class="gal-sec-t">The prompt</div><span class="gal-sec-rule"></span></div>
+    <div class="gal-sec-s">Prompt captured from DeepSeek Harness session <code>8f7b3af8-46a2-4105-a387-dd275a6d3d9f</code>, 3 follow-ups.</div>
+    <pre class="gal-prompt"># Dinosaur Gallery
+
+Create one complete, self-contained HTML file rendering **Dinosaur Gallery** as a photorealistic, real-time 3D miniature in daylight. Open on the fixed composition described below. Build the entire scene in code. Use the suggested dimensions as modelling targets and keep proportions, material scale and clearances consistent from every angle.
+
+## Furnish the scene
+
+Stage a staffed natural-history gallery, with the pale mounted skeleton between a field-crate display and an open conservation bench. The visitor rail should lead past both adult-height cases and a low, touchable cast.
+
+Build all six groups below as part of the miniature. In the fixed opening shot, show the first five in overlapping foreground, middle-distance and background layers. Give each a recognisable silhouette. Use the last group to furnish the reverse side seen during the orbit. Place the dominant subject and the largest piece in each group before adding material effects. Have every group in place on the first fully rendered frame. Keep the named fittings, stock and loose objects physically present when seen from the side. If the build budget gets tight, simplify repeated meshes and instance stock while retaining the different silhouettes and occupied surfaces.
+
+- **Visitor-side entrance.** Place a low replica horn cast on a plinth, a tactile footprint plaque, a timber bench with iron legs, a canvas school satchel tucked under it, and a freestanding gallery guide holder. Set the horn cast below the main skull and turn it at a different angle. Visitors would reach the replica from this side of the rail, leaving the skeleton untouched.
+
+- **Conservator&#x27;s station.** Include a padded tool trolley, a roll of soft brushes, a sandbag cradle, a magnifying lamp with its light off, and a shallow compartmented specimen tray. Keep the working brush with the conservator and show its empty socket on the trolley. Position the lamp beside the platform, clear of the mounted tail.
+
+- **Fieldwork case.** Model a partly opened plaster field jacket, a shallow timber shipping crate, a folded topographic sheet, a canvas tool wrap, and a scale ruler in a display cradle. Expose a patch of rough matrix inside the jacket. Prop the crate lid up to catch the roof light and give both the lid and jacket broken silhouettes.
+
+- **Gallery wall.** Build a relief map of sediment layers, a narrow glazed display of shell fossils, a cast fern slab, a specimen catalogue drawer, and a brass reading rail on brackets. Set the display below the skull sightline. Use physical relief for the layers and mounts for the fossils so the rear wall still has depth in the orbit.
+
+- **View through the arch.** Show an adjoining gallery arch, a low case with an ammonite cast, a radiator under a sash window, a wheeled school-group stool stack, and a satin rope hung between posts. Keep the next bay shallow and quieter than the dinosaur. Let sunlight catch the edge of the ammonite without placing a busy pattern behind the ribs.
+
+- **Mounting bay behind the skeleton.** Include a locked cabinet of support fittings, a rack of curved spare saddles, a folded mobile step, a roll of protective felt, and a wall cleat supporting a spare plinth panel. Put the cabinet close to the conservator&#x27;s platform and leave the steel mount uprights distinct. The orbit should show where support fabrication meets gallery display.
+
+**Evidence of use.** Place one stationary adult and child at the tactile horn on the public side of the rail. The child&#x27;s hand rests on the replica and both feet stay on the floor. From the opening camera leave a visible gap between their silhouettes and the working conservator. The skeleton remains the tallest, lightest form. Ground any supporting figures or parked equipment at their actual contact points. Keep additional activity within the original closed loop.
+
+## Fixed camera and composition
+
+Open a corner of a natural history gallery around the skeleton of a small horned dinosaur. Look over the low visitor rail toward the skull at one end and a conservator standing on a short platform at the other. Keep the ribs in side silhouette and the skull&#x27;s horns clear of the background architecture.
+
+Use a 27° elevated long-lens view along the visitor rail. Place dark wall behind the pale skull and open floor behind the conservator&#x27;s moving brush. Frame the cutaway as one complete miniature. Give exposed floors and walls thickness. Keep the narrow surround outside the built scene. Compose for 16:9 and preserve the full shot when the window is resized.
+
+Lay out a low rectangular plinth, one visitor rail and a short conservator&#x27;s platform around a roughly 3 m horned-dinosaur mount. Put the skull near the darker end wall and the tail over the platform end. Leave a thin strip of gallery floor visible beyond the rail. Arrange the supports so several gaps between ribs remain open from the default angle.
+
+Use a long-lens perspective with roughly 20–27° vertical field of view. Move the camera back until the entire miniature fits. Keep the specified downward viewing angle independent of the lens angle. Compose the full 16:9 picture first. On a narrow screen reserve the missing aspect space outside the populated 16:9 composition. Keep the same sightline, contact points and cut edges visible.
+
+Fit the populated footprint close to the opening frame, roughly 82–90% of its limiting dimension at 16:9, with a narrow border outside the set. Hold the prescribed camera angle and the subject’s apparent size. Bring adjacent scenery inward, step down tall foreground props, or place the next bay through a real opening if all the stock initially forces a wider lens. Reserve clear space for the specified action, sightline and paths. Group the perimeter stock at multiple heights. Give storage racks side panels, intermediate shelves and occupied lower levels. Keep daylight strong enough to distinguish their contents. Use instanced meshes and varied profiles for repeated stock while preserving the six distinct groups.
+
+## Geometry, supports and surroundings
+
+Build a consistent vertebral series with changing profiles, paired ribs tapering toward their tips and limb bones with expanded joint ends. Support the skeleton on visible dark steel uprights and discreet saddles beneath the pelvis and rib cage. Give the fossil a mineral grain that stays fixed in each bone as the light crosses it.
+
+Build the vertebrae around a sampled spine, varying the placement of their processes by body region. Adjust the steel saddles to the actual underside of the supported bones.
+
+Give the skull a frill with thickness along its edge, hollow orbits and a beaked profile. Vary vertebral centra and neural spines along the back. Alternate near and far ribs in projection, articulating at plausible places on the spine. Create small padded saddles shaped to the undersides of the mounted bones and anchor their uprights to the plinth.
+
+## Materials and surface detail
+
+Use subtle mottling rooted to each bone and a different grain scale for the denser shaft and more porous joint end. A fine repaired join may cross one rib. Keep the support steel smoother, darker and cooler than the mineral surface. Add a little wear to the rail cap where visitors lean.
+
+Separate the large shape from the granular finish. Use actual geometry for broken silhouettes, cavities with visible depth and substantial edge wear. Put pores, flecks and slight finish changes in model space, using lower contrast as their footprint drops below a pixel. Vary their density according to exposure or handling. Let crevice darkening fade away from the contact centre so the subject still receives daylight bounced from nearby surfaces. At viewing distance the eye should read volume, weight and the direction of the light before it reads individual speckles. Reserve geometry for large breaks, show millimetre-scale texture on the nearest surfaces and filter fine grain out at the default shot. Adjust the scales to the represented object.
+
+## Daylight and reflections
+
+Use bright, diffuse roof daylight with one clearer strip of sun through high glazing. The rib cage should cast a readable, uneven ladder of shadows across the plinth. Bounce pale floor light into the eye sockets and keep the steel supports cooler and smoother than the bone.
+
+Shape the roof light so one rib shadow breaks across a projecting mount base. Put enough pale fill into the eye sockets to read their walls while preserving a see-through opening. A faint rail shadow on the public side should establish the distance to the plinth.
+
+Work in linear light. Give the sun a finite angular size and use the stated openings, roof or outdoor sky to shape the daylight. Where direct sun is specified, let shadow edges sharpen near their caster and widen with distance. Use restrained contact darkening only at real joins. Match the generated outside world in reflections to the direction and colour of the actual daylight. Lock exposure and white balance for the full loop and orbit, then tone-map once for display.
+
+## Motion, contacts and timing
+
+Over 12 seconds the conservator makes one slow pass with a soft brush along the top of a rear vertebra and returns to the opening pose. Move the bristle tips along the bone surface and compress them slightly at contact. Leave the mounted skeleton completely still.
+
+Define one short brush stroke by three points on a chosen posterior vertebra. Follow the sampled surface normal to place the bristle tips, let the handle trail and bend the fibres under light pressure. Lift before retracing the return so neighbouring spines remain clear. Complete both movements within the original 12 s.
+
+Fit a small signed-distance proxy to the actual brushed vertebra for the contact deformation. Run a separate clearance test against adjacent spines so the proxy cannot erroneously pull the tips onto the wrong bone.
+
+Set up a contact target on each interacting surface and a second reference point a short distance behind it, so both orientation and position can be recovered. Define clear approach, contact, hold and separation intervals in the loop. During contact, transfer motion to the supported object or compliant surface through that target. Keep a small visible gap where no pressure is applied. Use the same contact state to drive the shadow, deformation and any sound event. Check the full extremities of hands and held props on either side of the working position.
+
+Use a single deterministic elapsed-time source. Evaluate the action with u = (elapsed modulo 12) / 12. Bind transforms, deformation, material phase and event timing to that value. Evaluate each pose directly or replay a precomputed periodic solution. Pausing or throttling the tab must not introduce integration drift. At the wrap, match both pose and velocity, including child transforms and shader normals. An endpoint reached at nonzero speed continues into the next frame without an extra hold.
+
+## Three frames to design around
+
+- 0 s — the brush approaches a chosen rear vertebra with the mounted ribs clearly separated.
+- Around 5 s — its fibres press into the selected ridge and the handle stays above the neighbouring spine.
+- Around 9 s — daylight shows between bristles and bone as the brush clears for the return.
+
+## Camera, cinematic mode and controls
+
+Keep the skull and tail in the camera envelope even when end-on during the orbit. Use slight elevation to reveal the support contacts from the back. At the side view make the brush silhouette separate from the fibres&#x27; small contact shadow on the bone.
+
+Start playback immediately in the saved fixed view. Hold the camera perfectly still until a deliberate camera input. **C / Cinematic** starts a slow 360° orbit around the entire miniature, taking exactly 24 seconds, or two 12-second action loops. Use a stable up vector and a camera phase independent of the wrapped action phase. Keep the complete moving envelope in frame. Start the orbit from the current view with smooth easing, and restore the exact saved composition when Cinematic is switched off.
+
+A deliberate drag or scroll enters manual inspection. Orbit about the same subject and clamp zoom before the near plane cuts the foreground. Return to a steady view on release. **Space** pauses or resumes scene and cinematic time together. **R / Reset View** restores time zero, the opening lens, the saved pose and fixed-camera playback. Treat a wall that obscures the back view as a removable cutaway. Fade the obstructing panel while keeping its daylight occlusion stable. Retain the subject geometry, supporting props and their shadows through the fade.
+
+Put small **CINEMATIC** and **RESET VIEW** controls in the lower right, with keyboard equivalents and a discreet “Click for sound” hint. Fade the controls after about ten seconds of inactivity and wake them on pointer movement or keyboard focus. Keep the title in the browser tab and the picture clear of captions. Let only actual buttons consume pointer events.
+
+## Original sound
+
+Score a slow, spare chamber phrase with soft gallery air and a brief filtered bristle-on-stone sound only during contact. Let the plinth and room contribute a short diffuse tail. Keep the skeleton completely quiet throughout the inspection.
+
+Generate the score, ambience and effects with Web Audio oscillators, filtered seeded noise and shaped gain envelopes. Start or resume the AudioContext on the first click or tap and join the current scene phase. Place local action cues at the part making the sound and use the rendered camera orientation for stereo position. Fit the complete musical phrase into the 12 s action loop using whole bars. Repeat that score twice during each cinematic circuit. Crossfade noise beds at their boundary. Pause or reset the audio transport with the scene, allow a short gain ramp to prevent clicks, and do not create a second set of voices after a reset. Log sound activation and timestamped action cues once per actual event, never once per animation frame.
+
+## Rendered checks
+
+**Opening-frame check.** Read the skull, opened field jacket and arch into the next bay at reduced size. At normal size the specimen tray and the hollow curve of the horn cast must be recognisable. Keep four clear rib spaces and the brush contact on the selected bone.
+
+Capture the fixed opening frame with the interface faded, before using zoom or Cinematic. At a 480 × 270 thumbnail, identify the subject and the two supporting shapes named in the check above. At 1280 × 720 verify that at least three specified objects from each of the first five groups can be picked out in that same shot. During the orbit, check all five items in each of the six groups, their contact with the set, and their clearance from the animated subject. If an area reads as bare flooring, a blank wall or a closed box when its furnishings should be visible, re-stage the pieces, open the shelving or improve the daylight, then render and inspect the fixed shot again.
+
+The camera should show daylight through the eye socket and between at least four neighbouring ribs. The brush must touch only the chosen vertebra and clear the neighbouring spines on its return. No support rod should protrude through the visible face of a bone.
+
+Freeze while the brush is loaded. Inspect a side and rear angle for a small patch of compressed tips and a distinct line of sight through the orbit of the skull. At mid-return verify a gap to the next spine. Count at least four independently visible rib spaces in the opening frame.
+
+You must test the actual rendered HTML in **local headed Chromium**, using browser MCP or Playwright with a visible browser. Open the file directly from disk. Disable network access before reload and watch for page errors, missing resources, shader compile failures and WebGL errors. Wait for a painted frame. Inspect the composition at 1280 × 720 and at a portrait size such as 390 × 844. Verify the original shot stays still while the subject moves, all important shapes fit, and a foreground control never obscures the action after fading.
+
+Inspect the three reference states above and watch a complete 12 s action cycle. Compare fixed-camera renders at 0 and 12 s under identical conditions, then inspect one frame on either side of the seam to catch a repeated frame, velocity jump or flickering surface. A paused test clock may expose exact times to the browser tools. Run **Cinematic** for its full 24 s circuit, inspect the back quarter and check that it passes the starting azimuth once. Exercise pause/resume, a manual inspection, Cinematic exit and Reset View. After the first click, check event logs against the visible actions and make sure a second click does not start a duplicate soundtrack. Correct visible failures and repeat the affected check. Claim only checks actually observed.
+
+## Single-file HTML delivery
+
+Draw everything in code, including reflections, environment, textures, markings, geometry, light and sound. You may use any rendering library or native browser graphics API, with the complete runtime, shaders, styles and dependencies embedded in the delivered HTML. Generate all visual and audio assets at runtime from code. Exclude CDNs, URL imports, network fetches, downloaded fonts and prebuilt images, HDRIs, models or recordings, including base64 copies. Keep procedurally generated detail repeatable with a fixed seed. Render at antialiased display resolution with a full-window canvas. Keep materials continuous on resize and exclude pixelation, dithering filters, watermarks and postprocessing that obscures the miniature.
+
+Deliver only the complete, offline HTML source beginning with `&lt;!doctype html&gt;` and ending with `&lt;/html&gt;`, with zero startup console errors.</pre>
+  </section>
+
+  <footer>
+    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery.html">model testing gallery</a></div>
+    <div class="gal-f2">Sources and prompts: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
+  </footer>
+
+</div>
+<script>
+document.querySelectorAll('[data-run]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var art = btn.closest('.gal-res');
+    var box = art.querySelector('.gal-run');
+    var fr = box.querySelector('iframe');
+    if (box.hidden) {
+      fr.src = fr.getAttribute('data-src');
+      box.hidden = false;
+      btn.textContent = 'stop';
+      btn.classList.add('on');
+    } else {
+      fr.src = 'about:blank';
+      box.hidden = true;
+      btn.textContent = 'run in this page';
+      btn.classList.remove('on');
+    }
+  });
+});
+</script>
+</main>
+</body>
+</html>

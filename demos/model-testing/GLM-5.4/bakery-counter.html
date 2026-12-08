@@ -1,0 +1,1327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bakery Counter — a miniature in morning light</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e6e2da;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#2b2724}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl.dragging{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;transition:opacity .9s ease}
+#ui.idle{opacity:0}
+#ui.hidden{display:none}
+#controls{position:absolute;right:clamp(12px,2.4vw,40px);bottom:clamp(14px,3vh,40px);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.btn{pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:8px 12px;border-radius:8px;border:1px solid rgba(43,39,36,.22);background:rgba(250,246,238,.78);color:#2b2724;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .25s,color .6s,border-color .6s,transform .15s;white-space:nowrap}
+.btn:hover{background:rgba(255,252,247,.95)}
+.btn:active{transform:translateY(1px)}
+.btn.on{background:#2b2724;color:#f6f1e8;border-color:#2b2724}
+.btn.small{padding:6px 9px;font-size:10px}
+#sound{font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;opacity:.6;transition:opacity .6s;display:flex;gap:10px;align-items:center}
+#soundHint.wake{display:none}
+#paused{position:absolute;left:50%;top:clamp(14px,3vh,36px);transform:translateX(-50%);font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:#b4531f;opacity:0;transition:opacity .2s}
+#paused.show{opacity:1}
+#fallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#2b2724;font-size:15px;letter-spacing:.04em;background:#e6e2da;text-align:center;padding:24px}
+#fallback[hidden]{display:none}
+@media (max-width:520px){.btn{padding:7px 9px;font-size:10px}#controls{gap:6px}}
+</style>
+</head>
+<body>
+<!--
+  Bakery Counter · a self-contained WebGL2 miniature (no external requests, no build step, everything generated in code).
+  Fixed opening shot: 30° elevated 24° vertical long lens across the bend of a 1.8 m curved service case; the baker slides a fluted
+  custard tart on a flat server 8 cm forward and back over a 10 s loop with a dwell at each end. C / Cinematic: one 360° orbit in 20 s.
+  Verification notes (headed Chromium through Playwright over file://, every http(s) route blocked):
+  · startup: 0 console errors, 0 shader diagnostics, 0 WebGL warnings, 0 external requests; ~83k static triangles + ~3k dynamic;
+    load ≈ 8–9 s (six-face room capture at 256²), 53–63 fps at 1280×720
+  · opening frame at 1280×720 with the interface faded: footprint 91% of the limiting dimension (height) and 69% of the width at 16:9;
+    trolley, case and slicer read as three separate shapes at 480×270; portrait 390×844 keeps the same 16:9 picture (390×219) centred
+  · action: extension 0 / 0.5 / 1 / 0.5 / 0 at t = 0 / 2.5 / 5 / 7.5 / 9.99 s; wrist z −0.50 → −0.42 m; hero tart parented to the blade;
+    blade underside 1.5 mm above the shelf (no contact, so no scrape)
+  · seam: playback across the wrap continuous (extension 0 … 0, 0.001, 0.002, 0.004); fixed-camera frames at 0 s and 10 s differ by
+    ≤ 1/255 on 0.08% of pixels, the same magnitude as two consecutive frames at one instant
+  · cinematic: "circuit 1 complete · passed the starting azimuth once" logged after exactly 20 s; footprint 86.5% during the orbit;
+    cutaway fades at the back quarter: back / left / bake walls 0.12, their shadows retained
+  · controls: C on/off, Space pauses scene and orbit clocks together (audio RMS 0 while paused), R restores t 0 / az 46° / 19.3 m / fixed view,
+    drag and wheel enter manual inspection, controls fade after 10 s (opacity 0) and wake on pointer movement
+  · audio: context unlocked on the first click, RMS 0.03–0.05 with the phrase, 0.01 beds only; sleeve_rustle logged once per loop at
+    t = 0.50 s with the wrist's pan; a second click does not start a second set of voices
+  · UNVERIFIED: listening to the mix (no audio monitoring available to the harness)
+-->
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div id="controls">
+    <div class="row"><button id="cine" class="btn" title="Cinematic orbit (C): one turn in 20 s" aria-pressed="false">Cinematic</button><button id="reset" class="btn" title="Reset view (R): time zero, the opening lens, the saved pose">Reset View</button></div>
+    <div id="sound"><span id="soundHint">Click for sound</span><button id="mute" class="btn small" title="Mute / unmute">Mute</button></div>
+  </div>
+  <div id="paused">Paused</div>
+</div>
+<div id="fallback" hidden>WebGL 2 is not available in this browser.</div>
+<script>
+(() => {
+'use strict';
+// ===========================================================================
+//  Bakery Counter — core: context, math, seeded randomness, GL helpers, mesh builder
+//  World frame: x east (right), y up, z south (toward the opening camera). One unit = one metre.
+// ===========================================================================
+const $ = s => document.querySelector(s);
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+if (!gl) { $('#fallback').hidden = false; $('#ui').style.display = 'none'; throw new Error('WebGL2 unavailable'); }
+
+// ---------------------------------------------------------------- math
+const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const saturate = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const smoothstep = (a, b, x) => { const t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const smootherstep = (a, b, x) => { const t = saturate((x - a) / (b - a)); return t * t * t * (t * (t * 6 - 15) + 10); };
+const mix = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lin = c => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];  // sRGB-ish → linear
+const mulc = (c, s) => [c[0] * s, c[1] * s, c[2] * s];
+
+function m4ortho(l, r, b, t, n, f) { return new Float32Array([2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -2 / (f - n), 0, -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1]); }
+function m4persp(fovy, aspect, n, f) { const t = 1 / Math.tan(fovy / 2), d = n - f; return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / d, -1, 0, 0, 2 * f * n / d, 0]); }
+function m4mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function m4lookAt(eye, target, up) { const f = norm(sub(target, eye)); let s = cross(f, up); if (len(s) < 1e-6) s = cross(f, [1, 0, 0]); s = norm(s); const u = cross(s, f); return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]); }
+function m4transform(m, p) { return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]]; }
+function projectNdc(p, vp) { const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13], w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15]; return [x / w, y / w]; }
+
+// ---------------------------------------------------------------- deterministic randomness
+function mulberry32(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(20261208);
+function hash2i(x, y) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = (h ^ (h >>> 13)) | 0; h = Math.imul(h, 1274126177); h = (h ^ (h >>> 16)) >>> 0; return h / 4294967296; }
+function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy; const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); const a = hash2i(ix, iy), b = hash2i(ix + 1, iy), c = hash2i(ix, iy + 1), d = hash2i(ix + 1, iy + 1); return mix(mix(a, b, sx), mix(c, d, sx), sy); }
+function fbm(x, y) { return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 3.7) * 0.15; }
+
+// ---------------------------------------------------------------- GL helpers
+function compileShader(type, src, name) {
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { const info = gl.getShaderInfoLog(sh); console.error('[shader] ' + name + ' failed:\n' + info); const m = /ERROR:\s*\d+:(\d+)/.exec(info); if (m) { const ln = +m[1]; console.error('[shader] ' + name + ' line ' + ln + ': ' + src.split('\n')[ln - 1]); } throw new Error('shader compile failed: ' + name); }
+  return sh;
+}
+function makeProgram(vsSrc, fsSrc, name) {
+  const p = gl.createProgram(); gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc, name + '.vs')); gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc, name + '.fs')); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { const info = gl.getProgramInfoLog(p); console.error('[program] ' + name + ' link failed: ' + info); throw new Error('link failed ' + name); }
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const nm = info.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, info.name); }
+  p.u = u; p.name = name; return p;
+}
+function makeTex(w, h, ifmt, fmt, type, filter) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t;
+}
+function log(...a) { console.log('[bakery]', ...a); }
+
+// ---------------------------------------------------------------- 2D polygon toolkit (x,z or o,y plane)
+function signedArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
+function ensureCCW(p) { return signedArea(p) < 0 ? p.slice().reverse() : p; }
+function pointInTri(p, a, b, c) { const d1 = (p[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[1] - b[1]), d2 = (p[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (p[1] - c[1]), d3 = (p[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[1] - a[1]); const hasNeg = (d1 < -1e-7) || (d2 < -1e-7) || (d3 < -1e-7), hasPos = (d1 > 1e-7) || (d2 > 1e-7) || (d3 > 1e-7); return !(hasNeg && hasPos) && (Math.abs(d1) > 1e-7 || Math.abs(d2) > 1e-7 || Math.abs(d3) > 1e-7); }
+function triangulate(pts) {
+  const n = pts.length; if (n < 3) return [];
+  const idx = []; for (let i = 0; i < n; i++) idx.push(i);
+  const tris = []; let guard = 0; const cr2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  while (idx.length > 3 && guard++ < 200000) {
+    let found = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length]; const a = pts[ia], b = pts[ib], c = pts[ic];
+      if (cr2(a, b, c) <= 1e-9) continue;
+      let inside = false; for (let k = 0; k < idx.length; k++) { const j = idx[k]; if (j === ia || j === ib || j === ic) continue; const p = pts[j]; if (pointInTri(p, a, b, c)) { inside = true; break; } }
+      if (inside) continue; tris.push([ia, ib, ic]); idx.splice(i, 1); found = true; break;
+    }
+    if (!found) { let best = 0, bv = Infinity; for (let i = 0; i < idx.length; i++) { const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length]; const v = Math.abs(cr2(pts[ia], pts[ib], pts[ic])); if (v < bv) { bv = v; best = i; } } idx.splice(best, 1); }
+  }
+  if (idx.length === 3 && cr2(pts[idx[0]], pts[idx[1]], pts[idx[2]]) > 0) tris.push([idx[0], idx[1], idx[2]]);
+  return tris;
+}
+function catmullRomOpen(ctrl, per) {
+  const n = ctrl.length, out = []; const P = i => ctrl[Math.max(0, Math.min(n - 1, i))];
+  for (let i = 0; i < n - 1; i++) { const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    for (let k = 0; k < per; k++) { const t = k / per, t2 = t * t, t3 = t2 * t; out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3), 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); } }
+  out.push(ctrl[n - 1].slice()); return out;
+}
+
+// ---------------------------------------------------------------- mesh builder (interleaved: pos3 nrm3 col3 uv2 inst1)
+const STRIDE = 12;
+class MB {
+  constructor() { this.v = []; this.groups = new Map(); }
+  V(p, n, c, uv, inst) { const i = this.v.length / STRIDE; this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], uv[0], uv[1], inst || 0); return i; }
+  face(g, a, b, c) { let arr = this.groups.get(g); if (!arr) { arr = []; this.groups.set(g, arr); } arr.push(a, b, c); }
+  tri(g, a, b, c, n, col, uvs, inst) { n = n || norm(cross(sub(b, a), sub(c, a))); const i0 = this.V(a, n, col, uvs ? uvs[0] : [0, 0], inst), i1 = this.V(b, n, col, uvs ? uvs[1] : [0, 0], inst), i2 = this.V(c, n, col, uvs ? uvs[2] : [0, 0], inst); this.face(g, i0, i1, i2); return [i0, i1, i2]; }
+  quad(g, a, b, c, d, n, col, uvs, inst) { n = n || norm(cross(sub(b, a), sub(c, a))); const i0 = this.V(a, n, col, uvs ? uvs[0] : [0, 0], inst), i1 = this.V(b, n, col, uvs ? uvs[1] : [0, 0], inst), i2 = this.V(c, n, col, uvs ? uvs[2] : [0, 0], inst), i3 = this.V(d, n, col, uvs ? uvs[3] : [0, 0], inst); this.face(g, i0, i1, i2); this.face(g, i0, i2, i3); return [i0, i1, i2, i3]; }
+  // quad whose winding is forced to agree with the wanted normal N
+  quadN(g, a, b, c, d, N, col, uvs, inst) { const nn = cross(sub(b, a), sub(c, a)); if (dot(nn, N) < 0) { const u2 = uvs ? [uvs[3], uvs[2], uvs[1], uvs[0]] : undefined; return this.quad(g, d, c, b, a, N, col, u2, inst); } return this.quad(g, a, b, c, d, N, col, uvs, inst); }
+  // quad from four stored vertex ids, wound to agree with the normal stored on the first
+  quadNv(g, a, b, c, d) { const v = this.v, P = i => [v[i * STRIDE], v[i * STRIDE + 1], v[i * STRIDE + 2]], n = [v[a * STRIDE + 3], v[a * STRIDE + 4], v[a * STRIDE + 5]]; if (dot(cross(sub(P(b), P(a)), sub(P(c), P(a))), n) > 0) { this.face(g, a, b, c); this.face(g, a, c, d); } else { this.face(g, a, d, c); this.face(g, a, c, b); } }
+  build() { const data = new Float32Array(this.v), groups = []; let total = 0; const idx = []; for (const [name, arr] of this.groups) { groups.push({ name, start: total, count: arr.length }); for (let i = 0; i < arr.length; i++) idx.push(arr[i]); total += arr.length; } return { data, indices: new Uint32Array(idx), groups }; }
+}
+// polygon cap from a 2D polygon in a plane: plane(axis 'y'|'x'|'z', at coordinate k, other coords u,v), facing +axis if up else −axis
+function polyCap(mb, g, pts, to3, N, col, uvFn, inst) { const p = ensureCCW(pts), tris = triangulate(p); for (const t of tris) { const a = p[t[0]], b = p[t[1]], c = p[t[2]]; mb.quadN(g, to3(a), to3(b), to3(c), to3(c), N, col, [uvFn(a), uvFn(b), uvFn(c), uvFn(c)], inst); } }
+function capUp(mb, g, pts, tris, y, col, uvFn, inst) { const up = [0, 1, 0]; uvFn = uvFn || (q => [q[0], q[1]]); for (const t of tris) { const a = pts[t[0]], b = pts[t[1]], c = pts[t[2]]; mb.tri(g, [a[0], y, a[1]], [c[0], y, c[1]], [b[0], y, b[1]], up, col, [uvFn(a), uvFn(c), uvFn(b)], inst); } }
+function box(mb, g, cx, cz, w, d, y0, y1, col, rotY, top, bottom, uvS, inst) {
+  rotY = rotY || 0; uvS = uvS || 1; const c = Math.cos(rotY), s = Math.sin(rotY);
+  const P = (x, z) => [cx + x * c - z * s, 0, cz + x * s + z * c]; const hw = w / 2, hd = d / 2;
+  const corners = [P(-hw, -hd), P(hw, -hd), P(hw, hd), P(-hw, hd)];
+  const nrm = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]].map(v => [v[0] * c - v[2] * s, 0, v[0] * s + v[2] * c]); const widths = [w, d, w, d];
+  for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4], wdt = widths[i]; mb.quad(g, [a[0], y0, a[2]], [a[0], y1, a[2]], [b[0], y1, b[2]], [b[0], y0, b[2]], nrm[i], col, [[0, y0 * uvS], [0, y1 * uvS], [wdt * uvS, y1 * uvS], [wdt * uvS, y0 * uvS]], inst); }
+  if (top !== false) mb.quad(g, [corners[3][0], y1, corners[3][2]], [corners[2][0], y1, corners[2][2]], [corners[1][0], y1, corners[1][2]], [corners[0][0], y1, corners[0][2]], [0, 1, 0], col, [[0, 0], [w * uvS, 0], [w * uvS, d * uvS], [0, d * uvS]], inst);
+  if (bottom) mb.quad(g, [corners[0][0], y0, corners[0][2]], [corners[1][0], y0, corners[1][2]], [corners[2][0], y0, corners[2][2]], [corners[3][0], y0, corners[3][2]], [0, -1, 0], col, [[0, 0], [w * uvS, 0], [w * uvS, d * uvS], [0, d * uvS]], inst);
+}
+// slab: axis-aligned box from (x0,z0) to (x1,z1) between y0 and y1
+function slab(mb, g, x0, z0, x1, z1, y0, y1, col, top, bottom, inst) { box(mb, g, (x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(z1 - z0), y0, y1, col, 0, top !== false, !!bottom, 1, inst); }
+function cyl(mb, g, cx, cz, y0, y1, r0, r1, segs, col, capTop, capBottom, uvS, inst) {
+  uvS = uvS || 1;
+  for (let i = 0; i < segs; i++) { const a0 = i / segs * TAU, a1 = (i + 1) / segs * TAU; const p0 = [cx + Math.cos(a0) * r0, y0, cz + Math.sin(a0) * r0], p1 = [cx + Math.cos(a1) * r0, y0, cz + Math.sin(a1) * r0]; const q1 = [cx + Math.cos(a1) * r1, y1, cz + Math.sin(a1) * r1], q0 = [cx + Math.cos(a0) * r1, y1, cz + Math.sin(a0) * r1];
+    const nn = norm([Math.cos((a0 + a1) / 2) * (y1 - y0), (r0 - r1), Math.sin((a0 + a1) / 2) * (y1 - y0)]); const u0 = a0 * Math.max(r0, r1), u1 = a1 * Math.max(r0, r1);
+    mb.quad(g, p0, q0, q1, p1, nn, col, [[u0 * uvS, y0 * uvS], [u0 * uvS, y1 * uvS], [u1 * uvS, y1 * uvS], [u1 * uvS, y0 * uvS]], inst); }
+  if (capTop && r1 > 1e-5) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r1, cz + Math.sin(a) * r1]); } capUp(mb, g, ring, triangulate(ring), y1, col, null, inst); }
+  if (capBottom && r0 > 1e-5) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r0, cz + Math.sin(a) * r0]); } for (const t of triangulate(ring)) { const a = ring[t[0]], b = ring[t[1]], c = ring[t[2]]; mb.tri(g, [a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y0, c[1]], [0, -1, 0], col, null, inst); } }
+}
+// smooth lathe from the bottom upward: ctrl [[r,y],...] resampled with Catmull-Rom; per-point normals from the tangent; optional radius jitter(i,s)
+function latheSmooth(mb, center, ctrl, segs, g, col, per, uvS, jitter, inst, uvFn) {
+  per = per || 4; uvS = uvS || 1; const pts = catmullRomOpen(ctrl, per), n = pts.length; const nr = [], ny = [], L = [0];
+  for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1; nr.push(dy / l); ny.push(-dr / l); if (i) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+  const rings = [];
+  for (let i = 0; i < n; i++) { const ring = []; for (let s = 0; s < segs; s++) { const a = s / segs * TAU, ca = Math.cos(a), sa = Math.sin(a); let r = pts[i][0]; if (jitter) r *= 1 + jitter(i, s, a); const nl = Math.hypot(nr[i], ny[i]) || 1; const uv = uvFn ? uvFn(i, s, a, pts[i], L[i]) : [a * Math.max(r, 0.002) * uvS, L[i] * uvS]; ring.push(mb.V([center[0] + ca * r, pts[i][1], center[1] + sa * r], [nr[i] / nl * ca, ny[i] / nl, nr[i] / nl * sa], col, uv, inst)); } rings.push(ring); }
+  for (let i = 0; i < n - 1; i++) { const r0 = rings[i], r1 = rings[i + 1]; for (let s = 0; s < segs; s++) { const s1 = (s + 1) % segs; mb.face(g, r0[s], r1[s], r1[s1]); mb.face(g, r0[s], r1[s1], r0[s1]); } }
+  return rings;
+}
+// cylinder between two arbitrary points
+function limb(mb, g, a, b, r0, r1, segs, col, inst, capEnd, uvS) {
+  uvS = uvS || 1; const ax = norm(sub(b, a)); let u = Math.abs(ax[1]) < 0.9 ? cross(ax, [0, 1, 0]) : cross(ax, [1, 0, 0]); u = norm(u); const w = cross(ax, u); const L = len(sub(b, a));
+  const ring = (p, r, v) => { const o = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); o.push(mb.V([p[0] + nx * r, p[1] + ny * r, p[2] + nz * r], [nx, ny, nz], col, [i / segs * TAU * Math.max(r, 0.002) * uvS, v * uvS], inst)); } return o; };
+  const rA = ring(a, r0, 0), rB = ring(b, r1, L);
+  for (let i = 0; i < segs; i++) { const j = (i + 1) % segs; mb.face(g, rA[i], rB[j], rB[i]); mb.face(g, rA[i], rA[j], rB[j]); }
+  if (capEnd) { const c = mb.V(b, ax, col, [0, 0], inst); const ring2 = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); ring2.push(mb.V([b[0] + nx * r1, b[1] + ny * r1, b[2] + nz * r1], [nx, ny, nz], col, [0, 0], inst)); } for (let i = 0; i < segs; i++) mb.face(g, c, ring2[i], ring2[(i + 1) % segs]); }
+}
+// torus ring around an axis ('x','y','z') at center c, major R, minor r
+function torus(mb, g, c, R, r, axis, col, segs, rings, inst) {
+  const A = axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, 1, 0] : [0, 0, 1]; let U = Math.abs(A[1]) < 0.9 ? cross(A, [0, 1, 0]) : cross(A, [1, 0, 0]); U = norm(U); const W = cross(A, U);
+  const grid = [];
+  for (let i = 0; i <= segs; i++) { const a = i / segs * TAU, ca = Math.cos(a), sa = Math.sin(a); const ring = []; const radial = [U[0] * ca + W[0] * sa, U[1] * ca + W[1] * sa, U[2] * ca + W[2] * sa];
+    for (let j = 0; j <= rings; j++) { const b = j / rings * TAU, cb = Math.cos(b), sb = Math.sin(b); const n = [radial[0] * cb + A[0] * sb, radial[1] * cb + A[1] * sb, radial[2] * cb + A[2] * sb]; ring.push(mb.V([c[0] + radial[0] * R + n[0] * r, c[1] + radial[1] * R + n[1] * r, c[2] + radial[2] * R + n[2] * r], n, col, [a * R, b * r], inst)); } grid.push(ring); }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < rings; j++) mb.quadNv(g, grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]);
+}
+// disc lying flat at height y (faces up)
+function disc(mb, g, cx, cz, y, r, col, segs, inst) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } capUp(mb, g, ring, triangulate(ring), y, col, q => [q[0], q[1]], inst); }
+// merge a source MB into dst through xf(p, n) → [p', n'] (indices offset per group)
+function mergeMB(dst, src, xf) { const base = dst.v.length / STRIDE; for (let i = 0; i < src.v.length; i += STRIDE) { const r = xf([src.v[i], src.v[i + 1], src.v[i + 2]], [src.v[i + 3], src.v[i + 4], src.v[i + 5]]); dst.v.push(r[0][0], r[0][1], r[0][2], r[1][0], r[1][1], r[1][2], src.v[i + 6], src.v[i + 7], src.v[i + 8], src.v[i + 9], src.v[i + 10], src.v[i + 11]); }
+  for (const [g, arr] of src.groups) { let d = dst.groups.get(g); if (!d) { d = []; dst.groups.set(g, d); } for (const k of arr) d.push(k + base); } }
+// irregular crumb: a tiny squashed tetrahedron
+function crumb(mb, g, x, y, z, s, col, R, inst) { const a = R() * TAU; const p = []; for (let i = 0; i < 4; i++) { const t = a + i * PI / 2 + (R() - 0.5) * 0.8; p.push([x + Math.cos(t) * s * (0.6 + R() * 0.5), y + (i === 3 ? s * (0.5 + R() * 0.6) : 0), z + Math.sin(t) * s * (0.6 + R() * 0.5)]); } p[3] = [x + (R() - 0.5) * s * 0.4, y + s * (0.5 + R() * 0.6), z + (R() - 0.5) * s * 0.4]; for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) mb.tri(g, p[i], p[j], p[3], null, col, null, inst); mb.tri(g, p[2], p[1], p[0], [0, -1, 0], col, null, inst); }
+
+// ===========================================================================
+//  Shaders: pattern chain shared by every opaque group, sun with PCSS shadows, glass, sky, post
+// ===========================================================================
+const GLSL_COMMON = `
+precision highp float; precision highp sampler2D;
+const float PI = 3.14159265; const float TAU = 6.2831853;
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x), mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.1)*0.3 + vnoise(p*4.3+3.7)*0.15; }
+`;
+const GLSL_FRAG_FUNCS = `
+float lineAt(float x, float period, float w){ float f = fwidth(x) / period; float d = abs(fract(x / period + 0.5) - 0.5) * period; return mix(1.0 - smoothstep(w, w + f * period * 1.5, d), 0.0, smoothstep(0.08, 0.3, f)); }
+float gridLines(vec2 q, float h){ vec2 g = abs(fract(q) - 0.5); vec2 f = min(fwidth(q), 0.4); return max(smoothstep(h - f.x, h, g.x), smoothstep(h - f.y, h, g.y)); }
+float ell(vec2 p, vec2 c, vec2 r){ return 1.0 - smoothstep(0.85, 1.0, length((p - c) / r)); }
+`;
+
+const VS_STATIC = `#version 300 es
+${GLSL_COMMON}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUV; layout(location=4) in float aInst;
+uniform mat4 uVP, uLightVP;
+out vec3 vW, vN, vC; out vec2 vUV; out float vInst; out vec3 vSh;
+void main(){ vW = aPos; vN = aNrm; vC = aCol; vUV = aUV; vInst = aInst; vSh = (uLightVP * vec4(aPos, 1.0)).xyz; gl_Position = uVP * vec4(aPos, 1.0); }`;
+
+const VS_DEPTH = `#version 300 es
+layout(location=0) in vec3 aPos; uniform mat4 uLightVP;
+void main(){ gl_Position = uLightVP * vec4(aPos, 1.0); }`;
+const FS_DEPTH = `#version 300 es
+precision highp float; out vec4 frag; void main(){ frag = vec4(1.0); }`;
+
+// uPat: x, y, z, w free parameters per material (gloss, flour, stamp centre u/v ...)
+const FS_MAIN = `#version 300 es
+${GLSL_COMMON}
+${GLSL_FRAG_FUNCS}
+in vec3 vW, vN, vC; in vec2 vUV; in float vInst; in vec3 vSh;
+uniform vec3 uSunDir, uSunCol, uAmbSky, uAmbGnd, uFillDir, uFillCol, uCamPos, uBackdrop;
+uniform float uSunAng, uTime, uRough, uMetal, uAlpha, uSearch, uTwoSided; uniform int uPattern; uniform vec4 uPat;
+uniform sampler2D uShadowMap;
+out vec4 frag;
+
+float shadowPCSS(vec3 sh, float ndl){
+  vec3 sc = sh * 0.5 + 0.5;
+  if (sc.x < 0.002 || sc.x > 0.998 || sc.y < 0.002 || sc.y > 0.998 || sc.z >= 1.0 || sc.z <= 0.0) return 1.0;
+  float bias = 0.00012 + 0.0006 * (1.0 - ndl);
+  float z = sc.z - bias;
+  float searchR = min(uSearch * z, 0.02);
+  float bsum = 0.0; int bc = 0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float d = texture(uShadowMap, sc.xy + vec2(float(i), float(j)) * searchR * 0.5).r; if (d < z) { bsum += d; bc++; } }
+  if (bc == 0) return 1.0;
+  float pen = clamp((z - bsum / float(bc)) * uSearch, 0.0, 0.016);
+  float ang = hash12(gl_FragCoord.xy) * 6.2832; vec2 ca = vec2(cos(ang), sin(ang));
+  float s = 0.0;
+  for (int k = 0; k < 12; k++) { float r = sqrt((float(k) + 0.5) / 12.0), th = float(k) * 2.39996; vec2 t = vec2(cos(th), sin(th)) * r; t = vec2(t.x * ca.x - t.y * ca.y, t.x * ca.y + t.y * ca.x); s += step(z, texture(uShadowMap, sc.xy + t * pen).r); }
+  return s / 12.0;
+}
+// pattern chain: every material keeps its own UV fixed to its surface (metres); vInst seeds per-copy variation
+void applyPattern(inout vec3 alb, inout float rough, inout float metal, out vec3 emis, out vec3 nb){
+  emis = vec3(0.0); nb = vec3(0.0);
+  vec2 uv = vUV; float seed = vInst * 7.31;
+  float n1 = fbm(uv * 9.0 + seed), n2 = vnoise(uv * 40.0 + seed), n3 = vnoise(uv * 110.0 + seed * 3.0);
+  if (uPattern == 1) {  // pale glazed wall tiles, 15 cm, grout recessed
+    vec2 q = uv / 0.15; float g = gridLines(q, 0.455); float tv = hash12(floor(q));
+    alb = vC * (0.955 + 0.05 * tv) * (0.97 + 0.05 * n3) * (1.0 - 0.22 * g); rough = mix(0.16 + 0.08 * n2, 0.75, g);
+    vec2 e = abs(fract(q) - 0.5); nb = vec3(0.0, 0.0, (1.0 - smoothstep(0.44, 0.49, max(e.x, e.y))) * 0.0);
+  }
+  else if (uPattern == 2) {  // floor: 30 cm two-tone checker with grout and wear
+    vec2 q = uv / 0.25; vec2 c = floor(q); float g = gridLines(q, 0.465); float chk = mod(c.x + c.y, 2.0); float tv = hash12(c + 3.0);
+    vec3 a = vC, b = vec3(0.60, 0.45, 0.37) * (0.95 + 0.1 * tv); vec3 base = mix(a, b, chk * 0.8);
+    alb = base * (0.9 + 0.16 * n1) * (0.98 + 0.04 * n2) * (1.0 - 0.28 * g); rough = mix(0.28 + 0.12 * n1, 0.85, g);
+  }
+  else if (uPattern == 3 || uPattern == 4) {  // wood: grain along u, rings along v
+    float grain = vnoise(vec2(uv.x * 2.5 + seed, uv.y * 45.0)) * 0.6 + vnoise(vec2(uv.x * 7.0 + 3.0, uv.y * 140.0)) * 0.4;
+    float rings = 0.5 + 0.5 * sin(uv.y * 55.0 + grain * 9.0 + seed);
+    float knot = smoothstep(0.75, 0.9, fbm(uv * 6.0 + seed * 2.0));
+    alb = vC * (0.80 + 0.30 * grain) * (0.9 + 0.14 * rings) * (1.0 - 0.35 * knot); rough = 0.5 + 0.18 * grain + 0.1 * knot;
+  }
+  else if (uPattern == 5) {  // wicker: alternating rounded strands, 12 mm pitch
+    vec2 q = uv / 0.012; vec2 f = fract(q); vec2 c = floor(q); float over = mod(c.x + c.y, 2.0);
+    float sx = sin(f.x * PI), sy = sin(f.y * PI);
+    float strand = mix(sx, sy, over); float gap = smoothstep(0.38, 0.5, max(abs(f.x - 0.5), abs(f.y - 0.5)) * 1.0);
+    float tv = hash12(c) * 0.12;
+    alb = vC * (0.70 + 0.42 * strand) * (1.0 - tv) * (0.55 + 0.45 * (1.0 - gap)); rough = 0.72 + 0.1 * n2;
+    nb = vec3(over * 0.6 * (f.x - 0.5), 0.0, (1.0 - over) * 0.6 * (f.y - 0.5));
+  }
+  else if (uPattern == 6) {  // glossy enamel with faint orange peel and a few wear scratches
+    alb = vC * (0.97 + 0.04 * n2); rough = uPat.x + 0.05 * n3;
+    float peel = vnoise(uv * 300.0 + seed); nb = vec3(0.0, 0.0, 0.0); nb = vec3(peel - 0.5) * 0.08;
+    float scr = lineAt(uv.x * 0.7 + uv.y * 1.3, 0.09, 0.0012) * step(0.93, hash12(floor(uv * 5.0))); alb *= 1.0 - 0.10 * scr; rough += 0.15 * scr;
+  }
+  else if (uPattern == 7) {  // brushed steel: streaks along u
+    float streak = vnoise(vec2(uv.x * 4.0, uv.y * 260.0 + seed)); metal = 1.0; rough = 0.28 + 0.16 * streak; alb = vC * (0.95 + 0.06 * streak);
+  }
+  else if (uPattern == 8) { metal = 1.0; rough = 0.22 + 0.1 * n2; alb = vC * (0.95 + 0.08 * n1); }
+  else if (uPattern == 9 || uPattern == 23 || uPattern == 26) {  // bread crust: baked speckles, darker toward the base (v small), flour dusting; 23 rye with seeds, 26 heavy flour
+    float tone = 0.86 + 0.28 * n1 + 0.08 * n2;
+    float base = smoothstep(0.0, 0.035, uv.y);
+    alb = vC * tone * mix(0.72, 1.0, base);
+    float flour = smoothstep(0.5, 0.72, fbm(uv * 16.0 + 3.0 + seed)) * uPat.y;
+    alb = mix(alb, vec3(0.93, 0.90, 0.84) * (0.95 + 0.08 * n2), flour);
+    float blist = smoothstep(0.66, 0.78, vnoise(uv * 60.0 + seed * 5.0)); alb = mix(alb, alb * vec3(0.72, 0.55, 0.42), blist * 0.6);
+    nb = vec3(vnoise(uv * 90.0 + 1.0) - 0.5, 0.0, vnoise(uv * 90.0 + 7.0) - 0.5) * 0.25;
+    rough = mix(0.42 + 0.3 * flour, 0.3, uPat.x);
+    if (uPattern == 23) { vec2 sq = uv / 0.006; float s = hash12(floor(sq)); float on = step(0.72, s); vec2 f = fract(sq) - 0.5; float grain = (1.0 - smoothstep(0.25, 0.42, length(f * vec2(1.0, 1.6)))) * on; alb = mix(alb, vec3(0.30, 0.22, 0.14) * (0.8 + 0.4 * s), grain); nb += vec3(f * grain * 0.5, 0.0).xyz; }
+    if (uPattern == 26) { alb = mix(alb, vec3(0.94, 0.92, 0.87), 0.55 * smoothstep(0.3, 0.6, fbm(uv * 12.0 + seed))); }
+  }
+  else if (uPattern == 10) {  // custard: satin centre, toasted skin, dark raised blisters (seeded per tart)
+    float bl = vnoise(uv * 75.0 + seed * 11.0); float blister = smoothstep(0.60, 0.74, bl);
+    float toast = smoothstep(0.30, 0.78, fbm(uv * 22.0 + seed * 3.0));
+    vec3 satin = vec3(0.99, 0.80, 0.30) * (0.96 + 0.08 * vnoise(uv * 45.0 + seed));
+    vec3 amber = vec3(0.82, 0.50, 0.14), dark = vec3(0.36, 0.17, 0.05);
+    alb = mix(satin, amber, toast * 0.75); alb = mix(alb, dark, blister * 0.85);
+    nb = vec3(0.0, 0.0, 0.0); vec2 g = vec2(vnoise(uv * 75.0 + seed * 11.0 + 0.02) - bl, vnoise(uv * 75.0 + seed * 11.0 + 0.02) - bl); nb = vec3(g * 2.5, 0.0);
+    rough = mix(0.32, 0.55, blister) + 0.1 * toast;
+  }
+  else if (uPattern == 11) {  // puff pastry rim: layers run round each flute (bands along the profile arc v), browned top
+    float layers = 0.5 + 0.5 * sin(uv.y * TAU / 0.0042 + n1 * 2.0);
+    float top = smoothstep(0.016, 0.021, uv.y);
+    alb = vC * (0.80 + 0.26 * layers) * (0.92 + 0.12 * n2); alb = mix(alb, alb * vec3(1.08, 0.95, 0.78), top); alb = mix(alb, alb * vec3(0.78, 0.62, 0.45), smoothstep(0.7, 0.9, fbm(uv * 30.0 + seed)) * 0.6);
+    rough = 0.58 + 0.12 * (1.0 - layers); nb = vec3(0.0, 0.0, (layers - 0.5) * 0.5);
+  }
+  else if (uPattern == 12) {  // striped bread cloth: 1.2 cm red/cream stripes along u, woven
+    float s = step(0.5, fract(uv.x / 0.024)); alb = mix(vC, vec3(0.70, 0.14, 0.12), s) * (0.94 + 0.08 * n3); rough = 0.9; nb = vec3(0.0, 0.0, (n3 - 0.5) * 0.3);
+  }
+  else if (uPattern == 13) {  // kraft paper with an original wheat stamp (ring, stem, three pairs of grains), uPat.x = ink on
+    alb = vC * (0.92 + 0.14 * n1) * (0.97 + 0.06 * n3); rough = 0.85;
+    vec2 q = uv - uPat.zw; float r = length(q);
+    float circ = 1.0 - smoothstep(0.0010, 0.0020, abs(r - 0.032));
+    vec2 g = q * vec2(1.0, 0.78); float stem = (1.0 - smoothstep(0.0007, 0.0014, abs(g.x))) * step(abs(g.y + 0.004), 0.022);
+    float grains = 0.0; for (int i = 0; i < 3; i++) { float yy = 0.004 + float(i) * 0.0068; grains = max(grains, ell(g, vec2(0.0048, yy), vec2(0.0046, 0.0026))); grains = max(grains, ell(g, vec2(-0.0048, yy), vec2(0.0046, 0.0026))); }
+    float ink = clamp(circ + stem + grains, 0.0, 1.0) * uPat.x * (0.8 + 0.2 * n3);
+    alb = mix(alb, vec3(0.46, 0.11, 0.09), ink);
+  }
+  else if (uPattern == 14) {  // chalkboard: slate with chalk lettering rows
+    alb = vC * (0.9 + 0.2 * n1); rough = 0.8;
+    vec2 q = uv; float row = floor((q.y - 0.06) / 0.03); float inRow = step(0.0, (q.y - 0.06) / 0.03) * step((q.y - 0.06) / 0.03, 9.0);
+    float cell = floor(q.x / 0.011); float on = step(0.42, hash12(vec2(cell, row))) * step(abs(cell - 14.0), 12.0);
+    float dash = (1.0 - smoothstep(0.25, 0.42, abs(fract(q.x / 0.011) - 0.5))) * (1.0 - smoothstep(0.3, 0.45, abs(fract((q.y - 0.06) / 0.03) - 0.5)));
+    float chalk = on * dash * inRow * (0.75 + 0.25 * n3); alb = mix(alb, vec3(0.93, 0.92, 0.88), chalk); rough = mix(rough, 0.95, chalk);
+  }
+  else if (uPattern == 15) {  // coconut fibre mat: dark fibres with lighter bristle streaks
+    float fib = vnoise(vec2(uv.x * 160.0, uv.y * 30.0 + seed)) * 0.5 + vnoise(vec2(uv.x * 40.0 + 5.0, uv.y * 180.0)) * 0.5;
+    alb = vC * (0.7 + 0.55 * fib) * (0.9 + 0.2 * n1); rough = 0.95; nb = vec3(0.0, 0.0, (fib - 0.5) * 0.8);
+  }
+  else if (uPattern == 16) { alb = vC * (0.985 + 0.015 * n2); rough = uPat.x; }  // lacquered case body
+  else if (uPattern == 17) { alb = vC * (0.95 + 0.08 * fbm(uv * 4.0)) * (0.98 + 0.04 * n2); rough = 0.3 + 0.1 * n1; }  // stone sill
+  else if (uPattern == 18) { alb = vC * (0.97 + 0.05 * n2) * (0.98 + 0.04 * vnoise(uv * 8.0)); rough = 0.55 + 0.1 * n2; }  // skin
+  else if (uPattern == 19) { float h = vnoise(vec2(uv.x * 30.0 + seed, uv.y * 180.0)); alb = vC * (0.75 + 0.45 * h); rough = 0.6; nb = vec3(0.0, 0.0, (h - 0.5) * 0.5); }  // hair
+  else if (uPattern == 20) { float weave = 0.5 + 0.5 * sin(uv.x * TAU / 0.002) * sin(uv.y * TAU / 0.002); alb = vC * (0.95 + 0.06 * weave + 0.05 * n1); rough = 0.88; }  // woven cloth
+  else if (uPattern == 21) { alb = vC * (0.97 + 0.04 * n2); rough = 0.75; }  // paper
+  else if (uPattern == 22) { alb = vC; rough = 0.12; }  // glass edge
+  else if (uPattern == 24) { float dot = smoothstep(0.72, 0.84, vnoise(uv * 45.0 + seed * 9.0)); alb = mix(vC * (0.9 + 0.2 * n1), vec3(0.28, 0.16, 0.08), dot); rough = uPat.x; }  // glazed fruit bun
+  else if (uPattern == 25) {  // spiral pastry: a darker sugar spiral in polar coordinates of uv
+    float r = length(uv - uPat.zw), a = atan(uv.y - uPat.w, uv.x - uPat.z); float sp = 0.5 + 0.5 * sin(a * 1.0 + r * TAU / 0.0095);
+    alb = mix(vC * (0.85 + 0.3 * n1), vec3(0.62, 0.36, 0.14), smoothstep(0.3, 0.9, sp) * 0.7); alb = mix(alb, alb * vec3(0.7, 0.5, 0.35), smoothstep(0.65, 0.9, n2) * 0.5); rough = 0.4 + 0.2 * n2; nb = vec3(0.0, 0.0, (sp - 0.5) * 0.6);
+  }
+  else if (uPattern == 27) {  // perforated tin: dark holes on a 14 mm grid
+    vec2 q = uv / 0.014; vec2 f = fract(q) - 0.5; float hole = 1.0 - smoothstep(0.18, 0.26, length(f)); metal = 1.0 - hole; rough = 0.38 + 0.4 * n2; alb = mix(vC * (0.95 + 0.08 * n2), vec3(0.05, 0.05, 0.05), hole);
+  }
+  else if (uPattern == 28) { alb = vC * (0.85 + 0.3 * n1) * (0.95 + 0.1 * n2); rough = 0.55 + 0.2 * n1; metal = 0.6; nb = vec3(0.0, 0.0, (n2 - 0.5) * 0.3); }  // cast iron
+  else if (uPattern == 29) {  // brick: 21.5 cm x 6.5 cm courses with 1 cm mortar
+    float row = floor(uv.y / 0.075); float bx = floor((uv.x + mod(row, 2.0) * 0.1125) / 0.225); float bv = hash12(vec2(bx, row));
+    float joint = max(lineAt(uv.y, 0.075, 0.01), lineAt(uv.x + mod(row, 2.0) * 0.1125, 0.225, 0.01));
+    alb = vec3(0.55, 0.30, 0.22) * (0.85 + 0.3 * bv) * (0.92 + 0.16 * n3) * (1.0 - 0.35 * joint) + vec3(0.6, 0.58, 0.52) * joint * 0.6; rough = mix(0.85, 0.95, joint);
+  }
+  else if (uPattern == 30) {  // croissant: layered browned bands along u
+    float layers = 0.5 + 0.5 * sin(uv.x * TAU / 0.006 + n1 * 3.0); alb = vC * (0.78 + 0.3 * layers) * (0.9 + 0.2 * fbm(uv * 20.0 + seed)); alb = mix(alb, alb * vec3(1.1, 0.9, 0.7), smoothstep(0.6, 0.9, n1)); rough = 0.35 + 0.2 * n2; nb = vec3(0.0, 0.0, (layers - 0.5) * 0.5);
+  }
+  else if (uPattern == 31) { alb = vC * (0.95 + 0.08 * n2); rough = 0.5; emis = vC * uPat.x; }  // lamp / emissive (unused in daylight, kept for the oven pilot)
+  else { alb *= 0.96 + 0.08 * n2; }
+}
+
+void main(){
+  vec3 N = normalize(vN); vec3 V = normalize(uCamPos - vW);
+  if (uTwoSided > 0.5 && dot(N, V) < 0.0) N = -N;
+  vec3 albedo = vC; float rough = uRough, metal = uMetal; vec3 emis, nb;
+  applyPattern(albedo, rough, metal, emis, nb);
+  if (dot(nb, nb) > 0.0) { vec3 T = normalize(cross(N, vec3(0.0, 0.0, 1.0)) + vec3(1e-4)); vec3 B = cross(N, T); N = normalize(N + T * nb.x + B * nb.z); }
+  float ndl = dot(N, uSunDir); float sh = shadowPCSS(vSh, max(ndl, 0.0));
+  float ndv = max(dot(N, V), 1e-4);
+  vec3 F0 = mix(vec3(0.04), albedo, metal);
+  vec3 direct = vec3(0.0);
+  if (ndl > 0.0) {
+    vec3 H = normalize(uSunDir + V); float ndh = max(dot(N, H), 0.0), vdh = max(dot(V, H), 0.0);
+    float a = max(rough * rough, uSunAng * uSunAng * 0.5); float a2 = a * a;
+    float D = a2 / (PI * pow(ndh * ndh * (a2 - 1.0) + 1.0, 2.0));
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+    float k = (rough + 1.0); k = k * k / 8.0;
+    float G = (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k));
+    vec3 spec = D * F * G / (4.0 * ndv * ndl + 1e-4);
+    vec3 diff = albedo / PI * (1.0 - F0) * (1.0 - metal);
+    direct = (diff + spec) * uSunCol * ndl * sh;
+  }
+  // daylight fill from the shopfront (wrapped, unshadowed): the pale opening behind the camera-side wall
+  float ndf = dot(N, uFillDir) * 0.5 + 0.5; direct += albedo * uFillCol * (ndf * ndf) * (1.0 - metal) / PI;
+  vec3 R = reflect(-V, N);
+  vec3 irr = mix(uAmbGnd, uAmbSky, N.y * 0.5 + 0.5);
+  vec3 Famb = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
+  vec3 envSpec = mix(mix(uAmbGnd, uAmbSky, R.y * 0.5 + 0.5), uAmbSky * 1.15, smoothstep(0.15, 0.9, rough)); if (metal > 0.5) envSpec *= 2.6;   // metals see the bright shopfront, not just the sky hemisphere
+  vec3 col = albedo * irr * (1.0 - F0) * (1.0 - metal) + Famb * envSpec * (1.0 - rough * 0.6);
+  vec3 lit = direct + col + emis;
+  frag = vec4(lit, uAlpha);
+}`;
+
+const FS_SKY = `#version 300 es
+${GLSL_COMMON}
+in vec2 vNdc; out vec4 frag;
+uniform vec3 uSunDir, uSkyZen, uSkyHor, uHaze, uGlow, uCamDir, uRight, uUp;
+void main(){
+  vec3 d = normalize(uCamDir + uRight * vNdc.x + uUp * vNdc.y);   // 90° face camera
+  float h = d.y; vec3 col = mix(uSkyHor, uSkyZen, pow(clamp(h, 0.0, 1.0), 0.45));
+  float c = max(dot(d, uSunDir), 0.0);
+  col += uGlow * (0.18 * pow(c, 6.0) + 2.2 * pow(c, 300.0) + 40.0 * pow(c, 4000.0));
+  if (h < 0.0) col = mix(uSkyHor, uHaze, clamp(-h * 4.0, 0.0, 1.0));
+  frag = vec4(col, 1.0);
+}`;
+const VS_FULL = `#version 300 es
+out vec2 vNdc;
+void main(){ vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0); vNdc = p; gl_Position = vec4(p, 0.999, 1.0); }`;
+
+// Glass: one bounded optical surface per pane. Fresnel from a 1.5 index, reflection from an offscreen capture of the
+// room refined by a short screen-space march (falling back to the capture when the ray leaves the screen),
+// fingerprints fixed to the lip, a reserved clean band over the working area, transmission counted once through 6 mm.
+const VS_GLASS = `#version 300 es
+${GLSL_COMMON}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUV; layout(location=4) in float aInst;
+uniform mat4 uVP, uLightVP;
+out vec3 vW, vN, vC; out vec2 vUV; out vec3 vSh;
+void main(){ vW = aPos; vN = aNrm; vC = aCol; vUV = aUV; vSh = (uLightVP * vec4(aPos, 1.0)).xyz; gl_Position = uVP * vec4(aPos, 1.0); }`;
+const FS_GLASS = `#version 300 es
+${GLSL_COMMON}
+in vec3 vW, vN, vC; in vec2 vUV; in vec3 vSh;
+uniform vec3 uCamPos, uSunDir, uSunCol; uniform vec2 uRes; uniform mat4 uVP; uniform float uIOR, uNear, uFar;
+uniform vec4 uClean, uHand; uniform vec3 uTint;
+uniform sampler2D uScene, uDepth, uShadowMap; uniform samplerCube uRoom;
+out vec4 frag;
+float lin(float z){ return 2.0 * uNear * uFar / (uFar + uNear - (z * 2.0 - 1.0) * (uFar - uNear)); }
+float shadowSoft(vec3 sh){ vec3 sc = sh * 0.5 + 0.5; if (sc.x < 0.002 || sc.x > 0.998 || sc.y < 0.002 || sc.y > 0.998 || sc.z >= 1.0 || sc.z <= 0.0) return 1.0; float s = 0.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += step(sc.z - 0.0004, texture(uShadowMap, sc.xy + vec2(float(i), float(j)) * 0.0012).r); return s / 9.0; }
+void main(){
+  vec3 V = normalize(uCamPos - vW); vec3 N = normalize(vN); if (dot(N, V) < 0.0) N = -N;
+  float cosT = clamp(dot(N, V), 0.0, 1.0);
+  bool horizontal = abs(N.y) > 0.6;
+  vec2 sp = horizontal ? vW.xz : vec2(vUV.x, vW.y);
+  float lip = horizontal ? 0.0 : smoothstep(1.04, 0.93, vW.y);
+  float prints = smoothstep(0.52, 0.74, fbm(sp * 34.0 + 11.0)) * lip;
+  float dust = smoothstep(0.62, 0.82, fbm(vUV * 7.0 + 3.0)) * 0.5;
+  float smudge = clamp(prints + dust, 0.0, 1.0);
+  float F0 = pow((uIOR - 1.0) / (uIOR + 1.0), 2.0);
+  float F = F0 + (1.0 - F0) * pow(1.0 - cosT, 5.0);
+  // the viewing band: reflections step aside over the baker's working area and around the moving hand
+  vec3 dc = vW - uClean.xyz; float clean = 1.0 - smoothstep(uClean.w, uClean.w * 1.7, length(dc * vec3(1.0, 0.25, 1.0)));
+  clean *= 1.0 - smoothstep(uHand.w, uHand.w * 1.9, length(vW - uHand.xyz));
+  F *= mix(0.16, 1.0, clean);
+  vec3 R = reflect(-V, N);
+  vec3 refl = textureLod(uRoom, R, smudge * 3.0).rgb;
+  // screen-space refinement against the opaque depth
+  float ssr = 0.0; vec3 ssrCol = vec3(0.0);
+  for (int k = 1; k <= 10; k++) {
+    vec3 p = vW + R * (0.03 + float(k) * 0.035); vec4 c = uVP * vec4(p, 1.0); if (c.w <= 0.0) break;
+    vec2 uv = c.xy / c.w * 0.5 + 0.5; if (min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) > 1.0) break;
+    float zs = lin(c.z / c.w * 0.5 + 0.5); float zd = lin(texture(uDepth, uv).r);
+    if (zd < zs - 0.004 && zd > zs - 0.12) { float edge = smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y))); ssr = (1.0 - float(k) * 0.07) * edge; ssrCol = texture(uScene, uv).rgb; break; }
+  }
+  refl = mix(refl, ssrCol, ssr * 0.85);
+  vec3 H = normalize(uSunDir + V); float glint = pow(max(dot(N, H), 0.0), 900.0) * shadowSoft(vSh);
+  // premultiplied over whatever is already behind the pane (opaque room, or the pane's own inner surface)
+  vec3 rgb = refl * F * (1.0 - 0.45 * smudge) + uSunCol * glint * F * 2.0;
+  frag = vec4(rgb, F);
+}`;
+
+const FS_POST = `#version 300 es
+precision highp float; in vec2 vNdc; out vec4 frag; uniform sampler2D uTex; uniform float uExposure;
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main(){ vec2 uv = vNdc * 0.5 + 0.5; vec3 c = texture(uTex, uv).rgb * uExposure; c = aces(c); frag = vec4(srgb(c), 1.0); }`;
+
+// ===========================================================================
+//  Room shell, shopfront, bake room, far-wall racks — and the stock generators (loaves, rolls, croissants)
+// ===========================================================================
+const ROOM = { x0: -3.6, x1: 3.1, z0: -2.6, z1: 2.3, h: 2.9, T: 0.15, floorT: 0.25, tileTop: 2.1 };
+const BAKE = { x0: -3.6, x1: -1.5, z0: -3.9, z1: -2.6, h: 2.7 };
+const DOOR = { x0: -3.25, x1: -2.35, y1: 2.05 };
+const SHOP = { stallTop: 0.55, glassTop: 2.55, transom: 2.38, doorX0: 1.3, doorX1: 2.2, mullions: [-3.3, -2.3, -1.3, -0.4, 0.5, 2.8] };
+const COL = {
+  tile: lin([0.94, 0.92, 0.87]), paint: lin([0.84, 0.87, 0.83]), render: lin([0.76, 0.72, 0.66]), cut: lin([0.98, 0.97, 0.94]),
+  floor: lin([0.86, 0.82, 0.74]), quarry: lin([0.60, 0.32, 0.24]), plinth: lin([0.28, 0.23, 0.20]), studio: lin([0.93, 0.90, 0.85]),
+  green: lin([0.30, 0.52, 0.40]), greenDark: lin([0.20, 0.38, 0.30]), brass: lin([0.82, 0.63, 0.30]), steel: lin([0.70, 0.71, 0.72]), steelDark: lin([0.42, 0.43, 0.45]),
+  oak: lin([0.64, 0.46, 0.26]), walnut: lin([0.38, 0.25, 0.14]), pine: lin([0.80, 0.62, 0.38]), wicker: lin([0.74, 0.56, 0.32]),
+  crust: lin([0.74, 0.47, 0.21]), rye: lin([0.42, 0.28, 0.15]), bun: lin([0.66, 0.38, 0.15]), roll: lin([0.84, 0.64, 0.40]), croissant: lin([0.88, 0.62, 0.28]), boule: lin([0.70, 0.44, 0.20]),
+  pastry: lin([0.88, 0.68, 0.38]), kraft: lin([0.70, 0.53, 0.34]), paper: lin([0.96, 0.95, 0.91]), linen: lin([0.93, 0.91, 0.85]), clothCream: lin([0.93, 0.91, 0.86]),
+  slate: lin([0.15, 0.17, 0.16]), mat: lin([0.38, 0.28, 0.17]), red: lin([0.66, 0.12, 0.10]), iron: lin([0.26, 0.25, 0.24]), glassEdge: lin([0.32, 0.55, 0.44]),
+  skin: lin([0.80, 0.62, 0.47]), skinC: lin([0.72, 0.54, 0.42]), hair: lin([0.26, 0.17, 0.10]), hairC: lin([0.46, 0.30, 0.18]), white: lin([0.95, 0.95, 0.92]), trousers: lin([0.30, 0.32, 0.40]), coat: lin([0.33, 0.45, 0.44]),
+  lacquer: lin([0.95, 0.94, 0.90]), stone: lin([0.80, 0.78, 0.72]), dark: lin([0.10, 0.10, 0.10]), canvas: lin([0.86, 0.80, 0.68]), apron: lin([0.74, 0.67, 0.54]),
+};
+function extrudeWalls(mb, g, pts, y0, y1, col, u0) {
+  const n = pts.length; let u = u0 || 0;
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; const dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz); if (l < 1e-6) continue; const nn = [dz / l, 0, -dx / l];
+    mb.quad(g, [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]], nn, col, [[u, y0], [u, y1], [u + l, y1], [u + l, y0]]); u += l; }
+  return u;
+}
+function bridgeHole(outer, hole) {
+  outer = ensureCCW(outer); hole = ensureCCW(hole);
+  let mi = 0; for (let i = 1; i < hole.length; i++) if (hole[i][1] > hole[mi][1] + 1e-9 || (Math.abs(hole[i][1] - hole[mi][1]) <= 1e-9 && hole[i][0] > hole[mi][0])) mi = i;
+  const M = hole[mi]; let ki = 0, kd = Infinity;
+  for (let i = 0; i < outer.length; i++) { const o = outer[i]; if (o[1] < M[1]) continue; const d = (o[0] - M[0]) ** 2 + (o[1] - M[1]) ** 2; if (d < kd) { kd = d; ki = i; } }
+  const out = []; for (let i = 0; i < outer.length; i++) out.push(outer[(ki + i) % outer.length]); out.push(outer[ki].slice(), M.slice());
+  const n = hole.length; for (let i = 1; i < n; i++) { const j = ((mi - i) % n + n) % n; out.push(hole[j].slice()); } out.push(M.slice()); return out;
+}
+
+// ---------------------------------------------------------------- stock generators
+// superellipsoid blob (n = 2 ellipsoid, higher = boxier); flat clamps the base to y = 0; uv = (arc around, height above base)
+function superBlob(mb, g, c, rx, ry, rz, n, col, segs, rings, inst, flat, yaw, sq) {
+  yaw = yaw || 0; sq = sq || [1, 1, 1]; const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const pw = e => Math.sign(e) * Math.pow(Math.abs(e), 2 / n);
+  const P = (phi, th) => { const cp = Math.cos(phi), sp = Math.sin(phi), ct = Math.cos(th), st = Math.sin(th); let x = rx * pw(cp) * pw(ct) * sq[0], y = ry * pw(sp) * sq[1], z = rz * pw(cp) * pw(st) * sq[2]; if (flat && y < 0) y = 0; return [c[0] + x * cy - z * sy, c[1] + y, c[2] + x * sy + z * cy]; };
+  const grid = []; const e = 1e-3;
+  for (let i = 0; i <= rings; i++) { const phi = -PI / 2 + i / rings * PI; const ring = [];
+    for (let j = 0; j <= segs; j++) { const th = j / segs * TAU; const p = P(phi, th), pu = P(Math.min(PI / 2, phi + e), th), pd = P(Math.max(-PI / 2, phi - e), th), pt = P(phi, th + e);
+      let nn = norm(cross(sub(pu, pd), sub(pt, p))); if (flat && p[1] <= c[1] + 1e-6 && phi < 0) nn = [0, -1, 0];
+      ring.push(mb.V(p, nn, col, [th * (rx + rz) * 0.5, p[1] - c[1]], inst)); } grid.push(ring); }
+  // winding decided once from the first regular quad, reused everywhere
+  let flip = null; const v = mb.v, Pd = i => [v[i * STRIDE], v[i * STRIDE + 1], v[i * STRIDE + 2]], Nd = i => [v[i * STRIDE + 3], v[i * STRIDE + 4], v[i * STRIDE + 5]];
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) { const a = grid[i][j], b = grid[i + 1][j], cc = grid[i + 1][j + 1], d = grid[i][j + 1];
+    if (flip === null) { const nn = cross(sub(Pd(b), Pd(a)), sub(Pd(cc), Pd(a))); if (len(nn) > 1e-12) flip = dot(nn, Nd(a)) < 0; else continue; }
+    if (flip) { mb.face(g, a, d, cc); mb.face(g, a, cc, b); } else { mb.face(g, a, b, cc); mb.face(g, a, cc, d); } }
+}
+function tinLoaf(mb, g, x, y, z, L, W, H, yaw, col, inst) { superBlob(mb, g, [x, y + H * 0.5, z], L / 2, H * 0.5, W / 2, 3.4, col, 18, 8, inst, true, yaw); }
+function boule(mb, g, x, y, z, R, col, inst) { superBlob(mb, g, [x, y + R * 0.55, z], R, R * 0.62, R, 2.1, col, 16, 8, inst, true, 0); const c2 = mulc(col, 0.72); superBlob(mb, g, [x, y + R * 1.17, z], R * 0.72, 0.004, 0.006, 4, c2, 8, 2, inst, false, 0.5); superBlob(mb, g, [x, y + R * 1.17, z], 0.006, 0.004, R * 0.72, 4, c2, 8, 2, inst, false, 0.5); }
+function baguette(mb, g, x, y, z, L, yaw, col, inst) { superBlob(mb, g, [x, y + 0.02, z], L / 2, 0.02, 0.02, 2.3, col, 14, 7, inst, true, yaw); const cy = Math.cos(yaw), sy = Math.sin(yaw); for (let k = 0; k < 4; k++) { const u = (-0.3 + k * 0.2) * L; superBlob(mb, g, [x + u * cy, y + 0.039, z + u * sy], 0.012, 0.004, 0.004, 3, mulc(col, 0.70), 8, 2, inst, false, yaw + 0.6); } }
+function roll(mb, g, x, y, z, R, col, inst) { superBlob(mb, g, [x, y + R * 0.5, z], R, R * 0.7, R, 2.2, col, 12, 6, inst, true, 0); }
+function bun(mb, g, x, y, z, R, col, inst) { superBlob(mb, g, [x, y + R * 0.55, z], R, R * 0.7, R, 2.0, col, 14, 7, inst, true, 0); }
+function croissant(mb, g, x, y, z, yaw, col, inst) {
+  const N = 14, M = 8, arc = 2.4, R0 = 0.055, cy = Math.cos(yaw), sy = Math.sin(yaw); const rings = [];
+  for (let i = 0; i <= N; i++) { const u = i / N, a = (u - 0.5) * arc; const s = Math.sin(PI * u); const rw = 0.012 + 0.026 * s, rh = 0.009 + 0.016 * s; const cx = Math.sin(a) * R0, cz = Math.cos(a) * R0 - R0 * 0.6; const ring = [];
+    for (let j = 0; j <= M; j++) { const th = j / M * TAU; const lx = cx + Math.cos(a) * Math.cos(th) * rw, lz = cz - Math.sin(a) * Math.cos(th) * rw, ly = y + rh + Math.sin(th) * rh * (Math.sin(th) > 0 ? 1 : 0.6);
+      const nn = norm([Math.cos(a) * Math.cos(th), Math.sin(th), -Math.sin(a) * Math.cos(th)]); ring.push(mb.V([x + lx * cy - lz * sy, Math.max(y, ly), z + lx * sy + lz * cy], nn, col, [u * 0.22, th * 0.03], inst)); } rings.push(ring); }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) mb.quadNv(g, rings[i][j], rings[i + 1][j], rings[i + 1][j + 1], rings[i][j + 1]);
+}
+// pleated paper case (a cup with vertical pleats) and its bun
+function paperCase(mb, g, x, y, z, r0, r1, h, col, inst) {
+  const segs = 24, rings = []; for (let i = 0; i <= 2; i++) { const ring = []; const r = i === 0 ? r0 : r1, yy = y + (i === 0 ? 0 : i === 1 ? h * 0.55 : h); for (let s = 0; s <= segs; s++) { const a = s / segs * TAU; const pleat = 1 + 0.05 * Math.cos(a * 12); ring.push(mb.V([x + Math.cos(a) * r * pleat, yy, z + Math.sin(a) * r * pleat], [Math.cos(a), 0.25, Math.sin(a)], col, [a * r, yy - y], inst)); } rings.push(ring); }
+  for (let i = 0; i < 2; i++) for (let s = 0; s < segs; s++) mb.quadNv(g, rings[i][s], rings[i + 1][s], rings[i + 1][s + 1], rings[i][s + 1]);
+  disc(mb, g, x, z, y + 0.002, r0, col, 12, inst);
+}
+// spiral pastry (pain aux raisins): a squat lathe with a spiral uv centred on uPat.zw
+function spiralPastry(mb, g, x, y, z, R, col, inst) { latheSmooth(mb, [x, z], [[0.004, y], [R * 0.75, y + 0.004], [R, y + 0.018], [R * 0.8, y + 0.032], [R * 0.45, y + 0.038], [0.004, y + 0.039]], 20, g, col, 3, 1, (i, s) => 1 + 0.03 * Math.sin(s / 20 * TAU * 7), inst, (i, s, a, p) => [Math.cos(a) * p[0], Math.sin(a) * p[0]]); }
+
+// ---------------------------------------------------------------- room shell
+function buildRoom(mb) {
+  const R = ROOM, B = BAKE, T = R.T;
+  // studio floor: the surround outside the built scene
+  const F = 200; mb.quad('studio', [-F, -R.floorT, -F], [-F, -R.floorT, F], [F, -R.floorT, F], [F, -R.floorT, -F], [0, 1, 0], COL.studio, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+  // floor slab (shop + bake room, one solid): plinth sides with visible thickness, floor top at y = 0
+  const ol = [[R.x0 - T, B.z0 - T], [B.x1 + T, B.z0 - T], [B.x1 + T, R.z0 - T], [R.x1 + T, R.z0 - T], [R.x1 + T, R.z1 + T], [R.x0 - T, R.z1 + T]];
+  extrudeWalls(mb, 'plinth', ensureCCW(ol), -R.floorT, 0, COL.plinth, 0);
+  const oc = ensureCCW(ol); capUp(mb, 'floor', oc, triangulate(oc), 0, COL.floor, q => [q[0], q[1]]);
+  const bf = [[B.x0, B.z0], [B.x1, B.z0], [B.x1, B.z1], [B.x0, B.z1]]; const bfc = ensureCCW(bf); capUp(mb, 'floor', bfc, triangulate(bfc), 0.001, COL.quarry, q => [q[0], q[1]]);
+  // wall helper: tiled inner box to 2.1, paint above, light cut edge on top, rendered outer skin
+  function wall(x0, z0, x1, z1, h, key, inner, outer) {
+    slab(mb, 'tileWall:' + key, x0, z0, x1, z1, 0, R.tileTop, inner); slab(mb, 'paint:' + key, x0, z0, x1, z1, R.tileTop, h - 0.02, COL.paint);
+    slab(mb, 'cut:' + key, x0 - 0.005, z0 - 0.005, x1 + 0.005, z1 + 0.005, h - 0.02, h, COL.cut);
+    // outer skin: a thin box on the outside face(s)
+    const sk = 0.02; if (outer === 'n') slab(mb, 'render:' + key, x0, z0 - sk, x1, z0, 0, h, COL.render); else if (outer === 'w') slab(mb, 'render:' + key, x0 - sk, z0, x0, z1, 0, h, COL.render); else if (outer === 'e') slab(mb, 'render:' + key, x1, z0, x1 + sk, z1, 0, h, COL.render); else if (outer === 's') slab(mb, 'render:' + key, x0, z1, x1, z1 + sk, 0, h, COL.render);
+  }
+  // back wall with the bake-room doorway
+  wall(R.x0 - T, R.z0 - T, DOOR.x0, R.z0, R.h, 'back', COL.tile, 'n'); wall(DOOR.x1, R.z0 - T, R.x1 + T, R.z0, R.h, 'back', COL.tile, 'n');
+  { const x0 = DOOR.x0, x1 = DOOR.x1, z0 = R.z0 - T, z1 = R.z0; slab(mb, 'tileWall:back', x0, z0, x1, z1, DOOR.y1, R.tileTop, COL.tile); slab(mb, 'paint:back', x0, z0, x1, z1, R.tileTop, R.h - 0.02, COL.paint); slab(mb, 'cut:back', x0 - 0.005, z0 - 0.005, x1 + 0.005, z1 + 0.005, R.h - 0.02, R.h, COL.cut); slab(mb, 'render:back', x0, z0 - 0.02, x1, z0, DOOR.y1, R.h, COL.render); }
+  // side walls (left runs past the bake room), front, bake room
+  wall(R.x0 - T, B.z0 - T, R.x0, R.z1 + T, R.h, 'left', COL.tile, 'w'); wall(R.x1, R.z0 - T, R.x1 + T, R.z1 + T, R.h, 'right', COL.tile, 'e');
+  wall(B.x0 - T, B.z0 - T, B.x1 + T, B.z0, B.h, 'bake', COL.tile, 'n'); wall(B.x1, B.z0, B.x1 + T, B.z1, B.h, 'bakeE', COL.tile, 'e');
+  // shopfront: stall panel, fascia, mullions, transom; the door opening is left open with the leaf swung in
+  const S = SHOP, z0 = R.z1, z1 = R.z1 + T;
+  slab(mb, 'green:front', R.x0, z0, S.doorX0 - 0.06, z1, 0, S.stallTop, COL.green); slab(mb, 'green:front', S.doorX1 + 0.06, z0, R.x1, z1, 0, S.stallTop, COL.green);
+  slab(mb, 'green:front', R.x0 - T, z0, R.x1 + T, z1, S.glassTop, R.h, COL.green); slab(mb, 'cut', R.x0 - T - 0.005, z0 - 0.005, R.x1 + T + 0.005, z1 + 0.005, R.h - 0.02, R.h, COL.cut);
+  for (const mx of S.mullions) slab(mb, 'green:front', mx - 0.03, z0, mx + 0.03, z1 - 0.02, S.stallTop, S.glassTop, COL.green);
+  slab(mb, 'green:front', R.x0, z0, R.x1, z1 - 0.02, S.stallTop - 0.02, S.stallTop + 0.03, COL.greenDark);
+  for (const dx of [S.doorX0, S.doorX1]) slab(mb, 'green:front', dx - 0.05, z0, dx + 0.05, z1, 0, S.glassTop, COL.green); slab(mb, 'green:front', S.doorX0, z0, S.doorX1, z1, S.glassTop - 0.1, S.glassTop, COL.green);
+  // shopfront glass: one bounded pane per bay (tall single panes; no transom, so the low morning sun reaches both tart runs)
+  { const edges = [R.x0]; for (const mx of S.mullions) edges.push(mx - 0.03, mx + 0.03); edges.push(S.doorX0 - 0.05, S.doorX1 + 0.05, R.x1); edges.sort((a, b) => a - b);
+    for (let i = 0; i < edges.length; i += 2) { const a = edges[i], b = edges[i + 1]; if (b - a < 0.05) continue; const ya = S.stallTop + 0.03, yb = S.glassTop; mb.quad('glass', [a, ya, z1 - 0.06], [b, ya, z1 - 0.06], [b, yb, z1 - 0.06], [a, yb, z1 - 0.06], [0, 0, 1], [1, 1, 1], [[a, ya], [b, ya], [b, yb], [a, yb]]); } }
+  // the open door leaf (frame + glass), hinged on the west jamb, swung 28° into the shop
+  const leaf = new MB(); { const w = S.doorX1 - S.doorX0 - 0.1, hgt = S.glassTop - 0.1; const lz = 0.045;
+    slab(leaf, 'green', 0, -lz, w, 0, 0, 0.3, COL.green); slab(leaf, 'green', 0, -lz, w, 0, hgt - 0.12, hgt, COL.green); slab(leaf, 'green', 0, -lz, 0.08, 0, 0.3, hgt - 0.12, COL.green); slab(leaf, 'green', w - 0.08, -lz, w, 0, 0.3, hgt - 0.12, COL.green);
+    leaf.quad('glass', [0.08, 0.3, -0.02], [w - 0.08, 0.3, -0.02], [w - 0.08, hgt - 0.12, -0.02], [0.08, hgt - 0.12, -0.02], [0, 0, 1], [1, 1, 1], [[0.08, 0.3], [w - 0.08, 0.3], [w - 0.08, hgt - 0.12], [0.08, hgt - 0.12]]);
+    limb(leaf, 'brass', [w - 0.14, 1.05, 0.0], [w - 0.14, 1.05, 0.05], 0.012, 0.012, 8, COL.brass); limb(leaf, 'brass', [w - 0.14, 0.95, 0.05], [w - 0.14, 1.15, 0.05], 0.011, 0.011, 8, COL.brass);
+    const ang = -28 * DEG, cs = Math.cos(ang), sn = Math.sin(ang), hx = S.doorX0 + 0.05, hz = z1 - 0.1;
+    mergeMB(mb, leaf, (p, n) => [[hx + p[0] * cs - p[2] * sn, p[1], hz + p[0] * sn + p[2] * cs], [n[0] * cs - n[2] * sn, n[1], n[0] * sn + n[2] * cs]]);
+  }
+  // doorway trim and the swinging bake-room door with its porthole, hinged on the west jamb, open 34° into the bake room
+  slab(mb, 'oak', DOOR.x0 - 0.05, R.z0 - T - 0.01, DOOR.x0, R.z0 + 0.01, 0, DOOR.y1 + 0.05, COL.oak); slab(mb, 'oak', DOOR.x1, R.z0 - T - 0.01, DOOR.x1 + 0.05, R.z0 + 0.01, 0, DOOR.y1 + 0.05, COL.oak); slab(mb, 'oak', DOOR.x0 - 0.05, R.z0 - T - 0.01, DOOR.x1 + 0.05, R.z0 + 0.01, DOOR.y1, DOOR.y1 + 0.05, COL.oak);
+  { const w = DOOR.x1 - DOOR.x0 - 0.04, hgt = DOOR.y1 - 0.04, th = 0.04; const d = new MB(); const outer = [[0, 0], [w, 0], [w, hgt], [0, hgt]]; const hole = []; for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; hole.push([w * 0.5 + Math.cos(a) * 0.17, hgt * 0.62 + Math.sin(a) * 0.17]); }
+    const bridged = bridgeHole(outer, hole), bp = ensureCCW(bridged); const tr2 = triangulate(bp);
+    for (const t of tr2) { const a = bp[t[0]], b = bp[t[1]], c = bp[t[2]]; d.quadN('door', [a[0], a[1], -th / 2], [b[0], b[1], -th / 2], [c[0], c[1], -th / 2], [c[0], c[1], -th / 2], [0, 0, -1], COL.canvas, [[a[0], a[1]], [b[0], b[1]], [c[0], c[1]], [c[0], c[1]]]); d.quadN('door', [a[0], a[1], th / 2], [b[0], b[1], th / 2], [c[0], c[1], th / 2], [c[0], c[1], th / 2], [0, 0, 1], COL.canvas, [[a[0], a[1]], [b[0], b[1]], [c[0], c[1]], [c[0], c[1]]]); }
+    // edge strips around the outer rectangle and the porthole
+    const edge = (p, q, n) => { d.quadN('door', [p[0], p[1], -th / 2], [q[0], q[1], -th / 2], [q[0], q[1], th / 2], [p[0], p[1], th / 2], n, COL.canvas, [[0, 0], [0.1, 0], [0.1, 0.04], [0, 0.04]]); };
+    edge(outer[0], outer[1], [0, -1, 0]); edge(outer[1], outer[2], [1, 0, 0]); edge(outer[2], outer[3], [0, 1, 0]); edge(outer[3], outer[0], [-1, 0, 0]);
+    for (let i = 0; i < 20; i++) { const p = hole[i], q = hole[(i + 1) % 20]; const mid = [(p[0] + q[0]) / 2 - w * 0.5, (p[1] + q[1]) / 2 - hgt * 0.62]; edge(p, q, [-mid[0], -mid[1], 0]); }
+    torus(d, 'brass', [w * 0.5, hgt * 0.62, 0], 0.17, 0.014, 'z', COL.brass, 24, 6); d.quad('glass', [w * 0.5 - 0.16, hgt * 0.62 - 0.16, 0], [w * 0.5 + 0.16, hgt * 0.62 - 0.16, 0], [w * 0.5 + 0.16, hgt * 0.62 + 0.16, 0], [w * 0.5 - 0.16, hgt * 0.62 + 0.16, 0], [0, 0, 1], [1, 1, 1], [[0, 0], [0.32, 0], [0.32, 0.32], [0, 0.32]]);
+    limb(d, 'brass', [w - 0.12, 1.0, -0.06], [w - 0.12, 1.0, 0.06], 0.011, 0.011, 8, COL.brass);
+    const ang = 36 * DEG, cs = Math.cos(ang), sn = Math.sin(ang), hx = DOOR.x0 + 0.02, hz = R.z0 - T / 2;   // swing door resting open into the shop, so the oven front stays visible through the doorway
+    mergeMB(mb, d, (p, n) => [[hx + p[0] * cs - p[2] * sn, p[1], hz + p[0] * sn + p[2] * cs], [n[0] * cs - n[2] * sn, n[1], n[0] * sn + n[2] * cs]]);
+  }
+  slab(mb, 'stone', DOOR.x0, R.z0 - T - 0.02, DOOR.x1, R.z0 + 0.02, 0, 0.012, COL.stone);
+  // shop sign board on the fascia (a plain painted board; wording is left as a chalked card inside)
+  slab(mb, 'oak', -1.6, z1, 0.4, z1 + 0.03, 2.6, 2.86, COL.oak); slab(mb, 'canvas', -1.56, z1 + 0.03, 0.36, z1 + 0.035, 2.63, 2.83, COL.canvas);
+  // far wall: high bread racks on steel brackets, three levels, each a tray loaded with a different loaf
+  const RX0 = -1.9, RX1 = 1.9, LEVELS = [1.72, 2.12, 2.52], RZ = R.z0, RD = 0.36;
+  for (const y of LEVELS) {
+    slab(mb, 'steel', RX0, RZ, RX1, RZ + RD, y, y + 0.012, COL.steel); slab(mb, 'steel', RX0, RZ + RD - 0.012, RX1, RZ + RD, y, y + 0.035, COL.steel); slab(mb, 'steel', RX0, RZ, RX1, RZ + 0.012, y, y + 0.03, COL.steel);
+    for (let x = RX0 + 0.1; x <= RX1 - 0.05; x += 0.9) { slab(mb, 'steel', x - 0.015, RZ, x + 0.015, RZ + 0.02, y - 0.26, y, COL.steelDark); slab(mb, 'steel', x - 0.015, RZ, x + 0.015, RZ + RD - 0.02, y - 0.012, y, COL.steelDark); }
+  }
+  { let k = 0; for (let x = RX0 + 0.18; x < RX1 - 0.1; x += 0.105) baguette(mb, 'crust', x, LEVELS[0] + 0.012, RZ + RD * 0.5, 0.56, PI / 2 + (hash2i(k, 3) - 0.5) * 0.06, COL.crust, 0.1 + (k++) * 0.37);
+    k = 0; for (let x = RX0 + 0.16; x < RX1 - 0.1; x += 0.2) tinLoaf(mb, 'crust', x, LEVELS[1] + 0.012, RZ + RD * 0.5, 0.27, 0.11, 0.1, PI / 2 + (hash2i(k, 5) - 0.5) * 0.1, COL.crust, 0.2 + (k++) * 0.41);
+    k = 0; for (let x = RX0 + 0.13; x < RX1 - 0.1; x += 0.165) boule(mb, 'crust', x, LEVELS[2] + 0.012, RZ + RD * 0.5, 0.07, COL.boule, 0.3 + (k++) * 0.29); }
+  // bake room: brick oven base with a ribbed iron frontage, two doors, hood; the oven's own daylight comes from the open top
+  const OX0 = B.x0 + 0.2, OX1 = B.x1 - 0.2, OZ = B.z0, OD = 0.55;
+  slab(mb, 'brick', OX0, OZ, OX1, OZ + OD, 0, 0.9, COL.iron); slab(mb, 'iron', OX0 - 0.02, OZ, OX1 + 0.02, OZ + OD + 0.02, 0.9, 0.95, COL.iron);
+  for (let x = OX0 + 0.05; x < OX1 - 0.02; x += 0.1) limb(mb, 'iron', [x, 0.95, OZ + OD - 0.02], [x, 1.95, OZ + OD - 0.02], 0.045, 0.045, 10, COL.iron, 0, false);
+  slab(mb, 'iron', OX0 - 0.02, OZ, OX1 + 0.02, OZ + OD + 0.04, 1.95, 2.03, COL.iron);
+  for (const dx of [OX0 + 0.2, OX0 + 0.95]) { slab(mb, 'iron', dx, OZ + OD - 0.01, dx + 0.55, OZ + OD + 0.025, 0.98, 1.5, COL.iron); torus(mb, 'brass', [dx + 0.275, 1.24, OZ + OD + 0.04], 0.035, 0.008, 'y', COL.brass, 12, 5); slab(mb, 'dark', dx + 0.1, OZ + OD + 0.025, dx + 0.45, OZ + OD + 0.03, 1.05, 1.2, COL.dark); }
+  slab(mb, 'iron', OX0, OZ, OX1, OZ + OD, 2.03, 2.1, COL.iron); slab(mb, 'steelDark', OX0 + 0.15, OZ, OX1 - 0.15, OZ + OD - 0.1, 2.1, 2.55, COL.steelDark);
+  // bake room: prep bench with a flour dusting, a proofing cloth and a couple of tins on it
+  slab(mb, 'steel', B.x1 - 0.65, B.z1 - 1.1, B.x1 - 0.05, B.z1 - 0.1, 0.86, 0.9, COL.steel); for (const [x, z] of [[B.x1 - 0.6, B.z1 - 1.05], [B.x1 - 0.1, B.z1 - 1.05], [B.x1 - 0.6, B.z1 - 0.15], [B.x1 - 0.1, B.z1 - 0.15]]) slab(mb, 'steel', x - 0.02, z - 0.02, x + 0.02, z + 0.02, 0, 0.86, COL.steel);
+  slab(mb, 'linen', B.x1 - 0.55, B.z1 - 0.95, B.x1 - 0.3, B.z1 - 0.6, 0.9, 0.912, COL.linen);
+}
+
+
+// ===========================================================================
+//  The curved service case: plan frame, swept body profile (CCW profiles → outward normals),
+//  glass with sampled normals, fluted custard tarts, the tart server, and the display around the tart row
+// ===========================================================================
+// plan frame: travel west end → bend → north end; outward (customer side) = right-hand normal = (−tz, tx)
+function makeFrame(build) { const P = []; build(P); const n = P.length, N = [], S = [0];
+  for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; N.push([-dz / l, dx / l]); if (i) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); }
+  return { P, N, S, L: S[n - 1] }; }
+function frameAt(F, s) { s = clamp(s, 0, F.L); let lo = 0, hi = F.S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (F.S[m] <= s) lo = m; else hi = m; } const t = (s - F.S[lo]) / Math.max(1e-9, F.S[hi] - F.S[lo]); const p = [mix(F.P[lo][0], F.P[hi][0], t), mix(F.P[lo][1], F.P[hi][1], t)], nn = norm([mix(F.N[lo][0], F.N[hi][0], t), 0, mix(F.N[lo][1], F.N[hi][1], t)]); const tan = norm([F.P[hi][0] - F.P[lo][0], 0, F.P[hi][1] - F.P[lo][1]]); return { p, n: [nn[0], nn[2]], t: [tan[0], tan[2]], s }; }
+const cpoint = (Fq, o, y) => [Fq.p[0] + Fq.n[0] * o, y, Fq.p[1] + Fq.n[1] * o];
+
+const CASE = (() => {
+  const F = makeFrame(P => { for (let x = -2.15; x <= -0.5 + 1e-6; x += 0.1) P.push([x, 0]); for (let k = 1; k <= 12; k++) { const a = (90 - k * 7.5) * DEG; P.push([-0.5 + Math.cos(a) * 0.5, -0.5 + Math.sin(a) * 0.5]); } for (let z = -0.6; z >= -1.4 - 1e-6; z -= 0.1) P.push([0, z]); });
+  return Object.assign(F, { shelfY: 0.88, lipY: 0.84, topY: 1.24, backO: -0.50, bendR: 0.18, bendY: 1.06, heroS: 1.55, heroO: -0.20, stroke: 0.08, bladeY: 0.8815 });
+})();
+const BEND = (() => { const a = []; for (let k = 1; k <= 10; k++) { const t = k / 10 * PI / 2; a.push([-0.18 + 0.18 * Math.cos(t), 1.06 + 0.18 * Math.sin(t)]); } return a; })();
+const PROF = {
+  glass: [[0, 0.838], [0, 1.06]].concat(BEND).concat([[-0.50, 1.24]]),
+  glassLow: [[0, 0.585], [0, 0.802]],
+  cabinet: [[-0.50, 0], [-0.04, 0], [-0.04, 0.10], [0, 0.10], [0, 0.55], [0.022, 0.55], [0.022, 0.585], [-0.50, 0.585]],
+  lip: [[-0.012, 0.80], [0.028, 0.80], [0.028, 0.84], [-0.012, 0.84]],
+  panel: [[-0.50, 0], [-0.04, 0], [-0.04, 0.10], [0, 0.10], [0, 0.55], [0.022, 0.55], [0.022, 0.585], [0, 0.585], [0, 0.80], [0.028, 0.80], [0.028, 0.84], [0, 0.84], [0, 1.06], [-0.18, 1.24], [-0.50, 1.24]],
+  bracket: [[-0.50, 0.585], [-0.47, 0.585], [-0.20, 0.85], [-0.20, 0.868], [-0.50, 0.868]],
+};
+const GLASS_T = 0.006;
+
+// sweep a (o,y) profile along the frame between arc lengths s0..s1 (closed ring-to-ring strip). Profile traversed CCW
+// in (o, y) ⇒ right-hand normals point outward. smooth = vertex normals from the profile tangent; flipN negates them (inner faces).
+function sweepProfile(mb, g, F, prof, col, smooth, s0, s1, flipN) {
+  s0 = s0 || 0; s1 = (s1 === undefined) ? F.L : s1; const samples = [];
+  if (s0 > 1e-6) samples.push(frameAt(F, s0)); for (let i = 0; i < F.P.length; i++) if (F.S[i] > s0 + 1e-6 && F.S[i] < s1 - 1e-6) samples.push({ p: F.P[i], n: F.N[i], s: F.S[i] }); if (s1 < F.L - 1e-6) samples.push(frameAt(F, s1));
+  const ns = samples.length; const N3 = (q, v) => [q.n[0] * v[0], v[1], q.n[1] * v[0]];
+  const arc = [0]; for (let j = 1; j < prof.length; j++) arc.push(arc[j - 1] + Math.hypot(prof[j][0] - prof[j - 1][0], prof[j][1] - prof[j - 1][1]));
+  if (smooth) {
+    const n2 = prof.map((p, j) => { const a = prof[Math.max(0, j - 1)], b = prof[Math.min(prof.length - 1, j + 1)]; const d = norm([b[0] - a[0], b[1] - a[1], 0]); return flipN ? [-d[1], d[0]] : [d[1], -d[0]]; });
+    const rings = samples.map(q => prof.map((p, j) => mb.V(cpoint(q, p[0], p[1]), N3(q, n2[j]), col, [q.s, arc[j]])));
+    for (let i = 0; i < ns - 1; i++) for (let j = 0; j < prof.length - 1; j++) mb.quadNv(g, rings[i][j], rings[i + 1][j], rings[i + 1][j + 1], rings[i][j + 1]);
+    return;
+  }
+  for (let j = 0; j < prof.length - 1; j++) { const A = prof[j], B = prof[j + 1]; const d = norm([B[0] - A[0], B[1] - A[1], 0]); if (Math.hypot(d[0], d[1]) < 1e-9) continue; const nn = [d[1], -d[0]];
+    for (let i = 0; i < ns - 1; i++) { const qa = samples[i], qb = samples[i + 1]; mb.quadN(g, cpoint(qa, A[0], A[1]), cpoint(qb, A[0], A[1]), cpoint(qb, B[0], B[1]), cpoint(qa, B[0], B[1]), N3(qa, nn), col, [[qa.s, arc[j]], [qb.s, arc[j]], [qb.s, arc[j + 1]], [qa.s, arc[j + 1]]]); } }
+}
+// prism from a 2D polygon in the frame's end plane (o, y), extruded ±th/2 along the tangent at arc position s
+function prismAt(mb, g, F, s, poly, th, col, inst) {
+  const q = frameAt(F, s), p = ensureCCW(poly), t3 = [q.t[0], 0, q.t[1]];
+  const to3 = sign => pt => [q.p[0] + q.n[0] * pt[0] + t3[0] * sign * th / 2, pt[1], q.p[1] + q.n[1] * pt[0] + t3[2] * sign * th / 2];
+  polyCap(mb, g, p, to3(1), t3, col, q2 => [q2[0], q2[1]], inst); polyCap(mb, g, p, to3(-1), [-t3[0], 0, -t3[2]], col, q2 => [q2[0], q2[1]], inst);
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; const d = [b[0] - a[0], b[1] - a[1]]; const nn = [q.n[0] * d[1], -d[0], q.n[1] * d[1]]; mb.quadN(g, to3(1)(a), to3(1)(b), to3(-1)(b), to3(-1)(a), nn, col, [[0, 0], [0.1, 0], [0.1, th], [0, th]], inst); }
+}
+// a fluted custard tart: shell from a shallow dish profile, flute count and a rim notch from the seed, custard depressed below the lip and lifted at the edge
+function tart(mb, gx, gy, gz, seed) {
+  const R = mulberry32(Math.round(seed * 1e6)), flutes = 14 + Math.floor(R() * 5), phase = R() * TAU, notch = Math.floor(R() * flutes), base = 0.024, rim = 0.041;
+  const outer = [[0.004, 0], [base * 0.92, 0.0012], [base, 0.004], [base + 0.0045, 0.009], [base + 0.0095, 0.014], [rim - 0.003, 0.019], [rim - 0.0005, 0.0212], [rim, 0.0222], [rim - 0.0018, 0.0227]];
+  const inner = [[rim - 0.004, 0.0220], [rim - 0.0065, 0.0195], [rim - 0.008, 0.0165], [rim - 0.0095, 0.0142]];
+  const ctrl = outer.concat(inner), nOut = outer.length;
+  const amp = i => { const ci = Math.min(ctrl.length - 1, Math.round(i / 3)); if (ci < nOut) { const k = ci / (nOut - 1); return 0.075 * Math.pow(k, 1.3); } return 0.035; };
+  const jitter = (i, s, a) => { let A = amp(i); const f = (a - phase) / TAU * flutes, k = Math.round(f); if (((k % flutes) + flutes) % flutes === notch && Math.abs(f - k) < 0.5) A *= 0.25; return 1 + A * Math.cos(flutes * a + phase) + (i / 3 < nOut ? 0.012 * Math.sin(3 * a + phase * 2) : 0.004 * Math.sin(3 * a + phase * 2)); };
+  latheSmooth(mb, [gx, gz], ctrl.map(p => [p[0], gy + p[1]]), 44, 'pastry', COL.pastry, 3, 1, jitter, seed);
+  const cr = 0.031; latheSmooth(mb, [gx, gz], [[cr, gy + 0.0158], [cr * 0.78, gy + 0.0141], [cr * 0.5, gy + 0.0135], [cr * 0.22, gy + 0.0133], [0.0005, gy + 0.0133]], 40, 'custard', [1, 1, 1], 2, 1, (i, s, a) => 1 + 0.012 * Math.cos(flutes * a + phase), seed, (i, s, a, p) => [Math.cos(a) * p[0], Math.sin(a) * p[0]]);
+}
+// flat server at the origin pointing +z: blade from z = 0.06 to 0.26 (centre 0.155), bent neck, turned handle; grip at the origin's −z
+const SERVER_CENTER = [0, 0, 0.155], GRIP = [0, 0.03, -0.075];
+function buildServer(mb) {
+  const bl = [[0.05, -0.07], [0.245, -0.07], [0.26, -0.055], [0.26, 0.055], [0.245, 0.07], [0.05, 0.07]], to3 = y => q => [q[1], y, q[0]], th = 0.0012, p = ensureCCW(bl);
+  polyCap(mb, 'steel', p, to3(th), [0, 1, 0], COL.steel, q => [q[0], q[1]]); polyCap(mb, 'steel', p, to3(0), [0, -1, 0], COL.steel, q => [q[0], q[1]]);
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; const d = [b[0] - a[0], b[1] - a[1]]; mb.quadN('steel', to3(0)(a), to3(0)(b), to3(th)(b), to3(th)(a), [d[1], 0, -d[0]], COL.steel, [[0, 0], [0.1, 0], [0.1, 0.001], [0, 0.001]]); }
+  box(mb, 'steel', 0, 0.025, 0.024, 0.05, 0.0, 0.02, COL.steel, 0, true, true, 1);   // neck block
+  limb(mb, 'brass', [0, 0.02, 0.0], [0, 0.022, -0.012], 0.009, 0.009, 10, COL.brass, 0, false); limb(mb, 'walnut', [0, 0.022, -0.012], [0, 0.034, -0.13], 0.0105, 0.0125, 12, COL.walnut, 0, true);
+}
+const SERVER_MB = new MB(); buildServer(SERVER_MB);
+
+function buildCase(mb) {
+  const F = CASE;
+  sweepProfile(mb, 'lacquer', F, PROF.cabinet, COL.lacquer, false); sweepProfile(mb, 'lacquer', F, PROF.lip, COL.lacquer, false);
+  sweepProfile(mb, 'lip', F, [[-0.012, 0.84], [0.028, 0.84]], COL.lacquer, false);   // polished top of the lip
+  sweepProfile(mb, 'brass', F, [[-0.012, 0.84], [-0.006, 0.84]], COL.brass, false);   // pane seat line
+  sweepProfile(mb, 'brass', F, [[-0.006, 0.585], [0.0, 0.585]], COL.brass, false);
+  sweepProfile(mb, 'brass', F, [[-0.506, 1.246], [-0.506, 1.252], [-0.47, 1.252], [-0.47, 1.246]], COL.brass, false);   // top pane back seat
+  // glass: outer surface with smooth sampled normals (front pane → shoulder bend → top pane as one pane), lower pane separate
+  const g0 = 0.015, g1 = F.L - 0.015;
+  sweepProfile(mb, 'glass', F, PROF.glass, [1, 1, 1], true, g0, g1); sweepProfile(mb, 'glass', F, PROF.glassLow, [1, 1, 1], true, g0, g1);
+  // inner surface 6 mm in, normals negated (thickness counted once at this shared boundary)
+  const inner = prof => prof.map((p, j) => { const a = prof[Math.max(0, j - 1)], b = prof[Math.min(prof.length - 1, j + 1)]; const d = norm([b[0] - a[0], b[1] - a[1], 0]); return [p[0] - d[1] * GLASS_T, p[1] + d[0] * GLASS_T]; });
+  sweepProfile(mb, 'glassIn', F, inner(PROF.glass), [1, 1, 1], true, g0, g1, true); sweepProfile(mb, 'glassIn', F, inner(PROF.glassLow), [1, 1, 1], true, g0, g1, true);
+  sweepProfile(mb, 'glassEdge', F, [[-0.50, 1.24], [-0.50, 1.234]], COL.glassEdge, false, g0, g1);   // the visible 6 mm edge of the top pane
+  prismAt(mb, 'lacquer', F, 0.0, PROF.panel, 0.03, COL.lacquer); prismAt(mb, 'lacquer', F, F.L, PROF.panel, 0.03, COL.lacquer);   // end panels (seats)
+  // shelf: white board on a narrow back ledge and steel brackets every 0.6 m
+  sweepProfile(mb, 'shelf', F, [[-0.47, 0.868], [-0.05, 0.868], [-0.05, 0.88], [-0.47, 0.88]], lin([0.70, 0.66, 0.60]), false, 0.03, F.L - 0.03);
+  sweepProfile(mb, 'shelf', F, [[-0.47, 0.88], [-0.455, 0.88], [-0.455, 0.895], [-0.47, 0.895]], COL.steel, false, 0.03, F.L - 0.03);   // back lip (narrow ledge)
+  for (let s = 0.35; s < F.L - 0.1; s += 0.6) prismAt(mb, 'steel', F, s, PROF.bracket, 0.012, COL.steelDark);
+  // crumbs: clustered under the serving shelf on the lower deck, a few on the shelf behind the working gap (the nearest stays put)
+  const Rc = mulberry32(4242);
+  for (let i = 0; i < 46; i++) { const s = 0.9 + Rc() * 1.1, o = -0.08 - Rc() * 0.22, sz = 0.0012 + Rc() * 0.0022; const p = cpoint(frameAt(F, s), o, 0.585); crumb(mb, 'crumb', p[0], 0.585, p[2], sz, COL.crust, Rc, 0.5 + i * 0.13); }
+  for (let i = 0; i < 7; i++) { const s = 1.3 + Rc() * 0.5, o = -0.42 - Rc() * 0.04, sz = 0.001 + Rc() * 0.0018; const p = cpoint(frameAt(F, s), o, 0.88); crumb(mb, 'crumb', p[0], 0.88, p[2], sz, COL.crust, Rc, 0.9 + i * 0.11); }
+  // ---- display around the tart row (arc positions on the shelf; each bay at its own height)
+  const put = (s, o, fn) => { const q = frameAt(F, s); fn(cpoint(q, o, 0.88), q); };
+  const yawOf = q => Math.atan2(q.t[1], q.t[0]);
+  // bay 1 (flat): narrow seeded rye loaf on a cut board
+  put(0.20, -0.21, (p, q) => { const yaw = yawOf(q); box(mb, 'oak', p[0], p[2], 0.36, 0.24, 0, 0.022, COL.oak, yaw, true, true, 1); tinLoaf(mb, 'rye', p[0], 0.022, p[2], 0.30, 0.11, 0.095, yaw, COL.rye, 0.71); });
+  // bay 2 (tray step): flour-dusted rolls
+  put(0.54, -0.21, (p, q) => { const yaw = yawOf(q), c = Math.cos(yaw), sn = Math.sin(yaw); box(mb, 'steel', p[0], p[2], 0.30, 0.22, 0, 0.012, COL.steel, yaw, true, true, 1); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const lx = -0.09 + i * 0.09, lz = -0.05 + j * 0.1; roll(mb, 'roll', p[0] + lx * c - lz * sn, 0.012, p[2] + lx * sn + lz * c, 0.036, COL.roll, 0.2 + i * 0.3 + j * 0.7); } });
+  // bay 3 (lowest): three fruit buns in pleated paper cases, beside the baker's hands
+  for (let i = 0; i < 3; i++) put(0.76 + i * 0.088, -0.21, p => { paperCase(mb, 'paper', p[0], 0.88, p[2], 0.026, 0.037, 0.028, COL.paper, 0.4 + i * 0.2); bun(mb, 'bun', p[0], 0.905, p[2], 0.034, COL.bun, 0.6 + i * 0.33); });
+  // run 1 of tarts: five in a row, then the last empty place (the hero tart arrives on the server)
+  for (let i = 0; i < 5; i++) put(1.00 + i * 0.11, -0.20, p => tart(mb, p[0], 0.88, p[2], 0.13 + i * 0.171));
+  // run 2: three tarts on the north arm after the bend
+  for (let i = 0; i < 3; i++) put(2.655 + i * 0.11, -0.20, p => tart(mb, p[0], 0.88, p[2], 0.82 + i * 0.113));
+  // bay 5 (riser, highest): plate of spiral pastries
+  put(3.10, -0.22, (p, q) => { const yaw = yawOf(q), c = Math.cos(yaw), sn = Math.sin(yaw); box(mb, 'walnut', p[0], p[2], 0.34, 0.22, 0, 0.04, COL.walnut, yaw, true, true, 1); cyl(mb, 'paper', p[0], p[2], 0.04, 0.046, 0.16, 0.16, 28, COL.paper, true, false, 1); torus(mb, 'paper', [p[0], 0.05, p[2]], 0.155, 0.008, 'y', COL.paper, 28, 6);
+    for (const [lx, lz] of [[-0.075, -0.03], [0.0, 0.045], [0.075, -0.03]]) spiralPastry(mb, 'spiral', p[0] + lx * c - lz * sn, 0.046, p[2] + lx * sn + lz * c, 0.045, COL.croissant, 0.3 + lx); });
+  // bent-wire price holders with small cards, one per bay at the shelf's front edge
+  for (const s of [0.20, 0.54, 0.80, 1.22, 3.10]) put(s, -0.09, (p, q) => { const yaw = yawOf(q), c = Math.cos(yaw), sn = Math.sin(yaw); const L = (lx, lz) => [p[0] + lx * c - lz * sn, p[2] + lx * sn + lz * c]; const a = L(-0.018, 0), b = L(0.018, 0);
+    limb(mb, 'steel', [a[0], 0.88, a[1]], [p[0], 0.925, p[2]], 0.0008, 0.0008, 5, COL.steelDark, 0, false); limb(mb, 'steel', [b[0], 0.88, b[1]], [p[0], 0.925, p[2]], 0.0008, 0.0008, 5, COL.steelDark, 0, false);
+    box(mb, 'paper', p[0], p[2], 0.036, 0.001, 0.925, 0.955, COL.paper, yaw, false, false, 1); });
+}
+
+// the action: u = (elapsed mod 10) / 10 → extension 0..1 with a dwell at each end (smootherstep ⇒ zero velocity at both ends, so the wrap is C1)
+const STROKE = u => (u < 0.05 ? 0 : u < 0.45 ? smootherstep(0.05, 0.45, u) : u < 0.55 ? 1 : u < 0.95 ? 1 - smootherstep(0.55, 0.95, u) : 0);
+function actionState(u) {
+  const ext = STROKE(u), F = CASE, q = frameAt(F, F.heroS), o = F.heroO + F.stroke * ext, y = F.bladeY;
+  const center = cpoint(q, o, y), yaw = Math.atan2(q.n[0], q.n[1]), c = Math.cos(yaw), sn = Math.sin(yaw);
+  const local = (lx, ly, lz) => [center[0] + lx * c + (lz - SERVER_CENTER[2]) * sn, y + ly, center[2] - lx * sn + (lz - SERVER_CENTER[2]) * c];
+  const grip = local(GRIP[0], GRIP[1], GRIP[2]), wrist = [grip[0] - q.n[0] * 0.07, grip[1] + 0.045, grip[2] - q.n[1] * 0.07];
+  const heroTart = local(0, 0.0012, 0.155 + 0.05);
+  return { u, ext, center, yaw, q, grip, wrist, heroTart, local, clearance: y - F.shelfY, grazing: (y - F.shelfY) < 0.0005 };   // blade underside 1.5 mm above the shelf: no contact, no scrape
+}
+// moving server + hero tart into a dynamic mesh
+function buildMoving(mbDyn, st) { mergeMB(mbDyn, SERVER_MB, (p, n) => { const w = st.local(p[0], p[1], p[2]); return [w, [n[0] * Math.cos(st.yaw) - n[2] * Math.sin(st.yaw), n[1], n[0] * Math.sin(st.yaw) + n[2] * Math.cos(st.yaw)]]; }); tart(mbDyn, st.heroTart[0], st.heroTart[1], st.heroTart[2], 0.55); }
+
+// ===========================================================================
+//  Stations: customer corner, cooling & packing, bread-slicing wall, bake-room doorway, staff side, evidence of use
+// ===========================================================================
+function buildCustomerCorner(mb) {
+  const ZF = ROOM.z1, XE = ROOM.x1;
+  // front ledge (oak bench along the shopfront, east of the door) with nested wicker baskets tucked under
+  slab(mb, 'oak', XE - 0.86, ZF - 0.48, XE - 0.08, ZF - 0.04, 0.46, 0.50, COL.oak);
+  for (const x of [XE - 0.81, XE - 0.47, XE - 0.13]) for (const z of [ZF - 0.44, ZF - 0.08]) slab(mb, 'oak', x - 0.025, z - 0.025, x + 0.025, z + 0.025, 0, 0.46, COL.oak);
+  slab(mb, 'oak', XE - 0.83, ZF - 0.46, XE - 0.11, ZF - 0.42, 0.30, 0.33, COL.oak);   // stretcher
+  const basket = (cx, cz, y, w, d, h, inst) => { const t = 0.012; slab(mb, 'wicker', cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, y, y + t, COL.wicker); slab(mb, 'wicker', cx - w / 2, cz - d / 2, cx - w / 2 + t, cz + d / 2, y, y + h, COL.wicker); slab(mb, 'wicker', cx + w / 2 - t, cz - d / 2, cx + w / 2, cz + d / 2, y, y + h, COL.wicker); slab(mb, 'wicker', cx - w / 2, cz - d / 2, cx + w / 2, cz - d / 2 + t, y, y + h, COL.wicker); slab(mb, 'wicker', cx - w / 2, cz + d / 2 - t, cx + w / 2, cz + d / 2, y, y + h, COL.wicker);
+    for (const s of [-1, 1]) { const a = [cx + s * (w / 2 - 0.01), cz - d / 2 + 0.02], b = [cx + s * (w / 2 - 0.01), cz + d / 2 - 0.02]; let prev = [a[0], y + h, a[1]]; for (let k = 1; k <= 6; k++) { const u = k / 6, p = [mix(a[0], b[0], u), y + h + 0.11 * Math.sin(PI * u), mix(a[1], b[1], u)]; limb(mb, 'wicker', prev, p, 0.007, 0.007, 6, COL.wicker, inst, false); prev = p; } } };
+  basket(XE - 0.33, ZF - 0.26, 0.0, 0.44, 0.33, 0.20, 1); basket(XE - 0.33, ZF - 0.26, 0.055, 0.42, 0.31, 0.19, 2); basket(XE - 0.33, ZF - 0.26, 0.11, 0.40, 0.29, 0.18, 3);
+  basket(XE - 0.70, ZF - 0.26, 0.50, 0.40, 0.29, 0.17, 4); tinLoaf(mb, 'crust', XE - 0.70, 0.62, ZF - 0.26, 0.24, 0.10, 0.08, 0.3, COL.crust, 0.9);
+  // return tray for reusable cups, on the ledge
+  slab(mb, 'steel', XE - 0.84, ZF - 0.42, XE - 0.50, ZF - 0.10, 0.50, 0.515, COL.steel); slab(mb, 'steel', XE - 0.84, ZF - 0.42, XE - 0.82, ZF - 0.10, 0.515, 0.55, COL.steel); slab(mb, 'steel', XE - 0.52, ZF - 0.42, XE - 0.50, ZF - 0.10, 0.515, 0.55, COL.steel); slab(mb, 'steel', XE - 0.84, ZF - 0.42, XE - 0.50, ZF - 0.40, 0.515, 0.55, COL.steel); slab(mb, 'steel', XE - 0.84, ZF - 0.12, XE - 0.50, ZF - 0.10, 0.515, 0.55, COL.steel);
+  for (const [x, z, c] of [[XE - 0.74, ZF - 0.33, COL.paper], [XE - 0.60, ZF - 0.33, COL.canvas], [XE - 0.74, ZF - 0.19, COL.green], [XE - 0.60, ZF - 0.19, COL.paper]]) { cyl(mb, 'paper', x, z, 0.515, 0.615, 0.038, 0.042, 14, c, true, false, 1); torus(mb, 'paper', [x + 0.045, 0.575, z], 0.022, 0.005, 'z', c, 10, 5); }
+  // low freestanding menu board (A-frame, chalkboard inner faces) west of the door
+  { const cx = 0.85, cz = ZF - 0.45, yaw = -18 * DEG, c = Math.cos(yaw), s = Math.sin(yaw); const P = (lx, ly, lz) => [cx + lx * c - lz * s, ly, cz + lx * s + lz * c];
+    for (const sgn of [-1, 1]) { const lean = sgn * 13 * DEG, cl = Math.cos(lean), sl = Math.sin(lean); const corner = (lx, ly) => P(lx, 0.9 - ly * cl, sgn * (0.02 + ly * sl)); const q = [corner(-0.25, 0.9), corner(0.25, 0.9), corner(0.25, 0.0), corner(-0.25, 0.0)]; mb.quadN('oak', q[0], q[1], q[2], q[3], [s * sgn, 0.3, c * sgn], COL.oak, [[0, 0], [0.5, 0], [0.5, 0.9], [0, 0.9]]);
+      const iq = [corner(-0.21, 0.84), corner(0.21, 0.84), corner(0.21, 0.08), corner(-0.21, 0.08)]; const off = (p, k) => [p[0] + s * sgn * k, p[1] + 0.3 * k, p[2] + c * sgn * k]; mb.quadN('chalk', off(iq[0], 0.002), off(iq[1], 0.002), off(iq[2], 0.002), off(iq[3], 0.002), [s * sgn, 0.3, c * sgn], COL.slate, [[0, 0], [0.42, 0], [0.42, 0.76], [0, 0.76]]); }
+    limb(mb, 'oak', P(-0.26, 0.92, 0), P(0.26, 0.92, 0), 0.015, 0.015, 8, COL.oak, 0, false); }
+  // ribbed coconut-fibre mat inside the door
+  slab(mb, 'mat', 1.25, ZF - 0.75, 2.15, ZF - 0.10, 0, 0.012, COL.mat); for (let z = ZF - 0.72; z < ZF - 0.12; z += 0.05) slab(mb, 'mat', 1.27, z, 2.13, z + 0.025, 0.012, 0.016, COL.mat);
+  // brass queue posts joined by a red webbing strap: the queue line across the clear floor triangle's base, in front of the case
+  const post = (x, z) => { cyl(mb, 'brass', x, z, 0, 0.02, 0.17, 0.16, 20, COL.brass, true, true, 1); cyl(mb, 'brass', x, z, 0.02, 0.96, 0.02, 0.018, 14, COL.brass, false, false, 1); torus(mb, 'brass', [x, 0.94, z], 0.034, 0.006, 'y', COL.brass, 16, 6); latheSmooth(mb, [x, z], [[0.004, 0.96], [0.03, 0.975], [0.045, 1.0], [0.03, 1.025], [0.004, 1.04]], 14, 'brass', COL.brass, 2, 1, null, 1); };
+  { const A = [0.3, ZF - 1.05], B = [1.85, ZF - 0.55]; post(A[0], A[1]); post(B[0], B[1]);
+    const N = 14; let prev = null; for (let k = 0; k <= N; k++) { const u = k / N; const p = [mix(A[0], B[0], u), 0.93 - 0.09 * Math.sin(PI * u), mix(A[1], B[1], u)]; if (prev) { const w = 0.02; const d = norm([B[0] - A[0], 0, B[1] - A[1]]), side = [-d[2], 0, d[0]]; mb.quadN('red', [prev[0] - side[0] * 0, prev[1] - w, prev[2]], [p[0], p[1] - w, p[2]], [p[0], p[1] + w, p[2]], [prev[0], prev[1] + w, prev[2]], side, COL.red, [[0, k * 0.2], [0, (k + 1) * 0.2], [1, (k + 1) * 0.2], [1, k * 0.2]]); mb.quadN('red', [prev[0], prev[1] - w, prev[2]], [p[0], p[1] - w, p[2]], [p[0], p[1] + w, p[2]], [prev[0], prev[1] + w, prev[2]], [-side[0], 0, -side[2]], COL.red, [[0, k * 0.2], [0, (k + 1) * 0.2], [1, (k + 1) * 0.2], [1, k * 0.2]]); } prev = p; }
+    for (const P of [A, B]) limb(mb, 'brass', [P[0] + 0.018, 0.93, P[1]], [P[0] + 0.04, 0.93, P[1]], 0.008, 0.008, 8, COL.brass, 0, true); }
+}
+function buildCoolingPacking(mb) {
+  // tall wheeled cooling trolley: angle-iron uprights, casters, ten tray levels, push handle
+  const X0 = 0.40, X1 = 1.30, Z0 = -2.55, Z1 = -1.95;
+  for (const [x, z] of [[X0, Z0], [X1, Z0], [X0, Z1], [X1, Z1]]) { slab(mb, 'steelDark', x - 0.012, z - 0.012, x + 0.012, z + 0.012, 0.11, 1.75, COL.steelDark); cyl(mb, 'dark', x, z, 0.0, 0.05, 0.05, 0.05, 12, COL.dark, true, true, 1); slab(mb, 'steelDark', x - 0.02, z - 0.02, x + 0.02, z + 0.02, 0.05, 0.11, COL.steelDark); }
+  for (let k = 0; k < 10; k++) { const y = 0.25 + k * 0.15; slab(mb, 'steel', X0 + 0.012, Z0 + 0.012, X1 - 0.012, Z1 - 0.012, y, y + 0.006, COL.steel); slab(mb, 'steel', X0 + 0.012, Z0 + 0.012, X1 - 0.012, Z0 + 0.03, y, y + 0.025, COL.steel); slab(mb, 'steel', X0 + 0.012, Z1 - 0.03, X1 - 0.012, Z1 - 0.012, y, y + 0.025, COL.steel);
+    for (const x of [X0, X1]) slab(mb, 'steelDark', x - 0.012, Z0, x + 0.012, Z1, y - 0.006, y, COL.steelDark); }
+  // one dark baking sheet slid halfway out on its rails (level 8), loaded with croissants; lower trays catch the sun
+  { const y = 0.25 + 8 * 0.15 + 0.006; slab(mb, 'iron', X0 + 0.05, Z1 - 0.30, X1 - 0.05, Z1 + 0.26, y, y + 0.004, COL.iron); slab(mb, 'iron', X0 + 0.05, Z1 + 0.25, X1 - 0.05, Z1 + 0.26, y, y + 0.02, COL.iron); }
+  for (const k of [1, 2, 4, 5]) { const y = 0.25 + k * 0.15 + 0.006; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { if (k === 5 && i > 1) continue; croissant(mb, 'croissant', X0 + 0.17 + i * 0.19, y, Z0 + 0.17 + j * 0.22, (hash2i(i + k, j) - 0.5) * 0.6, COL.croissant, 0.1 + i * 0.2 + j * 0.4 + k); } }
+  limb(mb, 'steel', [X0, 1.72, Z1 + 0.08], [X1, 1.72, Z1 + 0.08], 0.012, 0.012, 10, COL.steel, 0, true); for (const x of [X0, X1]) limb(mb, 'steel', [x, 1.62, Z1], [x, 1.72, Z1 + 0.08], 0.01, 0.01, 8, COL.steel, 0, false);
+  // packing bench to the right of the trolley, against the far wall
+  const BX0 = 1.5, BX1 = 2.55, BZ0 = -2.55, BZ1 = -1.95;
+  slab(mb, 'oak', BX0, BZ0, BX1, BZ1, 0.86, 0.90, COL.oak); for (const [x, z] of [[BX0 + 0.04, BZ0 + 0.04], [BX1 - 0.04, BZ0 + 0.04], [BX0 + 0.04, BZ1 - 0.04], [BX1 - 0.04, BZ1 - 0.04]]) slab(mb, 'oak', x - 0.025, z - 0.025, x + 0.025, z + 0.025, 0, 0.86, COL.oak); slab(mb, 'oak', BX0 + 0.03, BZ0 + 0.03, BX1 - 0.03, BZ1 - 0.03, 0.25, 0.28, COL.oak);
+  // partly filled sheet of croissants on the bench, its front edge in the sun
+  slab(mb, 'steel', 1.56, -2.22, 2.10, -1.98, 0.90, 0.904, COL.steel); slab(mb, 'steel', 1.56, -1.99, 2.10, -1.98, 0.904, 0.92, COL.steel); slab(mb, 'steel', 1.56, -2.22, 1.57, -1.98, 0.904, 0.92, COL.steel); slab(mb, 'steel', 2.09, -2.22, 2.10, -1.98, 0.904, 0.92, COL.steel);
+  for (const [x, z, a] of [[1.70, -2.12, 0.3], [1.92, -2.10, -0.4], [1.74, -2.04, 1.2], [1.98, -2.03, 2.4]]) croissant(mb, 'croissant', x, 0.904, z, a, COL.croissant, 0.7 + x);
+  // roll of bakery tissue on a rod between two uprights
+  for (const x of [2.02, 2.32]) slab(mb, 'steel', x - 0.01, -2.26, x + 0.01, -2.24, 0.90, 1.08, COL.steel); limb(mb, 'steel', [2.01, 1.04, -2.25], [2.33, 1.04, -2.25], 0.006, 0.006, 8, COL.steel, 0, false); limb(mb, 'paper', [2.06, 1.04, -2.25], [2.28, 1.04, -2.25], 0.05, 0.05, 20, COL.paper, 0, true);
+  mb.quadN('paper', [2.06, 0.995, -2.20], [2.28, 0.995, -2.20], [2.28, 0.90, -2.05], [2.06, 0.90, -2.05], [0, 0.3, 1], COL.paper, [[0, 0], [0.22, 0], [0.22, 0.2], [0, 0.2]]);
+  // dispenser of flat paper bags (two steel slots, bags standing)
+  slab(mb, 'steel', 2.38, -2.50, 2.54, -2.20, 0.90, 0.92, COL.steel); for (const z of [-2.50, -2.36, -2.22]) slab(mb, 'steel', 2.38, z - 0.006, 2.54, z + 0.006, 0.92, 1.22, COL.steel);
+  for (const zc of [-2.43, -2.29]) for (let i = 0; i < 4; i++) slab(mb, 'kraft', 2.60 + i * 0.003, zc - 0.055, 2.605 + i * 0.003, zc + 0.055, 0.92, 1.30, COL.kraft);
+  // wooden peel with flour on its blade, leaning on the wall
+  { const a = [2.50, 0.90, -2.30], b = [2.56, 1.92, -2.56]; limb(mb, 'oak', a, b, 0.017, 0.019, 10, COL.oak, 0, true); const mid = [2.52, 1.3, -2.4]; box(mb, 'oak', mid[0], mid[2], 0.012, 0.30, 1.1, 1.52, COL.oak, 0, true, true, 1); slab(mb, 'roll', 2.50, -2.52, 2.54, -2.30, 1.46, 1.5, COL.roll); }
+  // stack of folded paper bags within reach of the service opening, and the partly folded box bearing the wheat stamp
+  for (let i = 0; i < 5; i++) slab(mb, 'kraft', 1.52 + i * 0.004, -2.50, 1.52 + 0.004 + 0.28 + i * 0.004, -2.32, 0.90 + i * 0.012, 0.91 + i * 0.012, COL.kraft);
+  { const cx = 2.30, cz = -2.12, w = 0.22, d = 0.16, h = 0.08; slab(mb, 'kraft', cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, 0.90, 0.903, COL.kraft);
+    slab(mb, 'kraftS', cx - w / 2, cz - d / 2, cx + w / 2, cz - d / 2 + 0.002, 0.903, 0.903 + h, COL.kraft); slab(mb, 'kraftS', cx - w / 2, cz + d / 2 - 0.002, cx + w / 2, cz + d / 2, 0.903, 0.903 + h, COL.kraft); slab(mb, 'kraftS', cx - w / 2, cz - d / 2, cx - w / 2 + 0.002, cz + d / 2, 0.903, 0.903 + h, COL.kraft); slab(mb, 'kraftS', cx + w / 2 - 0.002, cz - d / 2, cx + w / 2, cz + d / 2, 0.903, 0.903 + h, COL.kraft);
+    // two flaps folded upright (open), two folded down over the outside; the stamp sits on the near wall face
+    mb.quadN('kraftS', [cx - w / 2, 0.983, cz - d / 2], [cx + w / 2, 0.983, cz - d / 2], [cx + w / 2, 0.983 + 0.07, cz - d / 2 + 0.02], [cx - w / 2, 0.983 + 0.07, cz - d / 2 + 0.02], [0, 0.3, -1], COL.kraft, [[0, 0.08], [w, 0.08], [w, 0.15], [0, 0.15]]);
+    mb.quadN('kraftS', [cx - w / 2, 0.983, cz + d / 2], [cx + w / 2, 0.983, cz + d / 2], [cx + w / 2, 0.983 + 0.06, cz + d / 2 + 0.03], [cx - w / 2, 0.983 + 0.06, cz + d / 2 + 0.03], [0, 0.3, 1], COL.kraft, [[0, 0], [w, 0], [w, 0.07], [0, 0.07]]); }
+  // a closed, stamped box waiting on the bench end
+  stampedTopBox(mb, 1.60, 0.90, -2.40, 0.26, 0.085, 0.18, 0.1);
+}
+
+function buildSlicingWall(mb) {
+  const WX = -3.6;
+  // stand
+  slab(mb, 'oak', WX + 0.05, -2.32, WX + 0.58, -1.22, 0.85, 0.89, COL.oak); for (const [x, z] of [[WX + 0.09, -2.28], [WX + 0.54, -2.28], [WX + 0.09, -1.26], [WX + 0.54, -1.26]]) slab(mb, 'oak', x - 0.025, z - 0.025, x + 0.025, z + 0.025, 0, 0.85, COL.oak); slab(mb, 'oak', WX + 0.07, -2.30, WX + 0.56, -1.24, 0.22, 0.25, COL.oak);
+  // green hand-fed loaf slicer: body with a rounded front end toward the viewer (+z), blade housing, closed guard, feed tray, crumb drawer ajar
+  const bx0 = WX + 0.10, bx1 = WX + 0.52, bz0 = -2.10, bz1 = -1.50, by0 = 0.89, by1 = 1.27;
+  slab(mb, 'enamel', bx0, bz0, bx1, bz1, by0, by1, COL.green); cyl(mb, 'enamel', (bx0 + bx1) / 2, bz1, by0, by1, (bx1 - bx0) / 2, (bx1 - bx0) / 2, 20, COL.green, true, true, 1);
+  slab(mb, 'enamel', bx0 - 0.01, bz1 - 0.02, bx1 + 0.01, bz1, by0, by1, COL.green);
+  // blade housing: a chrome disc (axis along the feed) set in the rounded end, under a green guard ring and a closed hood
+  { const cx = (bx0 + bx1) / 2, cy = 1.08, fz = bz1 + 0.21; limb(mb, 'steel', [cx, cy, fz - 0.01], [cx, cy, fz + 0.012], 0.155, 0.155, 28, COL.steel, 0, true); limb(mb, 'steelDark', [cx, cy, fz + 0.012], [cx, cy, fz + 0.03], 0.03, 0.03, 12, COL.steelDark, 0, true);
+    torus(mb, 'enamel', [cx, cy, fz + 0.006], 0.175, 0.022, 'z', COL.green, 28, 6); }
+  // feed tray sloping up to the back with a loaf and the pusher
+  { const tx = bx0 + 0.21, az = bz1 - 0.12, bz = bz0 + 0.04, ay = 1.28, by = 1.46, w = 0.11, t = 0.02; const dy = by - ay, dz = bz - az, dl = Math.hypot(dy, dz), nn = [0, -dz / dl, dy / dl]; const P = (sx, z, k) => [tx + sx * w, mix(ay, by, (z - az) / (bz - az)) + k * nn[1], z + k * nn[2]];
+    mb.quadN('oak', P(-1, az, t), P(1, az, t), P(1, bz, t), P(-1, bz, t), nn, COL.oak, [[0, 0], [0.22, 0], [0.22, 0.5], [0, 0.5]]); mb.quadN('oak', P(-1, az, 0), P(1, az, 0), P(1, bz, 0), P(-1, bz, 0), [-nn[0], -nn[1], 0], COL.oak, [[0, 0], [0.22, 0], [0.22, 0.5], [0, 0.5]]);
+    for (const sx of [-1, 1]) mb.quadN('oak', P(sx, az, 0), P(sx, bz, 0), P(sx, bz, t), P(sx, az, t), [sx, 0, 0], COL.oak, [[0, 0], [0.5, 0], [0.5, 0.02], [0, 0.02]]);
+    for (const sx of [-1, 1]) mb.quadN('oak', P(sx, az, t), P(sx, az, t + 0.04), P(sx, bz, t + 0.04), P(sx, bz, t), [sx, 0, 0], COL.oak, [[0, 0], [0.5, 0], [0.5, 0.04], [0, 0.04]]);   // tray rails
+    tinLoaf(mb, 'crust', tx + 0.02, ay + 0.03 + 0.02, az - 0.18 + 0.14, 0.28, 0.11, 0.1, PI / 2, COL.crust, 1.3); box(mb, 'walnut', tx, bz - 0.06, 0.08, 0.14, by + 0.02, by + 0.1, COL.walnut, 0, true, true, 1); }
+  // crumb drawer slightly ajar on the room side (+x)
+  slab(mb, 'enamel', bx1 - 0.002, -1.95, bx1 + 0.07, -1.70, 0.94, 1.06, COL.green); slab(mb, 'steel', bx1 + 0.07, -1.95, bx1 + 0.082, -1.70, 0.93, 1.07, COL.steel); latheSmooth(mb, [bx1 + 0.09, -1.825], [[0.004, 1.0], [0.012, 1.006], [0.012, 1.03], [0.004, 1.036]], 10, 'brass', COL.brass, 2, 1, null, 1);
+  // shelf above: unsliced tin loaves, a row of paper sleeves, striped cloths draped over the shelf rail
+  const SY = 1.50; slab(mb, 'oak', WX + 0.03, -2.35, WX + 0.48, -1.20, SY, SY + 0.03, COL.oak); for (const z of [-2.3, -1.25]) { slab(mb, 'steel', WX + 0.40, z - 0.01, WX + 0.42, z + 0.01, SY - 0.2, SY, COL.steelDark); mb.quadN('steel', [WX + 0.05, SY - 0.2, z - 0.006], [WX + 0.41, SY, z - 0.006], [WX + 0.41, SY, z + 0.006], [WX + 0.05, SY - 0.2, z + 0.006], [0, 0, 1], COL.steelDark, [[0, 0], [0.4, 0], [0.4, 0.01], [0, 0.01]]); }
+  limb(mb, 'steel', [WX + 0.49, SY + 0.05, -2.35], [WX + 0.49, SY + 0.05, -1.20], 0.008, 0.008, 8, COL.steel, 0, true);
+  for (let i = 0; i < 4; i++) tinLoaf(mb, 'crust', WX + 0.14 + (i % 2) * 0.17, SY + 0.03, -2.22 + Math.floor(i / 2) * 0.24, 0.27, 0.11, 0.1, PI / 2, COL.crust, 2.1 + i * 0.37);
+  for (let i = 0; i < 8; i++) slab(mb, 'kraft', WX + 0.12 + (i % 4) * 0.06, -1.60 + Math.floor(i / 4) * 0.11, WX + 125e-3 + (i % 4) * 0.06, -1.56 + Math.floor(i / 4) * 0.11, SY + 0.03, SY + 0.26, COL.kraft);
+  for (const [z0, wdt] of [[-2.05, 0.34], [-1.72, 0.30]]) { const NX = 10, NY = 6; const p = (u, v) => { const side = u < 0.5 ? -1 : 1; const du = Math.abs(u - 0.5) * 2; return [WX + 0.49 + side * (0.014 + du * 0.006) + Math.sin(v * 9 + u * 3) * 0.004, SY + 0.055 - v * (0.32 + 0.03 * Math.sin(u * 12)) - du * 0.02, z0 + u * wdt]; };
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const u0 = i / NX, u1 = (i + 1) / NX, v0 = j / NY, v1 = (j + 1) / NY; for (const s of [1, -1]) mb.quadN('clothStripe', p(u0, v0), p(u1, v0), p(u1, v1), p(u0, v1), [s, 0, 0], COL.clothCream, [[u0 * wdt, v0 * 0.3], [u1 * wdt, v0 * 0.3], [u1 * wdt, v1 * 0.3], [u0 * wdt, v1 * 0.3]]); }
+    // the fold over the rail top
+    for (let i = 0; i < NX; i++) { const u0 = i / NX, u1 = (i + 1) / NX; const a = p(u0, 0), b = p(u1, 0); mb.quadN('clothStripe', [a[0], a[1] - 0.004, a[2]], [b[0], b[1] - 0.004, b[2]], [b[0] + (u1 < 0.5 ? 0.03 : -0.03), b[1] + 0.012, b[2]], [a[0] + (u0 < 0.5 ? 0.03 : -0.03), a[1] + 0.012, a[2]], [0, 1, 0], COL.clothCream, [[0, 0], [0.1, 0], [0.1, 0.03], [0, 0.03]]); } }
+  // bank of pigeonholes: 5 × 4 cubbies with side panels, occupied lower levels
+  const PX = WX + 0.03, PD = 0.30, PZ0 = -1.0, PZ1 = 0.4, PY0 = 0.95, PY1 = 2.05, cols = 5, rows = 4, cw = (PZ1 - PZ0) / cols, rh = (PY1 - PY0) / rows;
+  slab(mb, 'pine', PX, PZ0, PX + 0.02, PZ1, PY0, PY1, COL.pine); for (let c = 0; c <= cols; c++) slab(mb, 'pine', PX, PZ0 + c * cw - 0.0075, PX + PD, PZ0 + c * cw + 0.0075, PY0, PY1, COL.pine); for (let r = 0; r <= rows; r++) slab(mb, 'pine', PX, PZ0, PX + PD, PZ1, PY0 + r * rh - 0.0075, PY0 + r * rh + 0.0075, COL.pine);
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) { const h = hash2i(c + 11, r + 7), zc = PZ0 + (c + 0.5) * cw, yc = PY0 + r * rh + 0.0075; if (h < 0.25) continue; if (h < 0.55) { for (let i = 0; i < 3; i++) slab(mb, 'kraft', PX + 0.03, zc - 0.10, PX + 0.22 + i * 0.01, zc + 0.10, yc + i * 0.03, yc + 0.03 + i * 0.03, COL.kraft); } else if (h < 0.8) { for (let i = 0; i < 4; i++) slab(mb, 'paper', PX + 0.04 + i * 0.004, zc - 0.08, PX + 0.045 + i * 0.004, zc + 0.08, yc, yc + 0.19, COL.paper); } else { box(mb, 'kraft', PX + 0.14, zc, 0.2, 0.2, yc, yc + 0.16, COL.kraft, 0, true, true, 1); } }
+  void rh;
+}
+
+function buildBakeDoorway(mb) {
+  // ticket rail with clipped batch slips beside the doorway, a nest of perforated loaf tins below it
+  limb(mb, 'steel', [-2.25, 1.85, -2.52], [-1.75, 1.85, -2.52], 0.006, 0.006, 8, COL.steel, 0, true); for (const x of [-2.25, -1.75]) limb(mb, 'steel', [x, 1.85, -2.58], [x, 1.85, -2.52], 0.006, 0.006, 8, COL.steel, 0, false);
+  for (let i = 0; i < 5; i++) { const x = -2.20 + i * 0.11, tilt = (hash2i(i, 3) - 0.5) * 0.12; slab(mb, 'brass', x - 0.012, -2.53, x + 0.012, -2.515, 1.825, 1.86, COL.brass); mb.quadN('paper', [x - 0.03, 1.825, -2.518], [x + 0.03, 1.825, -2.518], [x + 0.03 + tilt * 0.1, 1.735, -2.518 + tilt], [x - 0.03 + tilt * 0.1, 1.735, -2.518 + tilt], [0, 0, 1], COL.paper, [[0, 0.09], [0.06, 0.09], [0.06, 0], [0, 0]]); }
+  for (let i = 0; i < 4; i++) { const y = i * 0.035; box(mb, 'tin', -2.0, -2.33 + i * 0.01, 0.27, 0.115, y, y + 0.11, COL.steel, (hash2i(i, 9) - 0.5) * 0.15, false, true, 1); slab(mb, 'tin', -2.13, -2.39 + i * 0.01, -1.87, -2.27 + i * 0.01, y, y + 0.004, COL.steel); }
+  // flour bin on locking casters just inside the bake room
+  { const cx = -2.05, cz = -3.10; box(mb, 'steel', cx, cz, 0.50, 0.42, 0.09, 0.74, COL.steel, 0, true, true, 1); slab(mb, 'steel', cx - 0.26, cz - 0.22, cx + 0.26, cz + 0.22, 0.74, 0.78, COL.steel); limb(mb, 'steel', [cx - 0.1, 0.80, cz], [cx + 0.1, 0.80, cz], 0.012, 0.012, 8, COL.steel, 0, true);
+    for (const [dx, dz] of [[-0.2, -0.16], [0.2, -0.16], [-0.2, 0.16], [0.2, 0.16]]) { cyl(mb, 'dark', cx + dx, cz + dz, 0.0, 0.045, 0.045, 0.045, 10, COL.dark, true, true, 1); slab(mb, 'steelDark', cx + dx - 0.02, cz + dz - 0.02, cx + dx + 0.02, cz + dz + 0.02, 0.045, 0.09, COL.steelDark); }
+    slab(mb, 'canvas', cx - 0.22, cz - 0.2, cx + 0.1, cz + 0.2, 0.78, 0.80, COL.canvas); }
+}
+
+function buildStaffSide(mb) {
+  // back counter behind the baker: stainless top, till drawer, recessed foot bay with the compost pail
+  const X0 = -1.6, X1 = 0.2, Z0 = -2.6, Z1 = -2.0;
+  slab(mb, 'steel', X0, Z0, X1, Z1, 0.88, 0.90, COL.steel); slab(mb, 'lacquer', X0, Z1 - 0.02, -0.22, Z1, 0, 0.88, COL.lacquer); slab(mb, 'lacquer', 0.22, Z1 - 0.02, X1, Z1, 0, 0.88, COL.lacquer); slab(mb, 'lacquer', -0.22, Z1 - 0.02, 0.22, Z1, 0.12, 0.88, COL.lacquer); slab(mb, 'dark', -0.22, Z1 - 0.3, 0.22, Z1 - 0.02, 0, 0.12, COL.dark);
+  // narrow till drawer under the top, open a hand's width
+  slab(mb, 'steel', -1.22, Z1, -0.62, Z1 + 0.035, 0.78, 0.87, COL.steel); slab(mb, 'dark', -1.20, Z1 - 0.3, -0.64, Z1, 0.79, 0.80, COL.dark); for (const [x, y] of [[-0.95, 0.83]]) box(mb, 'paper', x, Z1 + 0.1, 0.18, 0.08, 0.80, 0.81, COL.paper, 0, true, false, 1);
+  // till-roll spindle: paper roll on a rod between two uprights
+  for (const x of [-0.47, -0.23]) slab(mb, 'steel', x - 0.008, Z0 + 0.3, x + 0.008, Z0 + 0.32, 0.90, 1.02, COL.steel); limb(mb, 'steel', [-0.48, 0.985, Z0 + 0.31], [-0.22, 0.985, Z0 + 0.31], 0.005, 0.005, 8, COL.steel, 0, false); limb(mb, 'paper', [-0.43, 0.985, Z0 + 0.31], [-0.27, 0.985, Z0 + 0.31], 0.038, 0.038, 18, COL.paper, 0, true);
+  // the physical wheat stamp beside the till (wooden handle, rubber base)
+  { const x = -0.08, z = Z0 + 0.3; box(mb, 'dark', x, z, 0.045, 0.03, 0.90, 0.912, COL.red, 0.2, true, false, 1); cyl(mb, 'oak', x, z, 0.912, 0.925, 0.02, 0.016, 10, COL.oak, true, false, 1); cyl(mb, 'oak', x, z, 0.925, 0.975, 0.008, 0.012, 8, COL.oak, false, false, 1); latheSmooth(mb, [x, z], [[0.004, 0.975], [0.016, 0.985], [0.018, 0.995], [0.01, 1.003], [0.003, 1.005]], 10, 'oak', COL.oak, 2, 1, null, 1); }
+  // paper sleeve dispenser near the till
+  slab(mb, 'steel', 0.0, Z0 + 0.18, 0.14, Z0 + 0.42, 0.90, 0.905, COL.steel); for (const [x0, z0, x1, z1] of [[0.0, Z0 + 0.18, 0.005, Z0 + 0.42], [0.135, Z0 + 0.18, 0.14, Z0 + 0.42], [0.0, Z0 + 0.18, 0.14, Z0 + 0.185], [0.0, Z0 + 0.415, 0.14, Z0 + 0.42]]) slab(mb, 'steel', x0, z0, x1, z1, 0.905, 1.12, COL.steel);
+  for (let i = 0; i < 6; i++) slab(mb, 'kraft', 0.012 + i * 0.002, Z0 + 0.21 + (i % 2) * 0.1, 0.014 + i * 0.002, Z0 + 0.39 - (i % 2) * 0.1, 0.905, 1.26 + (i % 3) * 0.01, COL.kraft);
+  // shelf of folded pastry cartons above the counter, one carton open with its folded tabs standing
+  const SY = 1.42; slab(mb, 'pine', X0, Z0, X1, Z0 + 0.36, SY, SY + 0.025, COL.pine); for (const x of [X0 + 0.03, X1 - 0.03]) mb.quadN('steel', [x - 0.006, SY, Z0 + 0.34], [x + 0.006, SY, Z0 + 0.34], [x + 0.006, SY, Z0 + 0.02], [x - 0.006, SY - 0.18, Z0 + 0.02], [1, 0, 0], COL.steelDark, [[0, 0], [0.01, 0], [0.01, 0.3], [0, 0.3]]);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) slab(mb, 'kraft', -1.55 + i * 0.36, Z0 + 0.02 + j * 0.005, -1.55 + i * 0.36 + 0.33, Z0 + 0.34 - j * 0.005, SY + 0.025 + j * 0.022, SY + 0.045 + j * 0.022, COL.kraft);
+  { const cx = -0.45, cz = Z0 + 0.18, w = 0.3, d = 0.28, h = 0.09; slab(mb, 'kraft', cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, SY + 0.025, SY + 0.028, COL.kraft); for (const [x0, z0, x1, z1] of [[cx - w / 2, cz - d / 2, cx + w / 2, cz - d / 2 + 0.002], [cx - w / 2, cz + d / 2 - 0.002, cx + w / 2, cz + d / 2], [cx - w / 2, cz - d / 2, cx - w / 2 + 0.002, cz + d / 2], [cx + w / 2 - 0.002, cz - d / 2, cx + w / 2, cz + d / 2]]) slab(mb, 'kraftS', x0, z0, x1, z1, SY + 0.028, SY + 0.028 + h, COL.kraft);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + sx * w / 2, z = cz + sz * d / 2; mb.quadN('kraft', [x, SY + 0.028 + h, z], [x - sx * 0.06, SY + 0.028 + h, z], [x - sx * 0.06, SY + 0.028 + h + 0.05, z], [x, SY + 0.028 + h + 0.05, z], [0, 0, sz], COL.kraft, [[0, 0], [0.06, 0], [0.06, 0.05], [0, 0.05]]); } }
+  // hanging linen apron on two hooks, clear of the baker (seen from the rear orbit)
+  { const x0 = -1.95, z = Z0 + 0.03; const NX = 10, NY = 12, W = 0.62, H = 0.92, top = 1.62; const P = (u, v) => { const sag = 0.03 * Math.sin(PI * u) * v; const wave = 0.012 * Math.sin(u * 14 + v * 3) * (0.2 + v); const cinch = 1 - 0.18 * smoothstep(0.35, 0.5, v) + 0.1 * smoothstep(0.5, 0.9, v); return [x0 + (u - 0.5) * W * cinch, top - v * H, z + 0.015 + sag + wave]; };
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const u0 = i / NX, u1 = (i + 1) / NX, v0 = j / NY, v1 = (j + 1) / NY; mb.quadN('linen', P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), [0, 0, 1], COL.apron, [[u0 * W, v0 * H], [u1 * W, v0 * H], [u1 * W, v1 * H], [u0 * W, v1 * H]]); mb.quadN('linen', P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), [0, 0, -1], COL.apron, [[u0 * W, v0 * H], [u1 * W, v0 * H], [u1 * W, v1 * H], [u0 * W, v1 * H]]); }
+    for (const u of [0.12, 0.88]) { const p = P(u, 0); limb(mb, 'linen', [p[0], p[1], p[2]], [p[0] + (u - 0.5) * 0.1, 1.72, z], 0.006, 0.006, 6, COL.linen, 0, false); limb(mb, 'brass', [p[0] + (u - 0.5) * 0.1, 1.72, z - 0.01], [p[0] + (u - 0.5) * 0.1, 1.72, z + 0.02], 0.006, 0.006, 6, COL.brass, 0, true); } }
+  // lidded compost pail in the recessed foot bay
+  { const x = 0, z = Z1 - 0.16; cyl(mb, 'enamel', x, z, 0.0, 0.34, 0.14, 0.145, 20, COL.green, false, true, 1); latheSmooth(mb, [x, z], [[0.15, 0.34], [0.15, 0.355], [0.12, 0.37], [0.05, 0.378], [0.03, 0.39], [0.0, 0.392]], 20, 'enamel', COL.green, 2, 1, null, 1); limb(mb, 'brass', [-0.05, 0.39, z], [0.05, 0.39, z], 0.008, 0.008, 8, COL.brass, 0, true); }
+}
+
+// ===========================================================================
+//  Figures: the baker (dynamic, two-bone IK from the server grip), the stationary customer, the stamped box helper
+// ===========================================================================
+const BAKER = { x: -0.58, z: -0.88, yaw: 0, lean: 6 * DEG };
+const CUSTOMER = { x: 0.36, z: -1.72, yaw: -0.3 };   // at the counter end, facing along it toward the tarts; the box stays in view from the customer side
+// closed kraft box with the wheat stamp centred on its top (uPat.zw = 0 for the 'kraftS' material)
+function stampedTopBox(mb, cx, y0, cz, w, h, d, yaw) {
+  box(mb, 'kraft', cx, cz, w, d, y0, y0 + h, COL.kraft, yaw, false, true, 1);
+  const c = Math.cos(yaw || 0), s = Math.sin(yaw || 0), y1 = y0 + h; const P = (lx, lz) => [cx + lx * c - lz * s, y1, cz + lx * s + lz * c];
+  mb.quadN('kraftS', P(-w / 2, -d / 2), P(w / 2, -d / 2), P(w / 2, d / 2), P(-w / 2, d / 2), [0, 1, 0], COL.kraft, [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]);
+}
+// two-bone IK: elbow E and the (clamped) wrist Wc for shoulder S, target W, limb lengths a, b and a pole direction
+function ik(S, W, a, b, pole) {
+  const d = sub(W, S); let L = len(d); L = clamp(L, Math.abs(a - b) + 1e-3, a + b - 1e-3); const dir = scale(d, 1 / (len(d) || 1)); const Wc = add(S, scale(dir, L));
+  const along = (a * a - b * b + L * L) / (2 * L), h = Math.sqrt(Math.max(0, a * a - along * along)); let p = sub(pole, scale(dir, dot(pole, dir))); p = len(p) < 1e-6 ? [0, -1, 0] : norm(p);
+  return { E: add(add(S, scale(dir, along)), scale(p, h)), W: Wc, reach: L / (a + b) };
+}
+// the baker, standing behind the staff opening; every pose is a direct function of u
+function buildBaker(mb, u, st) {
+  const R = BAKER, ext = st.ext, lean = R.lean + 3 * DEG * ext, cl = Math.cos(lean), sl = Math.sin(lean);
+  const root = [R.x, 0, R.z + 0.012 * ext], hipY = 0.95;
+  const up = (dy, dz) => [root[0], hipY + dy * cl - dz * sl, root[2] + dy * sl + dz * cl];   // torso frame pitched forward by the lean
+  // legs (trousers) with shoes planted on the floor
+  for (const [sx, dz] of [[-0.11, 0.02], [0.11, -0.03]]) { limb(mb, 'trousers', [root[0] + sx, hipY - 0.02, root[2] + dz * 0.5], [root[0] + sx, 0.07, root[2] + dz], 0.078, 0.062, 10, COL.trousers, 0, false); box(mb, 'dark', root[0] + sx, root[2] + dz + 0.05, 0.11, 0.27, 0.0, 0.075, COL.dark, 0, true, false, 1); }
+  cyl(mb, 'trousers', root[0], root[2], hipY - 0.06, hipY + 0.06, 0.15, 0.165, 14, COL.trousers, false, true, 1);
+  // torso (shirt), neck, head, hair, skullcap
+  const tc = up(0.27, 0.0); superBlob(mb, 'linen', [tc[0], tc[1], tc[2]], 0.19, 0.26, 0.135, 2.6, COL.white, 18, 9, 0.1, false, 0, [1, 1 - 0.12 * ext, 1]);
+  const nk = up(0.5, 0.0); cyl(mb, 'skin', nk[0], nk[2], nk[1] - 0.03, nk[1] + 0.06, 0.055, 0.052, 10, COL.skin, false, false, 1);
+  const hd = up(0.66, 0.02); superBlob(mb, 'skin', hd, 0.1, 0.115, 0.105, 2.3, COL.skin, 16, 8, 0.2, false, 0); superBlob(mb, 'skin', [hd[0], hd[1] - 0.015, hd[2] + 0.095], 0.018, 0.028, 0.03, 2.5, COL.skin, 8, 4, 0.2, false, 0);
+  superBlob(mb, 'hair', [hd[0], hd[1] + 0.03, hd[2] - 0.02], 0.102, 0.09, 0.105, 2.3, COL.hair, 16, 8, 0.3, false, 0); cyl(mb, 'white', hd[0], hd[2] - 0.01, hd[1] + 0.095, hd[1] + 0.145, 0.088, 0.09, 14, COL.white, true, false, 1);
+  // apron: a panel following the torso front, dark pocket behind the working hand, neck straps, waist tie
+  { const NX = 6, NY = 10, top = 1.34, bot = 0.6; const P = (u2, v) => { const y = mix(top, bot, v), w = mix(0.17, 0.15, v) * (1 - 0.12 * Math.sin(PI * v)); const bulge = 0.02 * Math.sin(PI * v) + 0.01 * Math.cos(u2 * PI); const zz = 0.152 + bulge + (y - hipY) * sl * 0.9; return [root[0] + (u2 - 0.5) * 2 * w, hipY + (y - hipY) * cl, root[2] + zz]; };
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const u0 = i / NX, u1 = (i + 1) / NX, v0 = j / NY, v1 = (j + 1) / NY; mb.quadN('linen', P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), [0, 0, 1], COL.linen, [[u0 * 0.34, v0 * 0.74], [u1 * 0.34, v0 * 0.74], [u1 * 0.34, v1 * 0.74], [u0 * 0.34, v1 * 0.74]]); }
+    for (const s of [-1, 1]) { const a = P(0.5 + s * 0.42, 0); limb(mb, 'linen', [a[0], a[1], a[2] + 0.004], [root[0] + s * 0.06, nk[1] + 0.03, nk[2] - 0.03], 0.008, 0.008, 6, COL.linen, 0, false); }
+    // the dark rectangle at apron height behind the moving hand
+    const pk = (lx, ly) => { const p = P(0.5 + lx, (top - ly) / (top - bot)); return [p[0], p[1], p[2] + 0.004]; };
+    mb.quadN('dark', pk(-0.33, 0.98), pk(0.33, 0.98), pk(0.33, 0.80), pk(-0.33, 0.80), [0, 0, 1], COL.dark, [[0, 0], [0.2, 0], [0.2, 0.09], [0, 0.09]]);
+    torus(mb, 'linen', [root[0], hipY + 0.07, root[2] + 0.01], 0.175, 0.012, 'y', COL.linen, 18, 6); }
+  // arms: right hand locked to the handle, left hand holding a paper sleeve at the chest
+  const SR = up(0.45, 0.0), SL = up(0.45, 0.0); SR[0] += 0.2; SL[0] -= 0.2;
+  const poleR = [0.35, -0.7, -1.0], poleL = [-1.0, -0.5, -0.2];
+  const kr = ik(SR, st.wrist, 0.30, 0.29, poleR), kl = ik(SL, [root[0] - 0.1, 1.06, root[2] + 0.27], 0.30, 0.29, poleL);
+  for (const [S, k, sx] of [[SR, kr, 1], [SL, kl, -1]]) { limb(mb, 'linen', S, k.E, 0.055, 0.047, 10, COL.white, 0, false); limb(mb, 'skin', k.E, k.W, 0.043, 0.036, 10, COL.skin, 0, true); superBlob(mb, 'skin', [S[0], S[1] + 0.01, S[2]], 0.06, 0.06, 0.06, 2.2, COL.white, 10, 6, 0.4 + sx, false, 0); }
+  // right hand wrapped over the handle, aligned with it; left hand around the sleeve
+  { const n = st.q.n, yaw = Math.atan2(-n[1], n[0]); superBlob(mb, 'skin', [st.grip[0], st.grip[1] + 0.012, st.grip[2]], 0.055, 0.03, 0.038, 2.6, COL.skin, 10, 6, 0.7, false, yaw); superBlob(mb, 'skin', [st.grip[0] - n[0] * 0.0, st.grip[1] - 0.02, st.grip[2] - n[1] * 0.0], 0.035, 0.022, 0.03, 2.6, COL.skin, 8, 5, 0.7, false, yaw);
+    const lw = kl.W; box(mb, 'kraft', lw[0], lw[2] + 0.03, 0.1, 0.045, lw[1] - 0.11, lw[1] + 0.11, COL.kraft, 0.2, true, true, 1); superBlob(mb, 'skin', [lw[0] + 0.02, lw[1], lw[2]], 0.035, 0.03, 0.04, 2.4, COL.skin, 8, 5, 0.9, false, 0); }
+  return { SR, SL, ER: kr.E, EL: kl.E, WR: kr.W, WL: kl.W, reachR: kr.reach, reachL: kl.reach };
+}
+// the customer at the far counter end, holding the closed stamped box; static
+function buildCustomer(mb) {
+  const C = CUSTOMER, fw = [Math.sin(C.yaw), 0, Math.cos(C.yaw)], rt = [Math.cos(C.yaw), 0, -Math.sin(C.yaw)];
+  const P = (f, r, y) => [C.x + fw[0] * f + rt[0] * r, y, C.z + fw[2] * f + rt[2] * r];
+  latheSmooth(mb, [C.x, C.z], [[0.004, 0.30], [0.22, 0.31], [0.25, 0.42], [0.235, 0.75], [0.20, 1.05], [0.185, 1.25], [0.205, 1.34], [0.17, 1.40], [0.07, 1.43], [0.004, 1.435]], 22, 'coat', COL.coat, 3, 1, null, 1);
+  for (const s of [-1, 1]) { const f = P(0, s * 0.09, 0); limb(mb, 'dark', [f[0], 0.36, f[2]], [f[0], 0.06, f[2]], 0.055, 0.05, 8, COL.dark, 0, false); const sh = P(0.04, s * 0.09, 0); box(mb, 'dark', sh[0], sh[2], 0.09, 0.24, 0.0, 0.07, COL.dark, C.yaw, true, false, 1); }
+  torus(mb, 'red', [C.x, 1.42, C.z], 0.085, 0.028, 'y', COL.red, 18, 6);
+  superBlob(mb, 'skin', [C.x, 1.56, C.z], 0.095, 0.11, 0.1, 2.2, COL.skinC, 16, 8, 0.5, false, 0); superBlob(mb, 'hair', [C.x, 1.60, C.z - fw[2] * 0.02], 0.1, 0.095, 0.105, 2.2, COL.hairC, 16, 8, 0.6, false, 0);
+  const bun = P(-0.1, 0, 1.62); superBlob(mb, 'hair', bun, 0.045, 0.045, 0.045, 2, COL.hairC, 10, 6, 0.6, false, 0);
+  for (const s of [-1, 1]) { const S = P(0, s * 0.19, 1.33), E = P(0.12, s * 0.23, 1.1), W = P(0.26, s * 0.1, 1.08); limb(mb, 'coat', S, E, 0.052, 0.046, 10, COL.coat, 0, false); limb(mb, 'coat', E, W, 0.046, 0.04, 10, COL.coat, 0, true); superBlob(mb, 'skin', [W[0], W[1], W[2]], 0.035, 0.03, 0.04, 2.3, COL.skinC, 8, 5, 0.7, false, 0); }
+  const b = P(0.3, 0, 0); stampedTopBox(mb, b[0], 1.10, b[2], 0.24, 0.085, 0.17, C.yaw);
+}
+
+// ===========================================================================
+//  Renderer: materials (group → pattern), fixed daylight, programs, targets, shadow, room capture, glass, fade, post
+// ===========================================================================
+const MAT = {
+  studio: { rough: 0.9, metal: 0, pattern: 0 }, plinth: { rough: 0.6, metal: 0, pattern: 0 }, floor: { rough: 0.5, metal: 0, pattern: 2 }, tileWall: { rough: 0.25, metal: 0, pattern: 1 },
+  paint: { rough: 0.7, metal: 0, pattern: 0 }, cut: { rough: 0.85, metal: 0, pattern: 0 }, render: { rough: 0.85, metal: 0, pattern: 0 },
+  green: { rough: 0.25, metal: 0, pattern: 6, pat: [0.25, 0, 0, 0] }, enamel: { rough: 0.2, metal: 0, pattern: 6, pat: [0.2, 0, 0, 0] },
+  oak: { rough: 0.55, metal: 0, pattern: 3 }, walnut: { rough: 0.5, metal: 0, pattern: 4 }, pine: { rough: 0.6, metal: 0, pattern: 3 },
+  canvas: { rough: 0.9, metal: 0, pattern: 20 }, door: { rough: 0.7, metal: 0, pattern: 20 }, linen: { rough: 0.9, metal: 0, pattern: 20 }, white: { rough: 0.85, metal: 0, pattern: 20 }, trousers: { rough: 0.9, metal: 0, pattern: 20 }, coat: { rough: 0.88, metal: 0, pattern: 20 }, red: { rough: 0.8, metal: 0, pattern: 20 },
+  brass: { rough: 0.22, metal: 1, pattern: 8 }, steel: { rough: 0.3, metal: 1, pattern: 7 }, steelDark: { rough: 0.4, metal: 1, pattern: 7 }, iron: { rough: 0.6, metal: 0.6, pattern: 28 }, dark: { rough: 0.6, metal: 0, pattern: 0 },
+  crust: { rough: 0.6, metal: 0, pattern: 9, pat: [0, 0.35, 0, 0] }, crumb: { rough: 0.6, metal: 0, pattern: 9, pat: [0, 0.2, 0, 0] }, rye: { rough: 0.6, metal: 0, pattern: 23, pat: [0, 0.15, 0, 0] }, roll: { rough: 0.7, metal: 0, pattern: 26, pat: [0, 0.9, 0, 0] },
+  bun: { rough: 0.3, metal: 0, pattern: 24, pat: [0.25, 0, 0, 0] }, croissant: { rough: 0.4, metal: 0, pattern: 30 }, spiral: { rough: 0.45, metal: 0, pattern: 25, pat: [0, 0, 0, 0] },
+  pastry: { rough: 0.6, metal: 0, pattern: 11 }, custard: { rough: 0.4, metal: 0, pattern: 10 }, paper: { rough: 0.75, metal: 0, pattern: 21 }, kraft: { rough: 0.85, metal: 0, pattern: 13, pat: [0, 0, 0, 0] }, kraftS: { rough: 0.85, metal: 0, pattern: 13, pat: [1, 0, 0, 0] },
+  lacquer: { rough: 0.35, metal: 0, pattern: 16, pat: [0.35, 0, 0, 0] }, lip: { rough: 0.15, metal: 0, pattern: 16, pat: [0.15, 0, 0, 0] }, shelf: { rough: 0.4, metal: 0, pattern: 16, pat: [0.4, 0, 0, 0], col: [1, 1, 1] },
+  wicker: { rough: 0.75, metal: 0, pattern: 5 }, mat: { rough: 0.95, metal: 0, pattern: 15 }, chalk: { rough: 0.8, metal: 0, pattern: 14 }, tin: { rough: 0.4, metal: 1, pattern: 27 }, clothStripe: { rough: 0.9, metal: 0, pattern: 12 },
+  skin: { rough: 0.55, metal: 0, pattern: 18 }, hair: { rough: 0.6, metal: 0, pattern: 19 }, brick: { rough: 0.9, metal: 0, pattern: 29 }, glassEdge: { rough: 0.12, metal: 0, pattern: 22 }, stone: { rough: 0.35, metal: 0, pattern: 17 },
+};
+const GLASS_GROUPS = new Set(['glass', 'glassIn']), NO_SHADOW = new Set(['glass', 'glassIn']);
+// fixed late-morning daylight: sun 20° over the south-south-eastern shopfront, pale sky bounce, shopfront fill; exposure and white balance locked
+const SUN = { az: 25 * DEG, el: 20 * DEG };
+const LIGHT = {
+  sunDir: [Math.cos(SUN.el) * Math.sin(SUN.az), Math.sin(SUN.el), Math.cos(SUN.el) * Math.cos(SUN.az)], sunCol: mulc(lin([1.0, 0.93, 0.80]), 3.1), ang: 0.0093,
+  ambSky: mulc(lin([0.74, 0.80, 0.90]), 0.62), ambGnd: mulc(lin([0.52, 0.42, 0.32]), 0.45), fillDir: norm([0.08, 0.3, 1]), fillCol: mulc(lin([0.98, 0.95, 0.88]), 1.1),
+  zen: mulc(lin([0.66, 0.76, 0.92]), 2.3), hor: mulc(lin([0.94, 0.91, 0.85]), 2.9), haze: mulc(lin([0.70, 0.66, 0.60]), 1.2), glow: mulc(lin([1.0, 0.92, 0.78]), 1.0), expo: 0.82, back: lin([0.93, 0.90, 0.85]),
+};
+// wall cutaways: each key has an inward normal and a point on its plane; the panel fades when the camera is behind it, its shadows stay
+const FADE_KEYS = { back: { n: [0, 0, 1], p: [0, 0, ROOM.z0] }, left: { n: [1, 0, 0], p: [ROOM.x0, 0, 0] }, right: { n: [-1, 0, 0], p: [ROOM.x1, 0, 0] }, bake: { n: [0, 0, 1], p: [0, 0, BAKE.z0] }, bakeE: { n: [-1, 0, 0], p: [BAKE.x1, 0, -3.5] } };
+const FADE_MIN = 0.12;
+const fadeAlpha = {}; for (const k in FADE_KEYS) fadeAlpha[k] = 1; const fadeOf = key => (key in fadeAlpha ? fadeAlpha[key] : 1);
+function updateFades(camPos) { for (const k in FADE_KEYS) { const f = FADE_KEYS[k]; const d = norm(sub(camPos, f.p)); const facing = dot(f.n, d); const behind = smoothstep(0.12, -0.18, facing); fadeAlpha[k] = 1 - (1 - FADE_MIN) * behind; } }
+
+const progMain = makeProgram(VS_STATIC, FS_MAIN, 'main'), progDepth = makeProgram(VS_DEPTH, FS_DEPTH, 'depth'), progGlass = makeProgram(VS_GLASS, FS_GLASS, 'glass'), progSky = makeProgram(VS_FULL, FS_SKY, 'sky'), progPost = makeProgram(VS_FULL, FS_POST, 'post');
+const VAO_EMPTY = gl.createVertexArray();
+
+function uploadMesh(m, dynamic) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  const S = STRIDE * 4; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, S, 24); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, S, 36); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, S, 44);
+  gl.bindVertexArray(null); return { vao, vbo, ibo, count: m.indices.length, groups: m.groups };
+}
+function updateDynamic(d, m) { gl.bindBuffer(gl.ARRAY_BUFFER, d.vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, d.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.DYNAMIC_DRAW); d.count = m.indices.length; d.groups = m.groups; }
+const hiddenGroups = new Set();
+function splitGroup(g) { const s = typeof g === 'string' ? g : g.name; const i = s.indexOf(':'); return i < 0 ? [s, null] : [s.slice(0, i), s.slice(i + 1)]; }
+
+// shadow map over the whole miniature
+const SHADOW_RES = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), SHADOW_HALF = 4.3, LIGHT_C = [0, 0, -0.9], LIGHT_NEAR = 8, LIGHT_FAR = 56;
+const shadowTex = makeTex(SHADOW_RES, SHADOW_RES, gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT, gl.NEAREST);
+const shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+let lightVP = new Float32Array(16);
+function updateLightVP() { const eye = add(LIGHT_C, scale(LIGHT.sunDir, 32)); lightVP = m4mul(m4ortho(-SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, SHADOW_HALF, LIGHT_NEAR, LIGHT_FAR), m4lookAt(eye, LIGHT_C, [0, 1, 0])); }
+const SEARCH = Math.tan(LIGHT.ang) * (LIGHT_FAR - LIGHT_NEAR) / (2 * SHADOW_HALF);
+
+// render targets: MSAA HDR scene → resolve (colour + depth for the glass) → glass + fades → final resolve → tone map
+const SAMPLES = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+let W = 1, H = 1, targets = null;
+function makeTargets(w, h) {
+  if (targets) { for (const o of [targets.msaa, targets.resolveFB, targets.finalFB, targets.cubeReuse]) if (o) gl.deleteFramebuffer(o); for (const o of [targets.msColor, targets.msDepth, targets.resolveDepth]) if (o) gl.deleteRenderbuffer(o); for (const o of [targets.resolveTex, targets.depthTex, targets.finalTex]) if (o) gl.deleteTexture(o); }
+  const msaa = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, msaa);
+  const msColor = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msColor); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msColor);
+  const msDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msDepth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msDepth);
+  const resolveTex = makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR), depthTex = makeTex(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+  const resolveFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, resolveFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resolveTex, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+  const resolveDepth = gl.createRenderbuffer();
+  const finalTex = makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR), finalFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, finalFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, finalTex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); targets = { msaa, msColor, msDepth, resolveTex, depthTex, resolveFB, resolveDepth, finalTex, finalFB };
+}
+// offscreen capture of the procedural room from the case bend: six faces, mipmapped, used by the glass when a reflection leaves the screen
+const ROOM_C = [-0.15, 1.1, -0.15], CUBE = 256;
+const roomTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_CUBE_MAP, roomTex);
+for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, gl.RGBA16F, CUBE, CUBE, 0, gl.RGBA, gl.HALF_FLOAT, null);
+gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+const cubeFB = gl.createFramebuffer(), cubeDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, cubeDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, CUBE, CUBE);
+const CUBE_FACES = [[[1, 0, 0], [0, -1, 0]], [[-1, 0, 0], [0, -1, 0]], [[0, 1, 0], [0, 0, 1]], [[0, -1, 0], [0, 0, -1]], [[0, 0, 1], [0, -1, 0]], [[0, 0, -1], [0, -1, 0]]];
+function captureRoom(staticMesh) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, cubeFB); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, cubeDepth); gl.viewport(0, 0, CUBE, CUBE);
+  const proj = m4persp(PI / 2, 1, 0.03, 80); const savedHidden = new Set(hiddenGroups); hiddenGroups.clear();
+  for (let f = 0; f < 6; f++) { const [d, up] = CUBE_FACES[f]; const vp = m4mul(proj, m4lookAt(ROOM_C, add(ROOM_C, d), up));
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, roomTex, 0); gl.clearColor(LIGHT.back[0], LIGHT.back[1], LIGHT.back[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST); gl.useProgram(progSky); setCommon(progSky, 0); gl.uniform3fv(progSky.u.uCamDir, d); gl.uniform3fv(progSky.u.uRight, norm(cross(d, up))); gl.uniform3fv(progSky.u.uUp, up); gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); drawMesh(staticMesh, progMain, vp, ROOM_C, 0, 'all'); }
+  hiddenGroups.clear(); for (const g of savedHidden) hiddenGroups.add(g);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_CUBE_MAP, roomTex); gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+  log('room capture: 6 faces ×', CUBE, 'px from', ROOM_C);
+}
+
+function setCommon(p, T) {
+  const u = p.u, s = (n, v) => { if (u[n]) gl.uniform3fv(u[n], v); }, f = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
+  s('uSunDir', LIGHT.sunDir); s('uSunCol', LIGHT.sunCol); s('uAmbSky', LIGHT.ambSky); s('uAmbGnd', LIGHT.ambGnd); s('uFillDir', LIGHT.fillDir); s('uFillCol', LIGHT.fillCol); s('uBackdrop', LIGHT.back);
+  s('uSkyZen', LIGHT.zen); s('uSkyHor', LIGHT.hor); s('uHaze', LIGHT.haze); s('uGlow', LIGHT.glow); f('uSunAng', LIGHT.ang); f('uTime', T); f('uSearch', SEARCH);
+}
+// draw one mesh's groups with a program. mode: 'opaque' (alpha-1 groups), 'fade' (faded cutaway panels only), 'all' (capture)
+function drawMesh(mesh, prog, vp, camPos, T, mode) {
+  gl.bindVertexArray(mesh.vao); gl.useProgram(prog); gl.uniformMatrix4fv(prog.u.uVP, false, vp); if (prog.u.uLightVP) gl.uniformMatrix4fv(prog.u.uLightVP, false, lightVP); if (prog.u.uCamPos) gl.uniform3fv(prog.u.uCamPos, camPos); setCommon(prog, T);
+  if (prog.u.uShadowMap) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(prog.u.uShadowMap, 2); }
+  for (const g of mesh.groups) { if (hiddenGroups.has(g.name)) continue; const [base, key] = splitGroup(g.name); if (GLASS_GROUPS.has(base)) continue;
+    let a = 1; if (mode !== 'all') { if (key) { a = fadeOf(key); if (mode === 'opaque' && a < 0.999) continue; if (mode === 'fade' && a >= 0.999) continue; } else if (mode === 'fade') continue; }
+    const m = MAT[base] || MAT.paint;
+    if (prog.u.uAlbedo) gl.uniform3f(prog.u.uAlbedo, 1, 1, 1); if (prog.u.uRough) gl.uniform1f(prog.u.uRough, m.rough); if (prog.u.uMetal) gl.uniform1f(prog.u.uMetal, m.metal); if (prog.u.uPattern) gl.uniform1i(prog.u.uPattern, m.pattern); if (prog.u.uPat) gl.uniform4fv(prog.u.uPat, m.pat || [0, 0, 0, 0]); if (prog.u.uAlpha) gl.uniform1f(prog.u.uAlpha, a);
+    gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4); }
+}
+// depth-only draw for the shadow map (no glass: the panes pass daylight; faded walls keep their occlusion)
+function drawDepth(mesh) { gl.bindVertexArray(mesh.vao); for (const g of mesh.groups) { if (hiddenGroups.has(g.name)) continue; if (NO_SHADOW.has(splitGroup(g.name)[0])) continue; gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4); } }
+function drawGlass(meshes, vp, camPos, T, hand, clean, vw, vh) {
+  gl.useProgram(progGlass); gl.uniformMatrix4fv(progGlass.u.uVP, false, vp); gl.uniformMatrix4fv(progGlass.u.uLightVP, false, lightVP); gl.uniform3fv(progGlass.u.uCamPos, camPos); setCommon(progGlass, T);
+  gl.uniform1f(progGlass.u.uIOR, 1.5); gl.uniform1f(progGlass.u.uNear, CAM.near); gl.uniform1f(progGlass.u.uFar, CAM.far); gl.uniform2f(progGlass.u.uRes, vw, vh); gl.uniform3fv(progGlass.u.uSunCol, LIGHT.sunCol);
+  gl.uniform4fv(progGlass.u.uClean, clean); gl.uniform4fv(progGlass.u.uHand, hand);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.resolveTex); gl.uniform1i(progGlass.u.uScene, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, targets.depthTex); gl.uniform1i(progGlass.u.uDepth, 1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(progGlass.u.uShadowMap, 2); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_CUBE_MAP, roomTex); gl.uniform1i(progGlass.u.uRoom, 3);
+  for (const mesh of meshes) { gl.bindVertexArray(mesh.vao); for (const g of mesh.groups) { if (hiddenGroups.has(g.name)) continue; if (splitGroup(g.name)[0] !== 'glass') continue; gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4); } }
+}
+
+// ===========================================================================
+//  Camera: 30° elevated long lens (24° vertical), 16:9 composition letterboxed inside any window, orbit, cinematic, manual inspection, UI
+// ===========================================================================
+const LOOP = 10, CINE_LOOP = 20;
+const CAM = { fov: 24 * DEG, near: 1.0, far: 80, homeAz: 46 * DEG, homeEl: 30 * DEG, homeDist: 19.3, target: [-0.2, 0.6, -0.4], aspect: 16 / 9 };
+const cam = { az: CAM.homeAz, el: CAM.homeEl, dist: CAM.homeDist, cine: false, cineT: 0, cineBase: CAM.homeAz, circuits: 0, anim: null, dragging: false, lastPointer: null };
+const scene = { T: 0, prevT: 0, paused: false };
+function cameraMatrices(az, el, dist) {
+  const dir = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)]; const eye = add(CAM.target, scale(dir, dist));
+  const vp = m4mul(m4persp(CAM.fov, CAM.aspect, CAM.near, CAM.far), m4lookAt(eye, CAM.target, [0, 1, 0]));
+  return { eye, vp, dir };
+}
+// 16:9 picture inside the window: the missing aspect stays outside the populated composition (bars above/below on portrait screens)
+function letterbox(w, h) { let vw = w, vh = Math.round(w * 9 / 16); if (vh > h) { vh = h; vw = Math.round(h * 16 / 9); } return { x: Math.round((w - vw) / 2), y: Math.round((h - vh) / 2), w: vw, h: vh }; }
+
+// ---------------------------------------------------------------- camera state machine
+function startAnim(to, dur) { cam.anim = { from: { az: cam.az, el: cam.el, dist: cam.dist }, to, t: 0, dur: dur || 0.9 }; }
+function setCine(on) {
+  if (on === cam.cine) return; cam.cine = on;
+  if (on) { cam.cineBase = cam.az; cam.cineT = 0; cam.anim = null; alog('cinematic on from az ' + (cam.az / DEG).toFixed(1) + '°'); }
+  else { const azTo = CAM.homeAz + Math.round((cam.az - CAM.homeAz) / TAU) * TAU; startAnim({ az: azTo, el: CAM.homeEl, dist: CAM.homeDist }); alog('cinematic off · restoring the saved composition'); }
+  syncButtons();
+}
+function resetView() { scene.T = 0; scene.prevT = 0; scene.paused = false; cam.az = CAM.homeAz; cam.el = CAM.homeEl; cam.dist = CAM.homeDist; cam.cine = false; cam.cineT = 0; cam.cineBase = CAM.homeAz; cam.anim = null; cam.dragging = false; audioResync(); syncButtons(); $('#paused').classList.remove('show'); }
+function updateCamera(dt) {
+  if (scene.paused) return;
+  if (cam.anim) { cam.anim.t += dt / cam.anim.dur; const k = smootherstep(0, 1, Math.min(1, cam.anim.t)); const a = cam.anim; cam.az = mix(a.from.az, a.to.az, k); cam.el = mix(a.from.el, a.to.el, k); cam.dist = mix(a.from.dist, a.to.dist, k); if (a.t >= 1) cam.anim = null; }
+  else if (cam.cine) {
+    // first circuit: angular velocity eases in over one second (its deficit repaid so 360° still takes exactly 20 s); later circuits are uniform
+    cam.cineT += dt; if (cam.cineT >= CINE_LOOP) { cam.cineT -= CINE_LOOP; cam.circuits++; alog('cinematic circuit ' + cam.circuits + ' complete · passed the starting azimuth once at scene t=' + scene.T.toFixed(2)); }
+    const t = cam.cineT; let phase;
+    if (cam.circuits > 0) phase = t / CINE_LOOP; else { const I = t <= 1 ? t / 2 - Math.sin(PI * t) / (2 * PI) : 0.5 + (t - 1); phase = I / (CINE_LOOP - 0.5); }
+    cam.az = cam.cineBase + TAU * phase;
+    const ease = Math.min(1, dt * 3); cam.el += (CAM.homeEl - cam.el) * ease; cam.dist += (CAM.homeDist - cam.dist) * ease;
+  }
+}
+function togglePause() { scene.paused = !scene.paused; $('#paused').classList.toggle('show', scene.paused); audioPause(scene.paused); }
+
+// ---------------------------------------------------------------- input
+let lastInput = performance.now(); const pointers = new Map();
+function wake() { lastInput = performance.now(); $('#ui').classList.remove('idle'); }
+canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); audioUnlock();
+  if (pointers.size === 1) { cam.dragging = true; if (cam.cine) setCine(false); cam.anim = null; canvas.classList.add('dragging'); cam.lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() }; } });
+canvas.addEventListener('pointermove', e => { wake(); if (!pointers.has(e.pointerId)) return; pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (cam.dragging && cam.lastPointer) { const dx = e.clientX - cam.lastPointer.x, dy = e.clientY - cam.lastPointer.y; cam.az -= dx / canvas.clientWidth * 0.9; cam.el = clamp(cam.el + dy / canvas.clientHeight * 0.7, 12 * DEG, 62 * DEG); cam.lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() }; } });
+const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size === 0) { cam.dragging = false; canvas.classList.remove('dragging'); cam.lastPointer = null; } };
+canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => { wake(); e.preventDefault(); if (cam.cine) setCine(false); cam.anim = null; cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0011), 9, 30); }, { passive: false });
+window.addEventListener('keydown', e => { wake(); if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+  else if (e.key === 'r' || e.key === 'R') resetView(); else if (e.key === 'c' || e.key === 'C') setCine(!cam.cine); });
+window.addEventListener('pointermove', wake, { passive: true }); window.addEventListener('touchstart', wake, { passive: true }); window.addEventListener('focusin', wake);
+function syncButtons() { $('#cine').classList.toggle('on', cam.cine); $('#cine').setAttribute('aria-pressed', cam.cine ? 'true' : 'false'); }
+const blurBtn = e => e.currentTarget.blur();
+$('#cine').addEventListener('click', e => { audioUnlock(); setCine(!cam.cine); blurBtn(e); });
+$('#reset').addEventListener('click', e => { audioUnlock(); resetView(); blurBtn(e); });
+
+
+
+// ===========================================================================
+//  Original sound: a brushed-and-plucked phrase over a low bakery room tone, all Web Audio (oscillators, filtered seeded noise, shaped gains).
+//  Silent until the first click or tap; the transport follows the scene clock, joins the current phase, and never doubles its voices on reset.
+// ===========================================================================
+const audio = { ctx: null, master: null, analyser: null, muted: false, paused: false, unlocked: false, schedUntil: 0, musicStarted: false, lastRustle: -1, events: [], loops: 0 };
+const NOTE = { A3: 220.0, B3: 246.94, D4: 293.66, E4: 329.63, Fs4: 369.99, A4: 440.0, B4: 493.88, D5: 587.33, D2: 73.42, B1: 61.74, G1: 49.0, A1: 55.0 };
+const BEAT = 0.5, BAR = 2.0;   // 120 BPM, five 4/4 bars = 10 s = one action loop
+// plucked melody (D major pentatonic) and bar roots; brush taps on beats 2 and 4 of every bar
+const PLUCKS = [[0.0, 'D4'], [0.5, 'Fs4'], [1.0, 'A4'], [1.5, 'Fs4'], [2.0, 'E4'], [2.5, 'D4'], [3.0, 'B3'], [4.0, 'D4'], [4.5, 'A4'], [5.0, 'B4'], [5.5, 'A4'], [6.0, 'Fs4'], [6.5, 'E4'], [7.0, 'D4'], [7.5, 'E4'], [8.0, 'D4'], [9.0, 'A3']];
+const BASS = [[0.0, 'D2'], [2.0, 'D2'], [4.0, 'G1'], [6.0, 'A1'], [8.0, 'D2']];
+const BRUSHES = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5];
+const RUSTLE_T = 0.5;   // the reach begins at u = 0.05
+function alog(msg) { audio.events.push(msg); console.log('[audio] ' + msg); }
+function audioUnlock() { if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; } try { audioUnlockImpl(); } catch (e) { console.error('[audio] unlock failed', e); audio.ctx = null; } }
+function audioUnlockImpl() {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const ctx = new AC(); audio.ctx = ctx;
+  const master = ctx.createGain(); master.gain.value = 0; const analyser = ctx.createAnalyser(); analyser.fftSize = 1024; audio.analyser = analyser; master.connect(analyser); analyser.connect(ctx.destination); audio.master = master;
+  const music = ctx.createGain(); music.gain.value = 1; music.connect(master); audio.music = music;
+  // space around the plucks: a stereo delay with feedback through a dark filter
+  const delay = ctx.createDelay(1.0); delay.delayTime.value = 0.375; const fb = ctx.createGain(); fb.gain.value = 0.26; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200; delay.connect(fb); fb.connect(lp); lp.connect(delay); const wet = ctx.createGain(); wet.gain.value = 0.25; delay.connect(wet); wet.connect(music); audio.delay = delay;
+  const mkNoise = (len, seed, k) => { const b = ctx.createBuffer(1, Math.round(ctx.sampleRate * len), ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(seed); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * (1 - k) + (i ? d[i - 1] * k : 0); return b; };
+  audio.noiseBuf = mkNoise(2, 313, 0.0); const nA = mkNoise(5, 777, 0.35), nB = mkNoise(5, 991, 0.35);
+  // room tone: two beds crossfaded across the loop seam (oven hum + refrigerator air), plus a low hum oscillator pair
+  const bed = (buf, type, freq, q) => { const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(master); src.start(); return g; };
+  audio.toneA = bed(nA, 'lowpass', 260, 0.6); audio.toneB = bed(nB, 'lowpass', 240, 0.6);
+  const hum = ctx.createOscillator(); hum.type = 'sine'; hum.frequency.value = 100; const hum2 = ctx.createOscillator(); hum2.type = 'triangle'; hum2.frequency.value = 50; const hg = ctx.createGain(); hg.gain.value = 0; hum.connect(hg); hum2.connect(hg); hg.connect(master); hum.start(); hum2.start(); audio.hum = hg;
+  audio.unlocked = true; alog('unlock · context ' + ctx.state);
+  master.gain.setTargetAtTime(1.0, ctx.currentTime, 0.4);
+  alog('ambience start at scene t=' + scene.T.toFixed(2));
+  $('#soundHint').classList.add('wake'); $('#mute').textContent = 'Mute';
+}
+function toggleMute() { if (!audio.ctx) return; audio.muted = !audio.muted; $('#mute').textContent = audio.muted ? 'Unmute' : 'Mute'; applyGain(); alog(audio.muted ? 'mute' : 'unmute'); }
+function audioPause(p) { audio.paused = p; applyGain(); if (!p) audioResync(); if (audio.ctx) alog(p ? 'pause at scene t=' + scene.T.toFixed(2) : 'resume at scene t=' + scene.T.toFixed(2)); }
+function applyGain() { if (!audio.ctx) return; const on = !audio.muted && !audio.paused; audio.master.gain.setTargetAtTime(on ? 1.0 : 0.0, audio.ctx.currentTime, 0.12); }
+function audioResync() { audio.schedUntil = scene.T; audio.lastRustle = -1; }
+function panTo(node, pan, dest) { const ctx = audio.ctx; if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); node.connect(p); p.connect(dest); } else node.connect(dest); }
+// plucked nylon string: a triangle fundamental with a 4 ms pick and 1.4 s decay, a short octave and fifth-ish partial, and a filtered noise pick; panned by position in the phrase
+function pluck(freq, when, vel, pan) {
+  const ctx = audio.ctx, dur = 1.4, end = when + dur + 0.1;
+  const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
+  const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2; const g2 = ctx.createGain(); g2.gain.setValueAtTime(vel * 0.35, when); g2.gain.exponentialRampToValueAtTime(0.0001, when + 0.35);
+  const o3 = ctx.createOscillator(); o3.type = 'sine'; o3.frequency.value = freq * 3.01; const g3 = ctx.createGain(); g3.gain.setValueAtTime(vel * 0.14, when); g3.gain.exponentialRampToValueAtTime(0.0001, when + 0.12);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vel, when + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  const tick = ctx.createBufferSource(); tick.buffer = audio.noiseBuf; const tf = ctx.createBiquadFilter(); tf.type = 'bandpass'; tf.frequency.value = Math.min(freq * 5, 5000); tf.Q.value = 1.2; const tg = ctx.createGain(); tg.gain.setValueAtTime(vel * 0.8, when); tg.gain.exponentialRampToValueAtTime(0.0001, when + 0.03);
+  o.connect(g); o2.connect(g2); g2.connect(g); o3.connect(g3); g3.connect(g); tick.connect(tf); tf.connect(tg); tg.connect(g);
+  panTo(g, pan, audio.music); panTo(g, pan * 0.5, audio.delay);
+  o.start(when); o2.start(when); o3.start(when); tick.start(when, mulberry32(Math.round(freq))() * 1.5, 0.04); o.stop(end); o2.stop(end); o3.stop(end);
+}
+// brush tap: band-limited noise with a 60 ms swell and a 180 ms decay
+function brush(when, vel, pan) {
+  const ctx = audio.ctx, n = Math.round(ctx.sampleRate * 0.3), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(Math.round(when * 1000));
+  let lp = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate, env = Math.min(1, t / 0.06) * Math.exp(-t / 0.18) * (t > 0.06 ? 1 : t / 0.06); const x = r() * 2 - 1; lp += (x - lp) * 0.5; d[i] = (x * 0.5 + lp * 0.5) * env; }
+  const src = ctx.createBufferSource(); src.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3400; f.Q.value = 0.9; const g = ctx.createGain(); g.gain.value = vel; src.connect(f); f.connect(g); panTo(g, pan, audio.music); src.start(when);
+}
+function bassNote(freq, when, dur) {
+  const ctx = audio.ctx, o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq; const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = freq * 2; const g2 = ctx.createGain(); g2.gain.value = 0.12;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.09, when + 0.08); g.gain.setValueAtTime(0.08, when + dur * 0.6); g.gain.linearRampToValueAtTime(0.0001, when + dur + 0.2);
+  o.connect(g); o2.connect(g2); g2.connect(g); panTo(g, 0, audio.music); o.start(when); o2.start(when); o.stop(when + dur + 0.3); o2.stop(when + dur + 0.3);
+}
+// sleeve rustle: cloth over cloth, band-limited noise with a stick-slip flutter, panned from the wrist's screen position
+function sleeveRustle(when, pan) {
+  const ctx = audio.ctx, dur = 0.42, n = Math.round(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(8801);
+  let lp = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; const env = Math.sin(PI * Math.min(1, t / dur)) ** 1.3; const slip = 0.55 + 0.45 * Math.sin(TAU * 23 * t + 2.0 * Math.sin(TAU * 4.1 * t)); const x = r() * 2 - 1; lp += (x - lp) * 0.2; d[i] = (x * 0.4 + lp * 0.8) * env * slip; }
+  const src = ctx.createBufferSource(); src.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2100; f.Q.value = 0.7; const g = ctx.createGain(); g.gain.value = 0.16; src.connect(f); f.connect(g); panTo(g, pan, audio.master); src.start(when);
+}
+// steel-on-rail scrape: only ever called if the blade grazes the serving ledge (it stays 1.5 mm clear in this action)
+function scrape(when, pan) {
+  const ctx = audio.ctx, dur = 0.5, n = Math.round(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(5151);
+  for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; const env = Math.sin(PI * t / dur); d[i] = (r() * 2 - 1) * env * (0.6 + 0.4 * Math.sin(TAU * 90 * t)); }
+  const src = ctx.createBufferSource(); src.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = 2.5; const g = ctx.createGain(); g.gain.value = 0.12; src.connect(f); f.connect(g); panTo(g, pan, audio.master); src.start(when);
+}
+function updateAudio(T, prevT, st, handNdcX) {
+  if (!audio.ctx || !audio.toneA) return;
+  const ctx = audio.ctx, now = ctx.currentTime;
+  if (T < prevT) { if (audio.schedUntil > LOOP) audio.schedUntil -= LOOP; audio.loops++; audio.lastRustle = -1; }
+  // beds crossfade across the seam so the join is quiet
+  const k = 0.5 - 0.5 * Math.cos(TAU * T / LOOP), q = 0.06;
+  audio.toneA.gain.setTargetAtTime(0.11 * k, now, q); audio.toneB.gain.setTargetAtTime(0.11 * (1 - k), now, q); audio.hum.gain.setTargetAtTime(0.012, now, q);
+  if (audio.paused) return;
+  if (!audio.musicStarted) { audio.musicStarted = true; alog('music start at scene t=' + T.toFixed(2) + ' · 120 BPM · five bars per 10 s loop'); }
+  if (audio.schedUntil < T) audio.schedUntil = T;
+  const LA = 0.3;
+  for (const [tn0, nm] of PLUCKS) for (let c = Math.floor(audio.schedUntil / LOOP); c <= Math.floor((T + LA) / LOOP); c++) { const tn = c * LOOP + tn0; if (tn < audio.schedUntil || tn >= T + LA) continue; pluck(NOTE[nm], now + Math.max(0, tn - T), 0.06, Math.sin(tn0 * 1.3) * 0.35); }
+  for (const [tn0, nm] of BASS) for (let c = Math.floor(audio.schedUntil / LOOP); c <= Math.floor((T + LA) / LOOP); c++) { const tn = c * LOOP + tn0; if (tn < audio.schedUntil || tn >= T + LA) continue; bassNote(NOTE[nm], now + Math.max(0, tn - T), BAR * 0.9); }
+  for (const tn0 of BRUSHES) for (let c = Math.floor(audio.schedUntil / LOOP); c <= Math.floor((T + LA) / LOOP); c++) { const tn = c * LOOP + tn0; if (tn < audio.schedUntil || tn >= T + LA) continue; brush(now + Math.max(0, tn - T), 0.05, 0.25); }
+  audio.schedUntil = T + LA;
+  // action cue, once per loop: the sleeve on the reach (the blade never touches the ledge, so no scrape)
+  const tp = ((prevT % LOOP) + LOOP) % LOOP, tc = ((T % LOOP) + LOOP) % LOOP, fire = T >= prevT && tp < RUSTLE_T && tc >= RUSTLE_T && audio.lastRustle !== audio.loops;
+  if (fire) { audio.lastRustle = audio.loops; const pan = clamp(handNdcX * 0.8, -1, 1);
+    if (st.grazing) { scrape(now + Math.max(0, RUSTLE_T - T), pan); alog('steel_scrape at scene t=' + RUSTLE_T.toFixed(2) + ' · blade clearance ' + (st.clearance * 1000).toFixed(2) + ' mm · pan ' + pan.toFixed(2)); }
+    else { sleeveRustle(now + Math.max(0, RUSTLE_T - T), pan); alog('sleeve_rustle at scene t=' + RUSTLE_T.toFixed(2) + ' (loop ' + audio.loops + ') · reach begins · blade clearance ' + (st.clearance * 1000).toFixed(2) + ' mm · pan ' + pan.toFixed(2)); } }
+}
+
+
+// ===========================================================================
+//  Assemble the miniature, the frame loop (one deterministic clock), the render sequence and the test hooks
+// ===========================================================================
+const t0 = performance.now();
+const mb = new MB();
+buildRoom(mb); buildCase(mb); buildCustomerCorner(mb); buildCoolingPacking(mb); buildSlicingWall(mb); buildBakeDoorway(mb); buildStaffSide(mb); buildCustomer(mb);
+// sanity: every vertex finite and inside the studio
+{ let bad = 0, first = -1; for (let i = 0; i < mb.v.length; i += STRIDE) { const x = mb.v[i], y = mb.v[i + 1], z = mb.v[i + 2]; if (!isFinite(x) || !isFinite(y) || !isFinite(z) || Math.abs(x) > 210 || Math.abs(z) > 210 || Math.abs(y) > 50) { bad++; if (first < 0) first = i / STRIDE; } }
+  if (bad) { let grp = '?'; for (const [name, arr] of mb.groups) if (arr.includes(first)) { grp = name; break; } log('WARNING: runaway vertices', bad, 'first in group', grp, mb.v.slice(first * STRIDE, first * STRIDE + 3)); } }
+const staticMesh = uploadMesh(mb.build());
+const dynMB = new MB(); let dynMesh = null;
+const groupsUsed = staticMesh.groups.map(g => g.name); const unknown = groupsUsed.filter(g => !MAT[splitGroup({ name: g })[0]]);
+log('geometry: static verts', staticMesh.groups && (staticMesh.count / 3), 'tris · groups', groupsUsed.length, '· unknown materials', unknown.length ? unknown : 'none', '· built in', Math.round(performance.now() - t0), 'ms');
+log('renderer:', gl.getParameter(gl.RENDERER), '| samples', SAMPLES, '| shadow', SHADOW_RES, '| EXT_color_buffer_float', !!gl.getExtension('EXT_color_buffer_float'));
+
+function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, Math.round(canvas.clientWidth * dpr)); H = Math.max(1, Math.round(canvas.clientHeight * dpr)); canvas.width = W; canvas.height = H; const lb = letterbox(W, H); makeTargets(lb.w, lb.h); viewLB = lb; }
+let viewLB = { x: 0, y: 0, w: 1, h: 1 };
+// the surround outside the 16:9 picture: the tone-mapped studio floor colour, matched by the page background so the bars read as the same surface
+const acesJS = x => clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0, 1), srgbJS = c => c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+const SURROUND = LIGHT.back.map(c => srgbJS(acesJS(c * LIGHT.expo))); { const css = SURROUND.map(c => Math.round(c * 255)).join(','); document.body.style.background = 'rgb(' + css + ')'; $('#fallback').style.background = 'rgb(' + css + ')'; }
+window.addEventListener('resize', resize); resize();
+captureRoom(staticMesh);
+
+// the frame sequence: shadow → opaque (MSAA HDR) → resolve (colour + depth) → glass (premultiplied) → faded cutaways → resolve → tone map
+function render(T, st, camM) {
+  updateLightVP(); updateFades(camM.eye);
+  const lb = viewLB;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SHADOW_RES, SHADOW_RES); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false); gl.disable(gl.CULL_FACE);
+  gl.useProgram(progDepth); gl.uniformMatrix4fv(progDepth.u.uLightVP, false, lightVP); drawDepth(staticMesh); if (dynMesh) drawDepth(dynMesh);
+  gl.colorMask(true, true, true, true); gl.enable(gl.CULL_FACE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa); gl.viewport(0, 0, lb.w, lb.h); gl.clearColor(LIGHT.back[0], LIGHT.back[1], LIGHT.back[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  drawMesh(staticMesh, progMain, camM.vp, camM.eye, T, 'opaque'); if (dynMesh) drawMesh(dynMesh, progMain, camM.vp, camM.eye, T, 'opaque');
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.resolveFB); gl.blitFramebuffer(0, 0, lb.w, lb.h, 0, 0, lb.w, lb.h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa); gl.viewport(0, 0, lb.w, lb.h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+  const clean = [st.center[0], CASE.topY, st.center[2], 0.42], hand = [st.wrist[0], st.wrist[1], st.wrist[2], 0.22];
+  drawGlass([staticMesh], camM.vp, camM.eye, T, hand, clean, lb.w, lb.h);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.CULL_FACE);
+  drawMesh(staticMesh, progMain, camM.vp, camM.eye, T, 'fade');
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.finalFB); gl.blitFramebuffer(0, 0, lb.w, lb.h, 0, 0, lb.w, lb.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clearColor(SURROUND[0], SURROUND[1], SURROUND[2], 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.viewport(lb.x, lb.y, lb.w, lb.h);
+  gl.disable(gl.DEPTH_TEST); gl.useProgram(progPost); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.finalTex); gl.uniform1i(progPost.u.uTex, 0); gl.uniform1f(progPost.u.uExposure, LIGHT.expo);
+  gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
+}
+
+let last = performance.now(), frameCount = 0, fpsT = 0, fpsN = 0, fps = 0, frameErrors = 0;
+function frame(now) {
+  try {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    scene.prevT = scene.T; if (!scene.paused) { scene.T += dt; if (scene.T >= LOOP) scene.T -= LOOP; }
+    updateCamera(dt);
+    const st = actionState(scene.T / LOOP);
+    dynMB.v.length = 0; dynMB.groups.clear(); buildMoving(dynMB, st); const fig = buildBaker(dynMB, scene.T / LOOP, st);
+    const built = dynMB.build(); if (!dynMesh) dynMesh = uploadMesh(built, true); else updateDynamic(dynMesh, built);
+    const camM = cameraMatrices(cam.az, cam.el, cam.dist);
+    const hx = projectNdc(st.wrist, camM.vp)[0];
+    updateAudio(scene.T, scene.prevT, st, hx);
+    render(scene.T, st, camM);
+    if (now - lastInput > 10000) $('#ui').classList.add('idle');
+    frameCount++; fpsN++; if (now - fpsT > 1000) { fps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now; }
+    lastState = { st, fig, camM };
+  } catch (e) { if (frameErrors++ < 3) console.error('[bakery] frame error', e); }
+  requestAnimationFrame(frame);
+}
+let lastState = null;
+// test hooks: deterministic seek, pause, view control, state dump, projection
+window.__bakery = {
+  seek(t) { scene.T = ((t % LOOP) + LOOP) % LOOP; scene.prevT = scene.T; audioResync(); },
+  pause(p) { if (scene.paused !== !!p) togglePause(); },
+  view(o) { if (o.az !== undefined) cam.az = o.az; if (o.el !== undefined) cam.el = o.el; if (o.dist !== undefined) cam.dist = o.dist; if (o.cine !== undefined) setCine(!!o.cine); cam.anim = null; syncButtons(); },
+  reset() { resetView(); },
+  state() { const st = lastState ? lastState.st : actionState(0); return { T: scene.T, u: scene.T / LOOP, paused: scene.paused, az: cam.az, el: cam.el, dist: cam.dist, cine: cam.cine, cineT: cam.cineT, circuits: cam.circuits, fps: Math.round(fps), W, H, view: viewLB, frames: frameCount, ext: st.ext, fades: Object.assign({}, fadeAlpha) }; },
+  action() { const st = lastState.st, f = lastState.fig; return { u: st.u, ext: st.ext, stroke: st.ext * CASE.stroke, center: st.center, grip: st.grip, wrist: st.wrist, heroTart: st.heroTart, elbowR: f.ER, reachR: f.reachR, clearance: st.clearance, grazing: st.grazing, neighbour: cpoint(frameAt(CASE, 1.44), -0.26, 0.88) }; },
+  project(pts) { const cm = cameraMatrices(cam.az, cam.el, cam.dist); return pts.map(p => { const n = projectNdc(p, cm.vp); return [Math.round(viewLB.x + (n[0] * 0.5 + 0.5) * viewLB.w), Math.round(viewLB.y + (0.5 - n[1] * 0.5) * viewLB.h)]; }); },
+  hideUI(h) { $('#ui').classList.toggle('hidden', !!h); },
+  audio() { if (!audio.analyser) return null; const a = new Float32Array(audio.analyser.fftSize); audio.analyser.getFloatTimeDomainData(a); let s = 0; for (const v of a) s += v * v; return { rms: Math.sqrt(s / a.length), state: audio.ctx.state, events: audio.events.slice(), muted: audio.muted, unlocked: audio.unlocked }; },
+  camera() { return cameraMatrices(cam.az, cam.el, cam.dist); },
+  ndc(pts) { const cm = cameraMatrices(cam.az, cam.el, cam.dist); return pts.map(p => projectNdc(p, cm.vp).map(v => +v.toFixed(3))); },
+  fit() { const c = []; for (const x of [ROOM.x0 - ROOM.T, ROOM.x1 + ROOM.T]) for (const z of [BAKE.z0 - ROOM.T, ROOM.z1 + ROOM.T]) for (const y of [-ROOM.floorT, ROOM.h]) c.push([x, y, z]); c.push([BAKE.x1, BAKE.h, BAKE.z0]); const n = this.ndc(c); const xs = n.map(p => p[0]), ys = n.map(p => p[1]); return { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys), widthPct: (Math.max(...xs) - Math.min(...xs)) / 2 * 100, heightPct: (Math.max(...ys) - Math.min(...ys)) / 2 * 100 }; },
+  groups() { return groupsUsed.slice(); },
+  audioDebug(fn) { return fn(audio); },
+};
+requestAnimationFrame(frame);
+log('scene ready · loop', LOOP, 's · home az', (CAM.homeAz / DEG).toFixed(0), '° el', CAM.homeEl / DEG, '° dist', CAM.homeDist, 'm · vertical fov', CAM.fov / DEG, '° · press C for the cinematic orbit, Space to pause, R to reset');
+
+})();
+</script>
+</body>
+</html>
+
