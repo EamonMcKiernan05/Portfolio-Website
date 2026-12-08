@@ -905,10 +905,6 @@ BUILDS = [
          variant='', title='Sydney Opera House — Bennelong Point', prompt='sydney-opera-house', session='a3114a98-e0bc-4e2e-856e-89841784b161',
          followups=1, date='06 Dec 2026', build_min=230, kb=77,
          blurb='3 h 42 m first pass, then 1 follow-up — 3 h 50 m of working time.'),
-    dict(rel='Minimax M4/colosseum.html', slug='minimax-m4-colosseum', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='colosseum', prompt='colosseum', session='6a36c8aa-0908-49ed-b9e6-388f2a3c0420',
-         followups=5, date='06 Dec 2026', build_min=164, kb=971,
-         blurb='0 minutes first pass, then 5 follow-ups — 2 h 44 m of working time.'),
     dict(rel='Qwen 4 Max/sydney-opera-house.html', slug='qwen-4-max-sydney-opera-house', model='Qwen 4 Max', group='Qwen 4 Max', harness='DeepSeek Harness',
          variant='', title='Sydney Opera House — Bennelong Point', prompt='sydney-opera-house', session='3744ea44-2754-4fa0-9d7a-a1f34856bab7',
          followups=0, date='05 Dec 2026', build_min=48, kb=687,
@@ -994,37 +990,77 @@ BUILDS = [
          followups=1, date='07 Dec 2026', build_min=44, kb=69,
          blurb='34 minutes first pass, then 1 follow-up — 44 minutes of working time.'),
     dict(rel='GLM-5.4/sydney-opera-house.html', slug='glm-5-4-sydney-opera-house', model='GLM-5.4', group='GLM-5.4', harness='DeepSeek Harness',
-         variant='', title='sydney-opera-house', prompt='sydney-opera-house', session='ce694c2b-3964-45f3-a69a-dcd6937c2673',
+         variant='', title='Sydney Opera House', prompt='sydney-opera-house', session='ce694c2b-3964-45f3-a69a-dcd6937c2673',
          followups=5, date='06 Dec 2026', build_min=109, kb=139,
          blurb='23 minutes first pass, then 5 follow-ups — 1 h 49 m of working time.'),
     dict(rel='Minimax M4/lavender-skep-yard.html', slug='minimax-m4-lavender-skep-yard', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='lavender-skep-yard', prompt='lavender-skep-yard', session='f824b4d3-eb7a-4761-ac17-a4cd4eb2e2b1',
+         variant='', title='The Lavender Skep Yard', prompt='lavender-skep-yard', session='f824b4d3-eb7a-4761-ac17-a4cd4eb2e2b1',
          followups=1, date='07 Dec 2026', build_min=134, kb=902,
          blurb='1 h 3 m first pass, then 1 follow-up — 2 h 14 m of working time.'),
     dict(rel='Minimax M4/library.html', slug='minimax-m4-library', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='library', prompt='science-lab', session='11f4d139-2a31-4c37-8f6f-75f56b7a111a',
-         followups=1, date='08 Dec 2026', build_min=141, kb=886,
-         blurb='2 h 20 m first pass, then 1 follow-up — 2 h 21 m of working time.'),
+         variant='', title='Library', prompt='library', session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=886,
+         blurb='No session log was kept for this build.'),
     dict(rel='Minimax M4/lift-at-gull-steps.html', slug='minimax-m4-lift-at-gull-steps', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='lift-at-gull-steps', prompt='parthenon', session='e86e7828-3dae-4e88-85bc-1fb3199c5157',
-         followups=0, date='08 Dec 2026', build_min=139, kb=837,
-         blurb='One pass, 2 h 19 m.'),
+         variant='', title='The Lift at Gull Steps', prompt=None, session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=837,
+         blurb='No session log was kept for this build.'),
     dict(rel='Minimax M4/science-lab.html', slug='minimax-m4-science-lab', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='science-lab', prompt='science-lab', session='11f4d139-2a31-4c37-8f6f-75f56b7a111a',
+         variant='', title='Science Lab', prompt='science-lab', session='11f4d139-2a31-4c37-8f6f-75f56b7a111a',
          followups=1, date='07 Dec 2026', build_min=141, kb=949,
          blurb='2 h 20 m first pass, then 1 follow-up — 2 h 21 m of working time.'),
     dict(rel='Minimax M4/stained-glass-studio.html', slug='minimax-m4-stained-glass-studio', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='stained-glass-studio', prompt='burj-khalifa', session='902b3865-bd7d-46f9-bd31-53f7db28ff83',
-         followups=5, date='08 Dec 2026', build_min=224, kb=865,
-         blurb='2 h 33 m first pass, then 5 follow-ups — 3 h 44 m of working time.'),
+         variant='', title='Stained Glass Studio', prompt=None, session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=865,
+         blurb='No session log was kept for this build.'),
     dict(rel='Minimax M4/colosseum/colosseum.html', slug='minimax-m4-colosseum', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
-         variant='', title='colosseum', prompt='colosseum', session='6a36c8aa-0908-49ed-b9e6-388f2a3c0420',
+         variant='', title='Colosseum', prompt='colosseum', session='6a36c8aa-0908-49ed-b9e6-388f2a3c0420',
          followups=7, date='07 Dec 2026', build_min=257, kb=983,
          blurb='0 minutes first pass, then 7 follow-ups — 4 h 17 m of working time.'),
     dict(rel='SubQ Savant 1.4/index.html', slug='subq-savant-1-4-index', model='SubQ Savant 1.4', group='SubQ Savant 1.4', harness='DeepSeek Harness',
-         variant='', title='index', prompt='science-lab', session='a3d42a15-a89f-4553-9bb9-7fed359ca644',
-         followups=0, date='07 Dec 2026', build_min=5, kb=697,
-         blurb='One pass, 5 minutes.'),
+         variant='', title='The Pagoda in the Sky', prompt='pagoda', session='c876c08f-e127-425c-96c7-aad002f05f0c',
+         followups=9, date='07 Dec 2026', build_min=70, kb=697,
+         blurb='3 minutes first pass, then 9 follow-ups — 42 minutes of working time.'),
+    dict(rel='Minimax M4/newsstand.html', slug='minimax-m4-newsstand', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='Newsstand', prompt='newsstand', session='unrecorded',
+         followups=None, date='07 Dec 2026', kb=838,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/radio-repair-shop.html', slug='minimax-m4-radio-repair-shop', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='Radio Repair Shop', prompt='radio-repair-shop', session='unrecorded',
+         followups=None, date='07 Dec 2026', kb=867,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/ice-rink.html', slug='minimax-m4-ice-rink', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='Ice Rink', prompt='ice-rink', session='unrecorded',
+         followups=None, date='07 Dec 2026', kb=857,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/luggage-carousel.html', slug='minimax-m4-luggage-carousel', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='Luggage Carousel', prompt='luggage-carousel', session='unrecorded',
+         followups=None, date='07 Dec 2026', kb=859,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/post-office.html', slug='minimax-m4-post-office', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='Post Office', prompt='post-office', session='unrecorded',
+         followups=None, date='07 Dec 2026', kb=870,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/melon-house.html', slug='minimax-m4-melon-house', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='The Melon House at Noon', prompt=None, session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=850,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/pigeon-loft.html', slug='minimax-m4-pigeon-loft', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='The Hilltop Pigeon Loft', prompt=None, session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=832,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/dinosaur-gallery.html', slug='minimax-m4-dinosaur-gallery', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='Dinosaur Gallery', prompt=None, session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=873,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/car-wash.html', slug='minimax-m4-car-wash', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='Car Wash', prompt=None, session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=919,
+         blurb='No session log was kept for this build.'),
+    dict(rel='Minimax M4/sunflower-labyrinth.html', slug='minimax-m4-sunflower-labyrinth', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='The Sunflower Labyrinth', prompt=None, session='unrecorded',
+         followups=None, date='08 Dec 2026', kb=876,
+         blurb='No session log was kept for this build.'),
     ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -1061,6 +1097,8 @@ def pack_prompt(name):
 
 
 def prompt_for(key):
+    if key is None:
+        return None
     if key.startswith("pack:"):
         n = key.split(":", 1)[1]
         return pack_prompt("Sky Temple" if n == "sky-temple" else "Dusk Cityline")
@@ -1289,7 +1327,12 @@ def build_page(b):
     prompt = prompt_for(b["prompt"])
     demo = "../../demos/model-testing/" + b["rel"]
     src = REPO + "/" + b["rel"].replace(" ", "%20")
-    if b["session"]:
+    if prompt is None:
+        prompt = "No prompt text was recorded for this build."
+        prompt_meta = "Prompt not captured for this build"
+    elif b["session"] == "unrecorded":
+        prompt_meta = "Session not captured; the prompt below is the brief this build answered"
+    elif b["session"]:
         prompt_meta = (f"Prompt captured from DeepSeek Harness session "
                        f"<code>{b['session']}</code>"
                        + (f", {b['followups']} follow-up{'s' if b['followups'] != 1 else ''}"
@@ -1443,7 +1486,7 @@ def _build_date(b):
 
 def is_pagoda(b):
     """The pagoda brief leads its model. sky-temple is the same brief under its old name."""
-    hay = " ".join([b.get("prompt", ""), b.get("title", ""), b["slug"]]).lower()
+    hay = " ".join([b.get("prompt") or "", b.get("title") or "", b["slug"]]).lower()
     return "pagoda" in hay or "sky temple" in hay or "sky-temple" in hay
 
 
