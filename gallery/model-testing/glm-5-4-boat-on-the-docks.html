@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boat on the Docks &middot; GLM-5.4 &middot; Model testing gallery — Eamon McKiernan</title>
+<meta name="description" content="Boat on the Docks — GLM-5.4. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="author" content="Eamon McKiernan">
+<meta name="theme-color" content="#15130F">
+<meta property="og:title" content="Boat on the Docks — GLM-5.4">
+<meta property="og:description" content="Boat on the Docks — GLM-5.4. The one-shot prompt, verbatim, and the build it produced.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eamon McKiernan">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#15130F; --ink:#EDE5D8; --dim:#9A9184; --quiet:#585147; --line:#332E27; --line-strong:#4a4132; --accent:#D8A73C;
+  --display:'Franklin Gothic Demi Cond','Franklin Gothic Medium Cond','Franklin Gothic Medium','Franklin Gothic','Arial Narrow',Arial,sans-serif;
+  --sans:ui-sans-serif,system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mono:'DejaVu Sans Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.65;font-size:16px;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(216,167,60,.25)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(216,167,60,.32);transition:border-color .2s,color .2s}
+a:hover{border-color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:1px solid var(--accent);outline-offset:3px}
+code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;color:var(--ink)}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:16px;top:16px;z-index:9;background:var(--bg);border:1px solid var(--accent);padding:8px 14px;font-family:var(--mono);font-size:12px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+
+/* top + headings */
+.gal-top{padding:34px 0 0}
+.gal-back{font-family:var(--mono);font-size:12px;letter-spacing:0;text-transform:none;color:var(--dim);border:0}
+.gal-back:hover{color:var(--accent)}
+.gal-h1{font-family:var(--display);font-weight:600;font-size:clamp(36px,6.2vw,58px);line-height:1.02;letter-spacing:.005em;margin:30px 0 0;color:var(--accent);max-width:26ch}
+.gal-lede{font-size:15px;line-height:1.6;color:var(--dim);margin-top:14px;max-width:68ch}
+.gal-meta{font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--quiet);margin-top:18px;line-height:1.8}
+
+/* sections + subsections (collapsible) */
+.gal-sec{margin-top:76px}
+.gal-sec-m{margin-top:76px}
+.gal-sec-m>summary{display:flex;align-items:baseline;gap:16px;cursor:pointer;list-style:none;padding:2px 0}
+.gal-sec-m>summary::-webkit-details-marker{display:none}
+.gal-sec-m>summary:hover .gal-sec-t{color:#fff}
+.gal-sec-n{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;color:var(--accent);flex-shrink:0}
+.gal-sec-t{font-family:var(--display);font-size:clamp(22px,2.8vw,30px);font-weight:600;letter-spacing:-.005em;transition:color .2s}
+.gal-sec-rule{flex:1;height:1px;background:var(--line);align-self:center;min-width:24px}
+.gal-sec-c{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);flex-shrink:0}
+.gal-sec-m>summary::after{content:"+";font-family:var(--sans);font-size:19px;font-weight:400;line-height:1;color:var(--accent);flex-shrink:0;width:16px;text-align:center}
+.gal-sec-m[open]>summary::after{content:"–"}
+.gal-sec-s{font-size:14.5px;color:var(--quiet);margin:12px 0 26px;max-width:74ch}
+
+/* harness subsection */
+.gal-h{margin:30px 0 0}
+.gal-h>summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;list-style:none;padding:0 0 11px;border-bottom:1px solid var(--line)}
+.gal-h>summary::-webkit-details-marker{display:none}
+.gal-h-t{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);transition:color .2s}
+.gal-h[open]>summary .gal-h-t,.gal-h>summary:hover .gal-h-t{color:var(--ink)}
+.gal-h-c{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);margin-left:auto}
+.gal-h>summary::after{content:"+";font-family:var(--sans);font-size:15px;line-height:1;color:var(--dim);width:13px;text-align:center}
+.gal-h[open]>summary::after{content:"–";color:var(--accent)}
+.gal-h .gal-grid{margin-top:22px}
+
+/* cards (index) */
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px}
+.gal-card{display:flex;flex-direction:column;min-width:0;background:transparent;border:1px solid var(--line);color:inherit;transition:border-color .18s ease}
+.gal-card:hover{border-color:var(--accent)}
+.gal-card:focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-thumbwrap{display:block;aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--line);background:#0c0b08}
+.gal-thumbwrap img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.96) brightness(.94);transition:filter .25s var(--ease)}
+.gal-card:hover .gal-thumbwrap img{filter:saturate(1.04) brightness(1)}
+.gal-thumbwrap.empty{background:#12100c}
+.gal-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.gal-t{font-family:var(--display);font-size:19px;font-weight:600;line-height:1.15;letter-spacing:.005em;color:var(--ink)}
+.gal-m{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.gal-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 24px;margin-top:22px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gal-stat{display:flex;flex-direction:column;gap:5px;min-width:0}
+.gal-stat-k{font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--quiet)}
+.gal-stat-v{font-family:var(--mono);font-size:12.5px;letter-spacing:.02em;color:var(--ink);white-space:nowrap}
+.gal-time{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.gal-go{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--accent);margin-top:auto;padding-top:12px;transition:transform .2s var(--ease)}
+.gal-card:hover .gal-go{transform:translateX(3px)}
+
+/* build page */
+.gal-res{border:1px solid var(--line)}
+.gal-rt{padding:26px}
+.gal-rt-t{font-family:var(--display);font-size:22px;font-weight:600}
+.gal-rm{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);margin-top:8px}
+.gal-rd{font-size:14.5px;color:var(--dim);margin-top:14px;max-width:70ch}
+.gal-ra{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.gal-btn{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);background:transparent;border:1px solid var(--line-strong);padding:10px 16px;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.gal-btn:hover{color:var(--ink);border-color:var(--accent)}
+.gal-btn.on{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+.gal-btn.go{color:var(--ink);border-color:var(--line-strong)}
+a.gal-btn{border-bottom:1px solid var(--line-strong)}
+a.gal-btn:hover{border-bottom-color:var(--accent)}
+.gal-run{border-top:1px solid var(--line);background:#0f0d0a}
+.gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
+.gal-runhint{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--quiet);padding:10px 16px;border-top:1px solid var(--line)}
+
+/* prompt */
+.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.75;color:#d6cdbd;background:#1b1812;border:1px solid var(--line);padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
+.gal-prompt::selection{background:rgba(216,167,60,.3)}
+
+/* serving chips + description list */
+.gal-chip{align-self:flex-start;display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line-strong);color:var(--dim);margin-top:2px}
+.gal-chip.local{color:var(--accent);border-color:rgba(216,167,60,.45)}
+.gal-chip.cloud{color:var(--quiet)}
+.gal-chip.unknown{color:var(--quiet);border-style:dashed}
+.gal-hero{margin:38px 0 6px;border:1px solid var(--line);background:#0c0b08}
+.gal-hero img{display:block;width:100%;height:auto}
+.gal-hero figcaption{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);padding:11px 16px;border-top:1px solid var(--line)}
+.gal-dl{display:grid;grid-template-columns:170px 1fr;column-gap:0;margin-top:24px;border-top:1px solid var(--line)}
+.gal-dl dt{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--quiet);padding:15px 18px 15px 0;border-bottom:1px solid var(--line)}
+.gal-dl dd{font-size:14px;color:var(--dim);padding:15px 0;border-bottom:1px solid var(--line);line-height:1.62}
+
+/* footer */
+footer{border-top:1px solid var(--line);margin:84px 0 0;padding:26px 0 60px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.gal-f1,.gal-f2{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--quiet)}
+.gal-f2 a{color:var(--quiet);border-bottom-color:var(--line-strong)}
+.gal-f2 a:hover{color:var(--accent)}
+
+@media(max-width:980px){ .gal-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(max-width:640px){ .gal-grid{grid-template-columns:1fr} }
+@media(max-width:760px){
+  .wrap{padding:0 20px}
+  .gal-sec{margin-top:54px}
+  .gal-grid{grid-template-columns:1fr}
+  .gal-d{min-height:0}
+  .gal-run iframe{height:60vh}
+  .gal-rt{padding:20px}
+  .gal-prompt{font-size:11.5px;padding:16px;max-height:none}
+  .gal-dl{grid-template-columns:1fr}
+  .gal-dl dt{padding:12px 0 0;border-bottom:0}
+  .gal-dl dd{padding:6px 0 14px}
+  footer{flex-direction:column;gap:10px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+<div class="wrap gal-wrap">
+
+  <div class="gal-top">
+    <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
+  </div>
+
+  <h1 class="gal-h1">Boat on the Docks</h1>
+  <p class="gal-lede">83 minutes first pass, then 1 follow-up — 1 h 38 m of working time.</p>
+  <p class="gal-meta">GLM-5.4 &middot; DeepSeek Harness &middot; 848 KB &middot; 08 Dec 2026</p>
+  <div class="gal-stats"><div class="gal-stat"><span class="gal-stat-k">goal sent</span><span class="gal-stat-v">08 Dec 2026 12:15</span></div><div class="gal-stat"><span class="gal-stat-k">build finished</span><span class="gal-stat-v">08 Dec 2026 14:11</span></div><div class="gal-stat"><span class="gal-stat-k">time working</span><span class="gal-stat-v">1 h 38 m</span></div><div class="gal-stat"><span class="gal-stat-k">first pass</span><span class="gal-stat-v">1 h 23 m</span></div><div class="gal-stat"><span class="gal-stat-k">follow-ups</span><span class="gal-stat-v">1</span></div><div class="gal-stat"><span class="gal-stat-k">model steps</span><span class="gal-stat-v">107</span></div><div class="gal-stat"><span class="gal-stat-k">tool calls</span><span class="gal-stat-v">188</span></div></div>
+  
+  <figure class="gal-hero"><img src="../../demos/thumbs/model-testing/glm-5-4-boat-on-the-docks.jpg?v=1796766605-265994" alt="Boat on the Docks — GLM-5.4, running" width="1280" height="800"><figcaption>GLM-5.4 &middot; 08 Dec 2026 &middot; preview</figcaption></figure>
+
+  <section class="gal-sec">
+    <div class="gal-sec-h"><span class="gal-sec-n">01</span><div class="gal-sec-t">The build</div><span class="gal-sec-rule"></span></div>
+    <div class="gal-sec-s">One-shot output, unedited. Run it here or open it full size.</div>
+    <article class="gal-res">
+      <div class="gal-rt">
+        <div class="gal-rb">
+          <div class="gal-rt-t">Boat on the Docks</div>
+          <div class="gal-rm">GLM-5.4 &middot; 848 KB &middot; 08 Dec 2026</div>
+          <div class="gal-rd">83 minutes first pass, then 1 follow-up — 1 h 38 m of working time.</div>
+          <div class="gal-ra">
+            <button class="gal-btn" type="button" data-run>run in this page</button>
+            <a class="gal-btn go" href="../../demos/model-testing/GLM-5.4/boat-on-the-docks.html" target="_blank" rel="noopener">open in new tab &#8599;</a>
+            <a class="gal-btn" href="https://github.com/EamonMcKiernan05/Local-LLM-Testing/tree/main/Model%20Testing%20Gallery/GLM-5.4/boat-on-the-docks.html" target="_blank" rel="noopener">source &#8599;</a>
+          </div>
+        </div>
+      </div>
+      <div class="gal-run" hidden>
+        <iframe src="about:blank" data-src="../../demos/model-testing/GLM-5.4/boat-on-the-docks.html" title="Boat on the Docks — live demo" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
+        <div class="gal-runhint">Runs sandboxed in this page — click inside to interact.</div>
+      </div>
+    </article>
+  </section>
+
+  <section class="gal-sec">
+    <div class="gal-sec-h"><span class="gal-sec-n">02</span><div class="gal-sec-t">How it was served</div><span class="gal-sec-rule"></span></div>
+    <dl class="gal-dl">
+      <dt>Provider</dt><dd>GLM Coding Plan</dd>
+      <dt>Harness</dt><dd>DeepSeek Harness</dd>
+      <dt>Model</dt><dd>glm-5.4</dd>
+    </dl>
+  </section>
+
+  <section class="gal-sec">
+    <div class="gal-sec-h"><span class="gal-sec-n">03</span><div class="gal-sec-t">The prompt</div><span class="gal-sec-rule"></span></div>
+    <div class="gal-sec-s">Prompt captured from DeepSeek Harness session <code>f7327b67-4d53-4b26-8d9c-1891ee8b0fb2</code>, 1 follow-up.</div>
+    <pre class="gal-prompt"># Boat on the Docks
+
+Create one complete, self-contained HTML file rendering **Boat on the Docks** as a photorealistic, real-time 3D miniature in daylight. Open on the fixed composition described below. Build the entire scene in code. Use the suggested dimensions as modelling targets and keep proportions, material scale and clearances consistent from every angle.
+
+## Furnish the scene
+
+Make the moored boat part of a small working fishing port. Frame its deck between a foreground net loft and a receding line of fish sheds, with a farther harbour arm visible through the opening beside the bow. Fill both sides of the waterline while keeping a clean patch of water for the boat&#x27;s reflection.
+
+Build all six groups below as part of the miniature. In the fixed opening shot, show the first five in overlapping foreground, middle-distance and background layers. Give each a recognisable silhouette. Use the last group to furnish the reverse side seen during the orbit. Place the dominant subject and the largest piece in each group before adding material effects. Have every group in place on the first fully rendered frame. Keep the named fittings, stock and loose objects physically present when seen from the side. If the build budget gets tight, simplify repeated meshes and instance stock while retaining the different silhouettes and occupied surfaces.
+
+- **Near quay corner.** Place a nesting stack of perforated fish boxes, a two-wheel box barrow, a coil of thick blue landing rope, a cast-iron bollard, and a fish-market tally board on a post. Make the top box partly loaded with slatted dividers. Park the barrow with its nose tucked beneath the stack and give the rope room to sag naturally around the bollard.
+
+- **Working deck.** Include a cork-lined net basket, a pear-shaped net float, a flat wooden mending shuttle, a tub of coiled groundline, and a weathered sorting board over a hatch. Group them around the seated crew member. Let a short piece of repaired mesh drape over the sorting board and keep all five pieces in the boat&#x27;s moving frame.
+
+- **Net loft and hoist.** Model a shallow loft with open double doors, a beam holding repair netting, a pulley block below the lintel, a bank of pegged float lines, and a low pallet of bundled net weights. Let one length of net hang in silhouette inside the doors. Align the pallet with the existing crane&#x27;s landing area and keep it off the boat&#x27;s fender side.
+
+- **Fish sheds behind the crane.** Build two adjoining pitched sheds of different heights, a raised loading sill, a sliding corrugated door on its rail, a row of roof vents, and a ledger desk in the near doorway. Stagger the shed roofs to suggest the rest of the quay. Put a stack of empty fish-box lids against the sill and show depth through the doorway.
+
+- **Harbour arm and distant bank.** Show a short stone breakwater, a low navigation beacon, a pier ladder, three stepped waterfront house fronts, and a slipway running under the same harbour water. Use softer colours and simple roofs at the far bank. The slipway and arm must share the original water object with the fishing boat, with no seam across the intervening harbour.
+
+- **Back edge of the quay.** Include a bait-locker row with vented doors, a hose wheel fixed to a post, a folded landing net on a peg, a cast drain cover, and a bicycle leaning on the loft wall. Connect the hose through a fixed stopcock and lead the drain into the quay masonry. Reveal the backs of the open loft doors and the bicycle on the landside orbit.
+
+**Evidence of use.** Add a stationary dockhand in rolled sleeves at the loft sill reading the box tally. Put one damp box on the barrow and drier stacked ones under the shed eave. Carry the same faded paint stripe across those boxes so the trip from deck to sorting shed reads as one job. Ground any supporting figures or parked equipment at their actual contact points. Keep additional activity within the original closed loop.
+
+## Fixed camera and composition
+
+Look down from just above the wheelhouse of a small inshore fishing boat moored parallel to a stone quay. Frame the vessel on a diagonal, bow in open water at lower left, stern under a yellow dock crane at upper right. Leave the near gunwale low enough to see the working deck and a crew member mending a net.
+
+Use an orthographic lens approximately 30° above the water. Keep the full hull inside the outline of the harbour slice and leave open water in front of the bow. Give the terrain or street slice a readable cut edge. Preserve a narrow border outside the populated site. Compose for 16:9 and preserve the full shot when the window is resized.
+
+Use a roughly 9 m working boat against a raised quay. Give the bow open space and set the crane base back from the stern. Moor through fore and aft fairleads to fixed bollards. A ladder down the quay, a pale band at high water and a lower darker masonry course should establish the relative heights without labels. Keep the net-mender visible over the gunwale.
+
+Keep parallel edges parallel. Fit the orthographic vertical span from the projected bounds of the complete slice at the specified elevation. Save the resulting span, target and camera quaternion as the reset pose. Compose the full 16:9 picture first. On a narrow screen reserve the missing aspect space outside the populated 16:9 composition. Keep the same sightline, contact points and cut edges visible.
+
+Fit the populated footprint close to the opening frame, roughly 82–90% of its limiting dimension at 16:9, with a narrow border outside the set. Hold the prescribed camera angle and the subject’s apparent size. Bring adjacent scenery inward, step down tall foreground props, or place the next bay through a real opening if all the stock initially forces a wider lens. Reserve clear space for the specified action, sightline and paths. Group the perimeter stock at multiple heights. Shape the ground in steps and connect the foreground to its wider setting with the named path, structure or terrain. Let distant forms overlap while keeping a gap behind the main moving silhouette. Use daylight and smaller object scale to keep the far layer subordinate. Use instanced meshes and varied profiles for repeated stock while preserving the six distinct groups.
+
+## Geometry, supports and surroundings
+
+Loft the hull through unequal ribs with a flared bow and a flatter stern. Add rounded rubbing strakes, netting with weighted edges, a spool with distinct cheeks, two compressed tyre fenders and mooring lines led through real fairleads. Break the painted hull finish at the waterline and where crates would rub it.
+
+Use a clipped planar reflection or a reflected procedural scene for the quay, cabin and fenders. Distort the reflection coordinates from the same wave gradients that supply the surface normals. Keep all visible liquid in one fixed, connected mesh or volume. Put surface effects on that object and keep its boundary sealed against the enclosing geometry, with zero visible gaps at the edges or across the water itself.
+
+Fit the two tyre fenders to attachment points and compress their profiles between stone and hull. Use separate port and starboard rail curves traced from the lofted hull. Close the deck at the bulwarks, fit a hatch coaming and run scuppers outboard. Position the seated crew member and net in the boat&#x27;s frame so they ride the same roll.
+
+## Materials and surface detail
+
+Peel hull paint along the rub rail, keep rust streaks under fittings and reserve darker rough rope fibres for the shaded underside of the lines. Vary masonry joints along the quay. Model the largest net cells and weights near the hands, then fade fine twine into a filtered pattern on the working deck.
+
+Keep separate the colour transmitted through the water, what the surface reflects and the light that is blocked by nearby scenery. Use a fixed coordinate frame for the large-scale water shape. Estimate local depth from the actual submerged support geometry. Increase absorption with path length, blend reflections with the viewing angle and keep the reflected horizon consistent with the main shot. Check a shallow or obstructed patch alongside open water to verify that the surface still meets objects through full wave displacement and that a reflection can be interrupted by real geometry. For the air-to-water interface, an index near 1.33 gives roughly 2% reflection head-on and a much stronger sky reflection near grazing incidence. Let this angle response and local depth determine the final balance.
+
+## Water and its boundaries
+
+Use one fixed harbour-water object beneath the quay, fenders and boat footprint. Give it enough overlap to survive the troughs. Use the opaque hull and its actual waterline to mask water inside the boat. Distort the reflection from the surface slope at the same sample used for shading, then occlude it with current hull and quay geometry. Follow the near gunwale in the reflection at crest and trough. No line of background should show at either contact.
+
+## Daylight and reflections
+
+At 9 a.m. the sun catches the wheelhouse roof from the quay side. Let the cabin windows reflect a broad sky shape while still revealing the seat. Use green-blue reflected light beneath the hull overhang. Keep the map of damp patches fixed in the timber grain.
+
+Reflect the real cabin, crane and fenders in the water. A railing may leave the screen during the orbit and still belong in its reflection. Keep the sun glint narrow on small slopes and carry a little green bounce onto the hull under the rubbing strake.
+
+Work in linear light. Give the sun a finite angular size and use the stated openings, roof or outdoor sky to shape the daylight. Where direct sun is specified, let shadow edges sharpen near their caster and widen with distance. Use restrained contact darkening only at real joins. Match the generated outside world in reflections to the direction and colour of the actual daylight. Lock exposure and white balance for the full loop and orbit, then tone-map once for display.
+
+## Motion, contacts and timing
+
+Use one fixed, connected harbour surface extending beneath the quay and through the hull footprint. Animate two low periodic swells over 12 seconds. Sample that same height field at bow, stern and beam to derive heave, pitch and roll. Keep the quay fastenings fixed and recalculate slack line curves to the moving cleats.
+
+For the 12 s sea state combine waves with periods of 12 and 6 s and different directions. Use average bow/stern/beam samples for heave and finite differences over the actual sample spacing for pitch and roll. Start with centimetres of displacement. Recompute fender and rope endpoints after applying the hull transform. Adjust swell until both side lines retain slack and hull plating clears stone.
+
+Give the seated crew member one small 12 s mending gesture. Pin one knot to the holding hand, pass a short loop through it with the other, then return both hands to the first pose. Evaluate these contacts in deck space before applying boat motion.
+
+Evaluate the water under the hull&#x27;s fore, aft, port and starboard sample points in the same world coordinate system used by the surface shader. Fit a local water plane or compute pitch and roll from those height differences and known baselines. Apply heave and small rotations around a point near the waterline. Re-evaluate moving rope ends in the new pose and solve a slack curve to the stone-side bollards. Bound the full hull and wheelhouse movement against the quay face, ladder and crane as well as the two tyre fenders.
+
+Use a single deterministic elapsed-time source. Evaluate the action with u = (elapsed modulo 12) / 12. Bind transforms, deformation, material phase and event timing to that value. Evaluate each pose directly or replay a precomputed periodic solution. Pausing or throttling the tab must not introduce integration drift. At the wrap, match both pose and velocity, including child transforms and shader normals. An endpoint reached at nonzero speed continues into the next frame without an extra hold.
+
+## Three frames to design around
+
+- 0 s — show water beneath the bow, a small sag in each line and both moorings attached to fairleads.
+- Near a crest — reveal the darker hull paint momentarily submerged and the near fender compressed against the quay.
+- Near a trough — recover part of the waterline stripe while the mooring still has slack at the fixed bollard.
+
+## Camera, cinematic mode and controls
+
+The seaward orbit should separate the fenders in silhouette. On the quay side keep the camera above the crane base and outside the jib, exposing the line attachments and a view down into the cockpit. The horizon and masonry remain level as the boat rolls.
+
+Start playback immediately in the saved fixed view. Hold the camera perfectly still until a deliberate camera input. **C / Cinematic** starts a slow 360° orbit around the entire miniature, taking exactly 24 seconds, or two 12-second action loops. Use a stable up vector and a camera phase independent of the wrapped action phase. Keep the complete moving envelope in frame. Start the orbit from the current view with smooth easing, and restore the exact saved composition when Cinematic is switched off.
+
+A deliberate drag or scroll enters manual inspection. Orbit about the same subject and clamp zoom before the near plane cuts the foreground. Return to a steady view on release. **Space** pauses or resumes scene and cinematic time together. **R / Reset View** restores time zero, the opening lens, the saved pose and fixed-camera playback. Place the orbit outside the full terrain footprint, with a small elevation change if a foreground structure would otherwise hide the subject for an entire quadrant. Keep physical occlusion for ordinary passes behind posts or scenery. Anchor the horizon to the world.
+
+Put small **CINEMATIC** and **RESET VIEW** controls in the lower right, with keyboard equivalents and a discreet “Click for sound” hint. Fade the controls after about ten seconds of inactivity and wake them on pointer movement or keyboard focus. Keep the title in the browser tab and the picture clear of captions. Let only actual buttons consume pointer events.
+
+## Original sound
+
+Use an original unhurried melody over water laps and a muffled dock ambience. Put one rubber fender squeak near maximum compression and a low rope creak on increasing tension. Synthesize the cues from the shared swell phase and keep the moored engine quiet.
+
+Generate the score, ambience and effects with Web Audio oscillators, filtered seeded noise and shaped gain envelopes. Start or resume the AudioContext on the first click or tap and join the current scene phase. Place local action cues at the part making the sound and use the rendered camera orientation for stereo position. Fit the complete musical phrase into the 12 s action loop using whole bars. Repeat that score twice during each cinematic circuit. Crossfade noise beds at their boundary. Pause or reset the audio transport with the scene, allow a short gain ramp to prevent clicks, and do not create a second set of voices after a reset. Log sound activation and timestamped action cues once per actual event, never once per animation frame.
+
+## Rendered checks
+
+**Opening-frame check.** In the opening still identify the boat, hanging repair net and stepped shed roofs. At full size trace the landing route from deck to crane to box barrow. On the landside orbit check that the breakwater&#x27;s reflection joins the same water under the bow.
+
+Capture the fixed opening frame with the interface faded, before using zoom or Cinematic. At a 480 × 270 thumbnail, identify the subject and the two supporting shapes named in the check above. At 1280 × 720 verify that at least three specified objects from each of the first five groups can be picked out in that same shot. During the orbit, check all five items in each of the six groups, their contact with the set, and their clearance from the animated subject. If an area reads as bare flooring, a blank wall or a closed box when its furnishings should be visible, re-stage the pieces, open the shelving or improve the daylight, then render and inspect the fixed shot again.
+
+At the lowest trough the near fender should still sit between hull and stone. At the highest crest the water must meet the hull continuously. A bright reflection from the cabin should break up in the swell while a stripe painted on the cabin stays sharp.
+
+Freeze at maximum roll toward the quay and maximum roll away. Check uninterrupted water against the bow, line exits through both fairleads and the compressed tyre profiles. Look beneath the bow-quarter silhouette for reflected cabin colour. Follow the seated person&#x27;s hips and net weights to confirm they ride the deck without sliding.
+
+You must test the actual rendered HTML in **local headed Chromium**, using browser MCP or Playwright with a visible browser. Open the file directly from disk. Disable network access before reload and watch for page errors, missing resources, shader compile failures and WebGL errors. Wait for a painted frame. Inspect the composition at 1280 × 720 and at a portrait size such as 390 × 844. Verify the original shot stays still while the subject moves, all important shapes fit, and a foreground control never obscures the action after fading.
+
+Inspect the three reference states above and watch a complete 12 s action cycle. Compare fixed-camera renders at 0 and 12 s under identical conditions, then inspect one frame on either side of the seam to catch a repeated frame, velocity jump or flickering surface. A paused test clock may expose exact times to the browser tools. Run **Cinematic** for its full 24 s circuit, inspect the back quarter and check that it passes the starting azimuth once. Exercise pause/resume, a manual inspection, Cinematic exit and Reset View. After the first click, check event logs against the visible actions and make sure a second click does not start a duplicate soundtrack. Correct visible failures and repeat the affected check. Claim only checks actually observed.
+
+## Single-file HTML delivery
+
+Draw everything in code, including reflections, environment, textures, markings, geometry, light and sound. You may use any rendering library or native browser graphics API, with the complete runtime, shaders, styles and dependencies embedded in the delivered HTML. Generate all visual and audio assets at runtime from code. Exclude CDNs, URL imports, network fetches, downloaded fonts and prebuilt images, HDRIs, models or recordings, including base64 copies. Keep procedurally generated detail repeatable with a fixed seed. Render at antialiased display resolution with a full-window canvas. Keep materials continuous on resize and exclude pixelation, dithering filters, watermarks and postprocessing that obscures the miniature.
+
+Deliver only the complete, offline HTML source beginning with `&lt;!doctype html&gt;` and ending with `&lt;/html&gt;`, with zero startup console errors.</pre>
+  </section>
+
+  <footer>
+    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery.html">model testing gallery</a></div>
+    <div class="gal-f2">Sources and prompts: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
+  </footer>
+
+</div>
+<script>
+document.querySelectorAll('[data-run]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var art = btn.closest('.gal-res');
+    var box = art.querySelector('.gal-run');
+    var fr = box.querySelector('iframe');
+    if (box.hidden) {
+      fr.src = fr.getAttribute('data-src');
+      box.hidden = false;
+      btn.textContent = 'stop';
+      btn.classList.add('on');
+    } else {
+      fr.src = 'about:blank';
+      box.hidden = true;
+      btn.textContent = 'run in this page';
+      btn.classList.remove('on');
+    }
+  });
+});
+</script>
+</main>
+</body>
+</html>

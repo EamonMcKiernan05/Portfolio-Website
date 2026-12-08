@@ -1,0 +1,1763 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Library — a reading room miniature</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#cfd3d8;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#2b2724}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl.dragging{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;transition:opacity 1s ease}
+#ui.idle{opacity:0}
+#ui.hidden{display:none}
+#controls{position:absolute;right:clamp(12px,2.4vw,40px);bottom:clamp(14px,3vh,40px);display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.btn{pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:8px 12px;border-radius:8px;border:1px solid rgba(43,39,36,.22);background:rgba(250,246,238,.78);color:#2b2724;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .25s,color .6s,border-color .6s,transform .15s;white-space:nowrap}
+.btn:hover{background:rgba(255,252,247,.95)}
+.btn:active{transform:translateY(1px)}
+.btn.on{background:#2b2724;color:#f6f1e8;border-color:#2b2724}
+.btn.small{padding:6px 9px;font-size:10px}
+#sound{position:absolute;right:clamp(12px,2.4vw,40px);bottom:calc(clamp(14px,3vh,40px) + 44px);display:flex;gap:8px;align-items:center;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:rgba(43,39,36,.62);text-shadow:0 1px 0 rgba(255,255,255,.35);pointer-events:none}
+#soundHint{transition:opacity .8s}
+#soundHint.wake{opacity:0}
+#paused{position:absolute;left:50%;top:clamp(14px,3vh,36px);transform:translateX(-50%);font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:#b4531f;opacity:0;transition:opacity .25s}
+#paused.show{opacity:1}
+#fallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#2b2724;font-size:15px;letter-spacing:.04em;background:#cfd3d8;text-align:center;padding:24px}
+#fallback[hidden]{display:none}
+@media (max-width:720px){#controls{gap:6px}.btn{padding:7px 10px;font-size:10px}#sound{bottom:calc(clamp(14px,3vh,40px) + 40px);font-size:9.5px}}
+</style>
+</head>
+<body>
+<!--
+  Library · a reading room miniature — self-contained WebGL2 scene (no external requests, no build step, everything generated in code).
+  Verification notes (headed Chromium, Playwright over file:// with every http(s) route blocked; the browser was shared with up to three other
+  WebGL pages from parallel sessions during the runs, so timings below are contended):
+  · startup: 0 console errors, 0 warnings, 0 external requests; ~90k vertices / ~92k triangles (571 parquet bricks, ~1.3k shelf and trolley books);
+    scene build ≈ 0.9 s unloaded (13–78 s observed under contention); 1–8 fps observed while the other pages rendered
+  · fixed view (az 38°, el 33°, orthographic, fitted to the projected bounds of the plinth slice, vertical fill 86 %): inspected at 1280×720,
+    480×270 thumbnail (trolley in its sunlit lane, catalogue, window, arch and bay identifiable; press and open drawer small), 390×844 portrait
+    (full 16:9 composition preserved, missing aspect outside the set); camera held (az/el/zoom constant) while the scene time advanced
+  · hero loop: θ = 0° at 0 s, 62° at 5 s, back to 0° by 9.4 s; frames at 9.983 s, 0 s and 0.017 s are pixel-identical (0 differing pixels);
+    the wedge of air between the lifted board and the cream block is visible from the fixed angle and from the south at 12° elevation;
+    the board's inner face carries the same marbled stock as the fan and the offcut; hinge friction velocity profile smooth and zero at both ends
+  · cinematic: azimuth 38° → 398° over exactly 20 s of orbit time with a soft start (7.5° in the first second against 18.85°/s steady),
+    elevation held at 33°; rear quarters at 128°/218°/308° inspected (walls fade to an 8 % ghost, daylight occlusion unchanged; bookcase back,
+    catalogue back, radiator, framed plan and bag visible); switching off eases back to 38°/33°, zoom 1
+  · manual: drag orbits about the subject (cine off), wheel zoom clamped to 0.6–6, elevation eases back to 33° on release; Reset View → t 0,
+    38°/33°, zoom 1, fixed playback, 0 live audio voices
+  · audio: context running after the first click, ambience and music start logged once, a second click adds no second unlock; pause → gain 0
+    (analyser rms 0.000) with the scene clock held, resume → rms ≈ 0.02; cover_contact logged once per loop at scene t = 9.40 with the book
+    position and the camera-derived pan; scheduler resync after reset with no duplicate voices
+  · UNVERIFIED: listening to the mix; pinch zoom on real touch hardware; frame rate on an unloaded machine
+-->
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div id="controls">
+    <button id="cine" class="btn" title="Cinematic orbit — one turn per 20 s (C)" aria-pressed="false">Cinematic</button>
+    <button id="reset" class="btn" title="Return to the opening shot (R)">Reset View</button>
+    <button id="mute" class="btn small" title="Mute (M)" style="display:none">Mute</button>
+  </div>
+  <div id="sound"><span id="soundHint">Click for sound</span></div>
+  <div id="paused">Paused</div>
+</div>
+<div id="fallback" hidden>WebGL 2 is not available in this browser.</div>
+<script>
+// ===========================================================================
+// Library — a reading room miniature. Self-contained WebGL2, everything generated in code.
+// World frame: x east (along the back wall), y up, z south (toward the viewer). Back wall on z = 0, side wall on x = 0.
+// ===========================================================================
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+if (!gl) { $('#fallback').hidden = false; $('#ui').style.display = 'none'; return; }
+
+// ---------------------------------------------------------------- math
+const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const saturate = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const smoothstep = (a, b, x) => { const t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const easeInOut = t => { t = saturate(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const mix = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lin = c => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];  // sRGB-ish → linear
+const mulc = (c, s) => [c[0] * s, c[1] * s, c[2] * s];
+const lerpAngle = (a, b, t) => { let d = (b - a) % TAU; if (d > PI) d -= TAU; if (d < -PI) d += TAU; return a + d * t; };
+// rotate a vector about the y axis (positive = from +z toward +x)
+const rotY = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c]; };
+const rotX = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c]; };
+const rotZ = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]; };
+
+function m4ortho(l, r, b, t, n, f) { return new Float32Array([2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -2 / (f - n), 0, -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1]); }
+function m4mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function m4lookAt(eye, target, up) { const f = norm(sub(target, eye)); let s = cross(f, up); if (len(s) < 1e-6) s = cross(f, [1, 0, 0]); s = norm(s); const u = cross(s, f); return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]); }
+function projectNdc(p, vp) { const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13], w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15]; return [x / w, y / w]; }
+
+// ---------------------------------------------------------------- deterministic randomness
+function mulberry32(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(20261208);
+function hash2i(x, y) { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0; h = (h ^ (h >>> 13)) | 0; h = Math.imul(h, 1274126177); h = (h ^ (h >>> 16)) >>> 0; return h / 4294967296; }
+function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy; const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); const a = hash2i(ix, iy), b = hash2i(ix + 1, iy), c = hash2i(ix, iy + 1), d = hash2i(ix + 1, iy + 1); return mix(mix(a, b, sx), mix(c, d, sx), sy); }
+function fbm(x, y) { return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 3.7) * 0.15; }
+// dull cloth colours for the shelf stock (sRGB), seeded
+const CLOTH = [[0.33, 0.36, 0.30], [0.42, 0.22, 0.19], [0.22, 0.30, 0.36], [0.52, 0.44, 0.30], [0.30, 0.22, 0.34], [0.25, 0.36, 0.30], [0.55, 0.33, 0.22], [0.36, 0.40, 0.46], [0.60, 0.54, 0.42], [0.20, 0.26, 0.30], [0.46, 0.30, 0.26], [0.28, 0.34, 0.24]];
+const pickCloth = (r, age) => { const c = CLOTH[Math.floor(r() * CLOTH.length)]; const k = 0.82 + 0.3 * r() - 0.18 * age; return lin([saturate(c[0] * k), saturate(c[1] * k), saturate(c[2] * k)]); };
+
+// ---------------------------------------------------------------- GL helpers
+function compileShader(type, src, name) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const info = gl.getShaderInfoLog(sh); const lines = info.split('\n');
+    console.error('[shader] ' + name + ' failed:\n' + info);
+    const m = /ERROR:\s*\d+:(\d+)/.exec(info); if (m) { const ln = +m[1]; console.error('[shader] ' + name + ' line ' + ln + ': ' + src.split('\n')[ln - 1]); }
+    throw new Error('shader compile failed: ' + name + ' ' + lines[0]);
+  }
+  return sh;
+}
+function makeProgram(vsSrc, fsSrc, name) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc, name + '.vs'));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc, name + '.fs'));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { const info = gl.getProgramInfoLog(p); console.error('[program] ' + name + ' link failed: ' + info); throw new Error('link failed ' + name); }
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const nm = info.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, info.name); }
+  p.u = u; p.name = name; return p;
+}
+function makeTex(w, h, ifmt, fmt, type, filter) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.LINEAR || filter === gl.NEAREST ? filter : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function log(...a) { console.log('[library]', ...a); }
+
+// ---------------------------------------------------------------- 2D polygon toolkit (x,z plane)
+function signedArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
+function ensureCCW(p) { return signedArea(p) < 0 ? p.slice().reverse() : p; }
+function pointInTri(p, a, b, c) {
+  const d1 = (p[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[1] - b[1]);
+  const d2 = (p[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (p[1] - c[1]);
+  const d3 = (p[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[1] - a[1]);
+  const hasNeg = (d1 < -1e-7) || (d2 < -1e-7) || (d3 < -1e-7), hasPos = (d1 > 1e-7) || (d2 > 1e-7) || (d3 > 1e-7);
+  return !(hasNeg && hasPos) && (Math.abs(d1) > 1e-7 || Math.abs(d2) > 1e-7 || Math.abs(d3) > 1e-7);
+}
+function triangulate(pts) {
+  const n = pts.length; if (n < 3) return [];
+  const idx = []; for (let i = 0; i < n; i++) idx.push(i);
+  const tris = []; let guard = 0;
+  const cr2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  while (idx.length > 3 && guard++ < 200000) {
+    let found = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+      const a = pts[ia], b = pts[ib], c = pts[ic];
+      if (cr2(a, b, c) <= 1e-9) continue;
+      let inside = false;
+      for (let k = 0; k < idx.length; k++) { const j = idx[k]; if (j === ia || j === ib || j === ic) continue; const p = pts[j]; if (Math.abs(p[0] - a[0]) < 1e-9 && Math.abs(p[1] - a[1]) < 1e-9) continue; if (Math.abs(p[0] - b[0]) < 1e-9 && Math.abs(p[1] - b[1]) < 1e-9) continue; if (Math.abs(p[0] - c[0]) < 1e-9 && Math.abs(p[1] - c[1]) < 1e-9) continue; if (pointInTri(p, a, b, c)) { inside = true; break; } }
+      if (inside) continue;
+      tris.push([ia, ib, ic]); idx.splice(i, 1); found = true; break;
+    }
+    if (!found) { let best = 0, bv = Infinity; for (let i = 0; i < idx.length; i++) { const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length]; const v = Math.abs(cr2(pts[ia], pts[ib], pts[ic])); if (v < bv) { bv = v; best = i; } } idx.splice(best, 1); }
+  }
+  if (idx.length === 3 && cr2(pts[idx[0]], pts[idx[1]], pts[idx[2]]) > 0) tris.push([idx[0], idx[1], idx[2]]);
+  return tris;
+}
+function clipHalfPlane(p, fn) {  // keep points where fn(p) >= 0
+  const out = []; const n = p.length;
+  for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; const da = fn(a), db = fn(b);
+    if (da >= 0) out.push(a);
+    if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }
+  return out;
+}
+function bridgeHole(outer, hole) {  // both CCW; returns a simple polygon with the hole stitched in
+  outer = ensureCCW(outer); hole = ensureCCW(hole);
+  let mi = 0; for (let i = 1; i < hole.length; i++) if (hole[i][1] > hole[mi][1] + 1e-9 || (Math.abs(hole[i][1] - hole[mi][1]) <= 1e-9 && hole[i][0] > hole[mi][0])) mi = i;
+  const M = hole[mi];
+  let ki = 0, kd = Infinity;
+  for (let i = 0; i < outer.length; i++) { const o = outer[i]; if (o[1] < M[1]) continue; const d = (o[0] - M[0]) ** 2 + (o[1] - M[1]) ** 2; if (d < kd) { kd = d; ki = i; } }
+  const out = [];
+  for (let i = 0; i < outer.length; i++) out.push(outer[(ki + i) % outer.length]);
+  out.push(outer[ki].slice(), M.slice());
+  const n = hole.length;
+  for (let i = 1; i < n; i++) { const j = ((mi - i) % n + n) % n; out.push(hole[j].slice()); }
+  out.push(M.slice());
+  return out;
+}
+function rectPoly(x0, y0, x1, y1) { return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
+function archPoly(cx, y0, halfW, ySpring, segs) {  // rectangle with a semicircular top (CCW), in (u, y)
+  const p = [[cx - halfW, y0], [cx + halfW, y0], [cx + halfW, ySpring]];
+  for (let i = 1; i < segs; i++) { const a = i / segs * PI; p.push([cx + halfW * Math.cos(a), ySpring + halfW * Math.sin(a)]); }
+  p.push([cx - halfW, ySpring]); return p;
+}
+
+// ---------------------------------------------------------------- mesh builder (interleaved: pos3 nrm3 col3 uv2 occ1)
+const STRIDE = 12;
+class MB {
+  constructor() { this.v = []; this.groups = new Map(); }
+  V(p, n, c, uv, occ) { const i = this.v.length / STRIDE; this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], uv[0], uv[1], occ === undefined ? 1 : occ); return i; }
+  face(g, a, b, c) { let arr = this.groups.get(g); if (!arr) { arr = []; this.groups.set(g, arr); } arr.push(a, b, c); }
+  tri(g, a, b, c, n, col, uvs, occ) { n = n || norm(cross(sub(b, a), sub(c, a))); this.face(g, this.V(a, n, col, uvs ? uvs[0] : [0, 0], occ), this.V(b, n, col, uvs ? uvs[1] : [0, 0], occ), this.V(c, n, col, uvs ? uvs[2] : [0, 0], occ)); }
+  quad(g, a, b, c, d, n, col, uvs, occ) { n = n || norm(cross(sub(b, a), sub(c, a))); const i0 = this.V(a, n, col, uvs ? uvs[0] : [0, 0], occ), i1 = this.V(b, n, col, uvs ? uvs[1] : [0, 0], occ), i2 = this.V(c, n, col, uvs ? uvs[2] : [0, 0], occ), i3 = this.V(d, n, col, uvs ? uvs[3] : [0, 0], occ); this.face(g, i0, i1, i2); this.face(g, i0, i2, i3); }
+  // quad whose winding is forced to agree with the wanted normal N
+  quadN(g, a, b, c, d, N, col, uvs, occ) { const nn = cross(sub(b, a), sub(c, a)); if (dot(nn, N) < 0) { const u2 = uvs ? [uvs[3], uvs[2], uvs[1], uvs[0]] : undefined; this.quad(g, d, c, b, a, N, col, u2, occ); } else this.quad(g, a, b, c, d, N, col, uvs, occ); }
+  build() {
+    const data = new Float32Array(this.v); const groups = []; let total = 0; const idx = [];
+    for (const [name, arr] of this.groups) { groups.push({ name, start: total, count: arr.length }); for (let i = 0; i < arr.length; i++) idx.push(arr[i]); total += arr.length; }
+    return { data, indices: new Uint32Array(idx), groups };
+  }
+}
+// ---- primitives. Groups: pass a string or {top, side, bottom} for per-face materials.
+function grpNames(g) { if (typeof g === 'string') return { top: g, side: g, bottom: g }; return { top: g.top || g.side, side: g.side, bottom: g.bottom || g.side }; }
+// axis-aligned or y-rotated box, UVs in metres on every face (top: (x,z), sides: (along, y))
+function box(mb, g, cx, cz, w, d, y0, y1, col, rotY, top, bottom, uvS, occ) {
+  rotY = rotY || 0; uvS = uvS || 1; const G = grpNames(g); const c = Math.cos(rotY), s = Math.sin(rotY);
+  const P = (x, z) => [cx + x * c + z * s, 0, cz - x * s + z * c];
+  const hw = w / 2, hd = d / 2;
+  const corners = [P(-hw, -hd), P(hw, -hd), P(hw, hd), P(-hw, hd)];
+  const nrm = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]].map(v => [v[0] * c + v[2] * s, 0, -v[0] * s + v[2] * c]);
+  const widths = [w, d, w, d];
+  for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4]; const wdt = widths[i];
+    mb.quad(G.side, [a[0], y0, a[2]], [a[0], y1, a[2]], [b[0], y1, b[2]], [b[0], y0, b[2]], nrm[i], col, [[0, y0 * uvS], [0, y1 * uvS], [wdt * uvS, y1 * uvS], [wdt * uvS, y0 * uvS]], occ); }
+  if (top !== false) mb.quad(G.top, [corners[3][0], y1, corners[3][2]], [corners[2][0], y1, corners[2][2]], [corners[1][0], y1, corners[1][2]], [corners[0][0], y1, corners[0][2]], [0, 1, 0], Array.isArray(top) ? top : col, [[-hw * uvS, hd * uvS], [hw * uvS, hd * uvS], [hw * uvS, -hd * uvS], [-hw * uvS, -hd * uvS]], occ);
+  if (bottom) mb.quad(G.bottom, [corners[0][0], y0, corners[0][2]], [corners[1][0], y0, corners[1][2]], [corners[2][0], y0, corners[2][2]], [corners[3][0], y0, corners[3][2]], [0, -1, 0], Array.isArray(bottom) ? bottom : col, [[-hw * uvS, -hd * uvS], [hw * uvS, -hd * uvS], [hw * uvS, hd * uvS], [-hw * uvS, hd * uvS]], occ);
+}
+// box in an arbitrary local frame: origin o, axes ux, uy, uz (unit), half extents (hx, hy, hz)
+function boxFrame(mb, g, o, ux, uy, uz, hx, hy, hz, col, top, bottom, uvS) {
+  const G = grpNames(g); uvS = uvS || 1;
+  const C = (i, j, k) => add(o, add(add(scale(ux, i * hx), scale(uy, j * hy)), scale(uz, k * hz)));
+  const face = (gname, a, b, c, d, n, uvs) => mb.quad(gname, a, b, c, d, n, col, uvs);
+  face(G.side, C(-1, -1, -1), C(-1, 1, -1), C(1, 1, -1), C(1, -1, -1), scale(uz, -1), [[-hx * uvS, -hy * uvS], [-hx * uvS, hy * uvS], [hx * uvS, hy * uvS], [hx * uvS, -hy * uvS]]);
+  face(G.side, C(1, -1, -1), C(1, 1, -1), C(1, 1, 1), C(1, -1, 1), ux, [[-hz * uvS, -hy * uvS], [-hz * uvS, hy * uvS], [hz * uvS, hy * uvS], [hz * uvS, -hy * uvS]]);
+  face(G.side, C(1, -1, 1), C(1, 1, 1), C(-1, 1, 1), C(-1, -1, 1), uz, [[-hx * uvS, -hy * uvS], [-hx * uvS, hy * uvS], [hx * uvS, hy * uvS], [hx * uvS, -hy * uvS]]);
+  face(G.side, C(-1, -1, 1), C(-1, 1, 1), C(-1, 1, -1), C(-1, -1, -1), scale(ux, -1), [[-hz * uvS, -hy * uvS], [-hz * uvS, hy * uvS], [hz * uvS, hy * uvS], [hz * uvS, -hy * uvS]]);
+  if (top !== false) face(G.top, C(-1, 1, 1), C(1, 1, 1), C(1, 1, -1), C(-1, 1, -1), uy, [[-hx * uvS, hz * uvS], [hx * uvS, hz * uvS], [hx * uvS, -hz * uvS], [-hx * uvS, -hz * uvS]]);
+  if (bottom) face(G.bottom, C(-1, -1, -1), C(1, -1, -1), C(1, -1, 1), C(-1, -1, 1), scale(uy, -1), [[-hx * uvS, -hz * uvS], [hx * uvS, -hz * uvS], [hx * uvS, hz * uvS], [-hx * uvS, hz * uvS]]);
+}
+function slab(mb, g, x0, z0, x1, z1, y0, y1, col, top, bottom, uvS) { box(mb, g, (x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), Math.abs(z1 - z0), y0, y1, col, 0, top, bottom, uvS || 1); }
+function rectCap(mb, g, x0, z0, x1, z1, y, col, uvS, occ) { uvS = uvS || 1; mb.quad(g, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], col, [[x0 * uvS, z0 * uvS], [x1 * uvS, z0 * uvS], [x1 * uvS, z1 * uvS], [x0 * uvS, z1 * uvS]], occ); }
+function cyl(mb, g, cx, cz, y0, y1, r0, r1, segs, col, capTop, capBottom, uvS, occ) {
+  uvS = uvS || 1;
+  for (let i = 0; i < segs; i++) { const a0 = i / segs * TAU, a1 = (i + 1) / segs * TAU;
+    const p0 = [cx + Math.cos(a0) * r0, y0, cz + Math.sin(a0) * r0], p1 = [cx + Math.cos(a1) * r0, y0, cz + Math.sin(a1) * r0];
+    const q1 = [cx + Math.cos(a1) * r1, y1, cz + Math.sin(a1) * r1], q0 = [cx + Math.cos(a0) * r1, y1, cz + Math.sin(a0) * r1];
+    const nn = norm([Math.cos((a0 + a1) / 2) * (y1 - y0), (r0 - r1), Math.sin((a0 + a1) / 2) * (y1 - y0)]);
+    const u0 = a0 * Math.max(r0, r1), u1 = a1 * Math.max(r0, r1); mb.quad(g, p0, q0, q1, p1, nn, col, [[u0 * uvS, y0 * uvS], [u0 * uvS, y1 * uvS], [u1 * uvS, y1 * uvS], [u1 * uvS, y0 * uvS]], occ); }
+  if (capTop && r1 > 1e-4) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r1, cz + Math.sin(a) * r1]); } capUp(mb, g, ring, triangulate(ring), y1, col, null, occ); }
+  if (capBottom && r0 > 1e-4) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * r0, cz + Math.sin(a) * r0]); } const tris = triangulate(ring); for (const t of tris) { const a = ring[t[0]], b = ring[t[1]], c = ring[t[2]]; mb.tri(g, [a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y0, c[1]], [0, -1, 0], col, null, occ); } }
+}
+function capUp(mb, g, pts, tris, y, col, uvFn, occ) {  // upward-facing triangulated cap from a CCW (x,z) polygon — reversed so the winding faces +y
+  const up = [0, 1, 0]; for (const t of tris) { const a = pts[t[0]], b = pts[t[1]], c = pts[t[2]]; const uv = uvFn || (q => [q[0], q[1]]);
+    mb.tri(g, [a[0], y, a[1]], [c[0], y, c[1]], [b[0], y, b[1]], up, col, [uv(a), uv(c), uv(b)], occ); }
+}
+// vertical wall from a 2D polygon in (u, y) placed on a plane: axis 'x' (plane z = zc, u runs along x, faces +z) or 'z' (plane x = xc, u runs along z, faces +x).
+// The polygon may contain a stitched hole (bridgeHole). Thickness t extrudes toward the back (−normal). Front/back faces + the inner reveal faces of the holes.
+function wallSlab(mb, g, axis, at, poly, t, col, uvS, backCol) {
+  uvS = uvS || 1; const G = grpNames(g);
+  const tris = triangulate(poly);
+  const P = (u, y, back) => axis === 'x' ? [u, y, at - (back ? t : 0)] : [at - (back ? t : 0), y, u];
+  const nF = axis === 'x' ? [0, 0, 1] : [1, 0, 0];
+  for (const tr of tris) { const a = poly[tr[0]], b = poly[tr[1]], c = poly[tr[2]];
+    if (signedArea([a, b, c]) < 0) continue;
+    const A = P(a[0], a[1]), B = P(b[0], b[1]), C = P(c[0], c[1]), A2 = P(a[0], a[1], 1), B2 = P(b[0], b[1], 1), C2 = P(c[0], c[1], 1);
+    const ua = [a[0] * uvS, a[1] * uvS], ub = [b[0] * uvS, b[1] * uvS], uc = [c[0] * uvS, c[1] * uvS];
+    if (axis === 'x') { mb.tri(G.top, A, B, C, nF, col, [ua, ub, uc]); mb.tri(G.bottom, C2, B2, A2, scale(nF, -1), backCol || col, [uc, ub, ua]); }
+    else { mb.tri(G.top, A, C, B, nF, col, [ua, uc, ub]); mb.tri(G.bottom, C2, B2, A2, scale(nF, -1), backCol || col, [uc, ub, ua]); } }
+  // side faces along every edge (outer outline + hole reveals)
+  const n = poly.length; let uacc = 0;
+  for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; const du = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(du, dy); if (l < 1e-6) continue;
+    // outward normal in (u, y) for a CCW outline is (dy, -du); the stitched hole is traversed CW so its "outward" points into the hole → reveal faces get the opposite normal
+    let nu = dy / l, ny = -du / l;
+    const nrm = axis === 'x' ? [nu, ny, 0] : [0, ny, nu];
+    const A = P(a[0], a[1]), B = P(b[0], b[1]), Bk = P(b[0], b[1], 1), Ak = P(a[0], a[1], 1);
+    mb.quadN(G.side, A, Ak, Bk, B, nrm, col, [[uacc * uvS, 0], [uacc * uvS, t * uvS], [(uacc + l) * uvS, t * uvS], [(uacc + l) * uvS, 0]]);
+    uacc += l; }
+}
+function lathe(mb, g, center, profile, segs, capTop) {  // profile: [{r, y, c?}] from the top ring downward, sharp edges. center: [x, z] or [x, y, z]
+  const cx = center[0], cz = center.length > 2 ? center[2] : center[1];
+  for (let j = 0; j < profile.length - 1; j++) {
+    const A = profile[j], B = profile[j + 1]; const dR = B.r - A.r, dY = B.y - A.y;
+    const col = B.c || A.c; const nr = dY, ny = -dR; const nl = Math.hypot(nr, ny) || 1;
+    const ring = P => { const r = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; const ca = Math.cos(a), sa = Math.sin(a); r.push(mb.V([cx + ca * P.r, P.y, cz + sa * P.r], [nr / nl * ca, ny / nl, nr / nl * sa], col, [a * P.r, P.y])); } return r; };
+    const r0 = ring(A), r1 = ring(B);
+    for (let i = 0; i < segs; i++) { const i1 = (i + 1) % segs; mb.face(g, r0[i], r0[i1], r1[i1]); mb.face(g, r0[i], r1[i1], r1[i]); }
+  }
+  if (capTop && profile[0].r > 1e-4) { const ring = []; for (let i = 0; i < segs; i++) { const a = i / segs * TAU; ring.push([cx + Math.cos(a) * profile[0].r, cz + Math.sin(a) * profile[0].r]); } capUp(mb, g, ring, triangulate(ring), profile[0].y, profile[0].c || [1, 1, 1]); }
+}
+function catmullRomOpen(ctrl, per) {  // open Catmull-Rom through [r,y] control points
+  const n = ctrl.length, out = [];
+  const P = i => ctrl[Math.max(0, Math.min(n - 1, i))];
+  for (let i = 0; i < n - 1; i++) { const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    for (let k = 0; k < per; k++) { const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); } }
+  out.push(ctrl[n - 1].slice());
+  return out;
+}
+// smooth lathe from the bottom upward: ctrl [[r,y],...] resampled with Catmull-Rom, normals from the tangent
+function latheSmooth(mb, g, center, ctrl, segs, col, per, uvS) {
+  per = per || 4; uvS = uvS || 1; const pts = catmullRomOpen(ctrl, per), n = pts.length;
+  const nr = [], ny = [], L = [0];
+  for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1; nr.push(dy / l); ny.push(-dr / l); if (i) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+  const rings = [];
+  for (let i = 0; i < n; i++) { const ring = [];
+    for (let s = 0; s < segs; s++) { const a = s / segs * TAU, ca = Math.cos(a), sa = Math.sin(a); const r = pts[i][0]; const nl = Math.hypot(nr[i], ny[i]) || 1;
+      ring.push(mb.V([center[0] + ca * r, pts[i][1], center[2] + sa * r], [nr[i] / nl * ca, ny[i] / nl, nr[i] / nl * sa], col, [a * Math.max(r, 0.3) * uvS, L[i] * uvS])); }
+    rings.push(ring); }
+  for (let i = 0; i < n - 1; i++) { const r0 = rings[i], r1 = rings[i + 1]; for (let s = 0; s < segs; s++) { const s1 = (s + 1) % segs; mb.face(g, r0[s], r1[s], r1[s1]); mb.face(g, r0[s], r1[s1], r0[s1]); } }
+  return rings[n - 1];
+}
+// capsule-ish limb between two points (tapered cylinder with rounded ends via rings)
+function limb(mb, g, a, b, r0, r1, segs, col, capEnd) {
+  const ax = norm(sub(b, a)); let u = Math.abs(ax[1]) < 0.9 ? cross(ax, [0, 1, 0]) : cross(ax, [1, 0, 0]); u = norm(u); const w = cross(ax, u);
+  const ring = (p, r) => { const o = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); o.push(mb.V([p[0] + nx * r, p[1] + ny * r, p[2] + nz * r], [nx, ny, nz], col, [i / segs, 0])); } return o; };
+  const rA = ring(a, r0), rB = ring(b, r1);
+  for (let i = 0; i < segs; i++) { const j = (i + 1) % segs; mb.face(g, rA[i], rB[j], rB[i]); mb.face(g, rA[i], rA[j], rB[j]); }
+  if (capEnd) { const nn = ax; const c = mb.V(b, nn, col, [0, 0]); const ring2 = []; for (let i = 0; i < segs; i++) { const t = i / segs * TAU; const nx = u[0] * Math.cos(t) + w[0] * Math.sin(t), ny = u[1] * Math.cos(t) + w[1] * Math.sin(t), nz = u[2] * Math.cos(t) + w[2] * Math.sin(t); ring2.push(mb.V([b[0] + nx * r1, b[1] + ny * r1, b[2] + nz * r1], [nx, ny, nz], col, [0, 0])); } for (let i = 0; i < segs; i++) mb.face(g, c, ring2[(i + 1) % segs], ring2[i]); }
+}
+// uv sphere (low-poly smooth)
+function sphere(mb, g, c, r, segs, col, sy) {
+  sy = sy || 1; const rings = [];
+  for (let j = 0; j <= segs; j++) { const ph = j / segs * PI; const ring = []; for (let i = 0; i < segs; i++) { const th = i / segs * TAU; const n = [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)]; ring.push(mb.V([c[0] + n[0] * r, c[1] + n[1] * r * sy, c[2] + n[2] * r], norm([n[0] / r, n[1] / (r * sy), n[2] / r]), col, [i / segs, j / segs])); } rings.push(ring); }
+  for (let j = 0; j < segs; j++) { for (let i = 0; i < segs; i++) { const i1 = (i + 1) % segs; mb.face(g, rings[j][i], rings[j][i1], rings[j + 1][i1]); mb.face(g, rings[j][i], rings[j + 1][i1], rings[j + 1][i]); } }
+}
+// two-joint analytic IK: shoulder S, target T, lengths l1, l2, pole direction (elbow goes toward the pole). Returns the elbow position, or null if out of reach.
+function solveArm(S, T, l1, l2, pole) {
+  const d = sub(T, S); let dist = len(d); if (dist > l1 + l2 - 1e-4) { dist = l1 + l2 - 1e-4; } if (dist < Math.abs(l1 - l2) + 1e-4) dist = Math.abs(l1 - l2) + 1e-4;
+  const dir = norm(d); const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist); const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  let p = sub(pole, scale(dir, dot(pole, dir))); if (len(p) < 1e-6) p = cross(dir, [0, 1, 0]); p = norm(p);
+  return { elbow: add(add(S, scale(dir, a)), scale(p, h)), reach: len(d) };
+}
+
+// ---------------------------------------------------------------- shaders
+const GLSL_COMMON = `
+precision highp float; precision highp sampler2D;
+const float PI = 3.14159265;
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x), mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.1)*0.3 + vnoise(p*4.3+3.7)*0.15; }
+vec3 skyColor(vec3 d, vec3 sunDir, vec3 zen, vec3 hor, vec3 haze, vec3 glow){
+  float h = d.y; float t = pow(clamp(h, 0.0, 1.0), 0.45);
+  vec3 col = mix(hor, zen, t);
+  float c = max(dot(d, sunDir), 0.0);
+  col += glow * (0.25*pow(c, 6.0) + 1.4*pow(c, 220.0));
+  if (h < 0.0) col = mix(hor, haze, clamp(-h*3.0, 0.0, 1.0));
+  return col;
+}`;
+const GLSL_FRAG_FUNCS = `
+float band(float u, float a, float b, float f){ f = max(f, 0.003); return smoothstep(a - f, a + f, u) * (1.0 - smoothstep(b - f, b + f, u)); }
+float gridLines(vec2 q, float h){ vec2 g = abs(fract(q) - 0.5); vec2 f = min(fwidth(q), 0.4); return max(smoothstep(h - f.x, h, g.x), smoothstep(h - f.y, h, g.y)); }
+float lineAt(float x, float period, float w){ float f = fwidth(x) / period; float d = abs(fract(x / period + 0.5) - 0.5) * period; return mix(1.0 - smoothstep(w, w + f * period * 1.5, d), 0.0, smoothstep(0.08, 0.3, f)); }
+float weave(vec2 uv, float freq){ float fw = fwidth(uv.x) + fwidth(uv.y); float w = sin(uv.x * freq) * sin(uv.y * freq); return w * (1.0 - smoothstep(0.25, 0.9, fw * freq * 0.16)); }
+// oak grain along u (metres): rings across the grain, fine pores along it. Writes the streak factor for the reflections.
+float gStreak = 0.0;
+vec3 wood(vec2 uv, vec3 base, float ringScale){
+  float n = fbm(vec2(uv.x * 1.6, uv.y * 11.0));
+  float rings = sin(uv.y * ringScale + n * 7.0 + uv.x * 0.9) * 0.5 + 0.5;
+  float fine = vnoise(vec2(uv.x * 50.0, uv.y * 420.0));
+  gStreak = 0.55 + 0.45 * rings;
+  return base * (0.84 + 0.26 * rings) * (0.94 + 0.12 * n) * (0.965 + 0.07 * fine);
+}`;
+
+const VS_MAIN = `#version 300 es
+${GLSL_COMMON}
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUV; layout(location=4) in float aOcc;
+uniform mat4 uVP, uLightVP; uniform float uNorOff;
+out vec3 vW, vN, vC; out vec2 vUV; out float vOcc; out vec3 vSh;
+void main(){ vW = aPos; vN = aNrm; vC = aCol; vUV = aUV; vOcc = aOcc; vSh = (uLightVP * vec4(aPos + aNrm * uNorOff, 1.0)).xyz; gl_Position = uVP * vec4(aPos, 1.0); }`;
+const VS_DEPTH = `#version 300 es
+layout(location=0) in vec3 aPos; uniform mat4 uLightVP;
+void main(){ gl_Position = uLightVP * vec4(aPos, 1.0); }`;
+const FS_DEPTH = `#version 300 es
+precision highp float; out vec4 frag; void main(){ frag = vec4(1.0); }`;
+
+const FS_MAIN = `#version 300 es
+${GLSL_COMMON}
+${GLSL_FRAG_FUNCS}
+in vec3 vW, vN, vC; in vec2 vUV; in float vOcc; in vec3 vSh;
+uniform vec3 uSunDir, uSunCol, uAmbSky, uAmbGnd, uSkyZen, uSkyHor, uHaze, uGlow, uViewDir, uWinCol, uBounce;
+uniform float uSunAng, uSearch, uTwoSided, uFade, uGlass, uTime; uniform vec2 uContactA, uContactB;
+uniform vec4 uWinRect;   // side window on x = 0: z0, z1, y0, y1
+uniform vec4 uBayWin;    // bay window on z = uBayWin.x: x0, x1, y0 (y1 = y0 + 0.9)
+uniform vec3 uAlbedo; uniform float uRough, uMetal; uniform int uPattern;
+uniform sampler2D uShadowMap; uniform sampler2D uAtlas;
+out vec4 frag;
+
+float shadowPCSS(vec3 sh, float ndl){
+  vec3 sc = sh * 0.5 + 0.5;
+  if (sc.x < 0.002 || sc.x > 0.998 || sc.y < 0.002 || sc.y > 0.998 || sc.z >= 1.0 || sc.z <= 0.0) return 1.0;
+  float bias = 0.00006 + 0.00018 * (1.0 - ndl);
+  float z = sc.z - bias;
+  float searchR = min(uSearch * z, 0.012);
+  float bsum = 0.0; int bc = 0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { float d = texture(uShadowMap, sc.xy + vec2(float(i), float(j)) * searchR * 0.5).r; if (d < z) { bsum += d; bc++; } }
+  if (bc == 0) return 1.0;
+  float pen = clamp((z - bsum / float(bc)) * uSearch, 0.0, 0.009);
+  float ang = hash12(gl_FragCoord.xy) * 6.2832; vec2 ca = vec2(cos(ang), sin(ang));
+  float s = 0.0;
+  for (int k = 0; k < 12; k++) { float r = sqrt((float(k) + 0.5) / 12.0), th = float(k) * 2.39996; vec2 t = vec2(cos(th), sin(th)) * r; t = vec2(t.x * ca.x - t.y * ca.y, t.x * ca.y + t.y * ca.x); s += step(z, texture(uShadowMap, sc.xy + t * pen).r); }
+  return s / 12.0;
+}
+// the bright side window and the bay window seen in reflections: ray from the surface toward the window plane, softened by roughness
+vec3 windowLobe(vec3 P, vec3 R, float rough){
+  vec3 c = vec3(0.0); float soft = 0.05 + rough * 1.1;
+  if (R.x < -0.03 && P.x > -0.2) { float t = (0.0 - P.x) / R.x; vec3 h = P + R * t;
+    float inz = smoothstep(uWinRect.x - soft, uWinRect.x + soft, h.z) * (1.0 - smoothstep(uWinRect.y - soft, uWinRect.y + soft, h.z));
+    float iny = smoothstep(uWinRect.z - soft, uWinRect.z + soft, h.y) * (1.0 - smoothstep(uWinRect.w - soft, uWinRect.w + soft, h.y));
+    float mid = 1.0 - 0.7 * exp(-pow((h.z - 0.5 * (uWinRect.x + uWinRect.y)) / (0.02 + rough * 0.3), 2.0));
+    float trans = 1.0; for (int i = 1; i < 4; i++) { float y = uWinRect.z + (uWinRect.w - uWinRect.z) * float(i) / 4.0; trans *= 1.0 - 0.7 * exp(-pow((h.y - y) / (0.02 + rough * 0.3), 2.0)); }
+    c = uWinCol * inz * iny * mid * trans; }
+  if (R.z < -0.03 && P.z < 0.3) { float t = (uBayWin.x - P.z) / R.z; vec3 h = P + R * t;
+    float inx = smoothstep(uBayWin.y - soft, uBayWin.y + soft, h.x) * (1.0 - smoothstep(uBayWin.z - soft, uBayWin.z + soft, h.x));
+    float iny = smoothstep(uBayWin.w - soft, uBayWin.w + soft, h.y) * (1.0 - smoothstep(uBayWin.w + 0.9 - soft, uBayWin.w + 0.9 + soft, h.y));
+    c += uWinCol * 0.9 * inx * iny; }
+  return c;
+}
+float contact(vec2 p, vec2 c, float r){ return smoothstep(r, 0.0, length(p - c)); }
+
+// pattern chain: every material keeps its own UV fixed to its surface
+void applyPattern(inout vec3 alb, inout float rough, inout float metal, out float sss, out float alpha, out vec3 nb){
+  sss = 0.0; alpha = 1.0; nb = vec3(0.0);
+  float vU2 = vnoise(vUV * 2.0), vU7 = vnoise(vUV * 7.0), vU23 = vnoise(vUV * 23.0);
+  if (uPattern == 1) {  // parquet: each stave carries its own grain along u, stave index in the whole part of v / 3
+    float id = floor(vUV.y / 3.0); vec2 uv = vec2(vUV.x, fract(vUV.y / 3.0) * 3.0);
+    vec3 base = vec3(0.40, 0.26, 0.135) * (0.78 + 0.42 * hash12(vec2(id, 3.1)));
+    alb = wood(uv, base, 95.0) * (0.97 + 0.05 * vU23); rough = 0.36 + 0.1 * hash12(vec2(id, 7.7));
+    float lane = (smoothstep(0.05, 0.0, abs(vW.z - 2.95)) + smoothstep(0.05, 0.0, abs(vW.z - 3.15))) * smoothstep(4.0, 4.3, vW.x);   // the trolley wheels dull the polish
+    rough = mix(rough, 0.82, clamp(lane, 0.0, 1.0) * 0.7); alb *= 1.0 - 0.1 * clamp(lane, 0.0, 1.0);
+  }
+  else if (uPattern == 2) {  // polished oak furniture, grain along u
+    alb = wood(vUV, vC, 70.0); rough = 0.56 + 0.08 * vU7;
+    float ct = contact(vW.xz, uContactA, 0.26) * 0.28 + contact(vW.xz, uContactB, 0.22) * 0.3;   // beneath the book and the lamp foot
+    alb *= 1.0 - ct * step(0.85, vW.y) * step(vW.y, 0.95) * step(vW.x, 0.8);
+  }
+  else if (uPattern == 3) { alb = vC * (0.96 + 0.05 * fbm(vUV * 4.0)) * (0.98 + 0.03 * vnoise(vUV * 40.0)); rough = 0.92; }
+  else if (uPattern == 4) { alb = vC * (0.93 + 0.12 * fbm(vUV * 9.0)) * (1.0 + 0.06 * weave(vUV, 2100.0)); rough = 0.78; }
+  else if (uPattern == 5) {  // spine: weave turned 90°, gilt rules or blind lines in the book's own coordinates (u across, v along)
+    alb = vC * (0.92 + 0.12 * fbm(vUV * 9.0 + 2.0)) * (1.0 + 0.06 * weave(vUV.yx, 2100.0)); rough = 0.76;
+    float kind = step(0.45, hash12(vec2(floor(vW.y * 1e3) + floor(vW.z * 1e3) * 7.0, 1.0)));
+    float f = max(fwidth(vUV.y) * 1.6, 0.004);
+    float rules = band(vUV.y, 0.07, 0.095, f) + band(vUV.y, 0.13, 0.145, f) + band(vUV.y, 0.855, 0.87, f) + band(vUV.y, 0.905, 0.93, f);
+    float panel = band(vUV.y, 0.56, 0.72, f) * band(vUV.x, 0.18, 0.82, max(fwidth(vUV.x) * 1.6, 0.004));
+    float title = panel * (band(vUV.y, 0.61, 0.625, f) + band(vUV.y, 0.655, 0.67, f)) * 0.55;
+    float g = clamp(rules + title, 0.0, 1.0);
+    alb = mix(alb, alb * 0.55, g * (1.0 - kind));                                 // blind-stamped: darker lines
+    alb = mix(alb, vec3(0.80, 0.62, 0.28) * (0.9 + 0.2 * vU23), g * kind); metal = g * kind * 0.8; rough = mix(rough, 0.35, g * kind);
+    float corner = step(vUV.x, 0.07) * step(0.93, vUV.y) + step(0.93, vUV.x) * step(vUV.y, 0.07);   // a little bare board at two corners
+    alb = mix(alb, vec3(0.50, 0.46, 0.40) * (0.9 + 0.2 * vU23), corner * 0.9); rough = mix(rough, 0.9, corner);
+  }
+  else if (uPattern == 6) {  // page block: lightly striated along the page direction, darker toward the spine (v = 0)
+    float fw = fwidth(vUV.y); float lines = sin(vUV.y * 2300.0 + vnoise(vec2(vUV.x * 60.0, vUV.y * 300.0)) * 3.0);
+    lines *= 1.0 - smoothstep(0.12, 0.45, fw * 2300.0 * 0.16);
+    alb = vC * (0.94 + 0.07 * lines) * (0.96 + 0.06 * fbm(vUV * 20.0)); rough = 0.88;
+    alb *= 0.74 + 0.26 * smoothstep(0.0, 0.22, vUV.y);
+  }
+  else if (uPattern == 7) { alb = vC * (0.97 + 0.04 * fbm(vUV * 6.0)); rough = 0.86; }
+  else if (uPattern == 8) {  // marbled stock: blue and red veins with gold flecks on cream
+    vec2 q = vUV * 11.0; vec2 w = vec2(fbm(q + 1.3), fbm(q + 7.7));
+    float veins = sin((q.x + q.y) * 2.2 + w.x * 9.0) * 0.5 + 0.5, v2 = sin((q.x - q.y) * 2.9 + w.y * 7.0) * 0.5 + 0.5;
+    vec3 cream = vec3(0.93, 0.88, 0.76);
+    alb = mix(cream, vec3(0.16, 0.28, 0.50), smoothstep(0.55, 0.78, veins));
+    alb = mix(alb, vec3(0.60, 0.16, 0.14), smoothstep(0.6, 0.82, v2) * 0.85);
+    alb = mix(alb, vec3(0.82, 0.64, 0.26), smoothstep(0.9, 0.98, sin(q.x * 5.0 + w.y * 12.0)) * 0.6);
+    rough = 0.7;
+  }
+  else if (uPattern == 9) { metal = 1.0; rough = 0.26 + 0.1 * vU7; alb = vC * vec3(0.86, 0.70, 0.36) * (0.95 + 0.1 * vU2); }
+  else if (uPattern == 10) { metal = 0.85; rough = 0.62; alb = vC * vec3(0.17, 0.17, 0.18) * (0.9 + 0.2 * vnoise(vUV * 60.0)); }
+  else if (uPattern == 11) { alb = vC * (0.97 + 0.03 * vU2); rough = 0.1 + 0.03 * vU7; }
+  else if (uPattern == 12) { alb = vC * (0.9 + 0.14 * fbm(vUV * 14.0)) * (1.0 + 0.05 * weave(vUV, 1500.0)); rough = 0.93; }
+  else if (uPattern == 13) { alb = vC * (0.94 + 0.08 * vnoise(vUV * 300.0)) * (0.96 + 0.06 * fbm(vUV * 30.0)); rough = 0.96; }
+  else if (uPattern == 14) { alb = vC * (0.9 + 0.14 * fbm(vUV * 10.0)) * (1.0 + 0.1 * weave(vUV, 1200.0)); rough = 0.9; }
+  else if (uPattern == 15) { alb = vC * (0.97 + 0.03 * vU7); rough = 0.52; sss = 0.3; }
+  else if (uPattern == 16) { alb = vC * (0.9 + 0.2 * vnoise(vec2(vUV.x * 600.0, vUV.y * 9.0))); rough = 0.58; }
+  else if (uPattern == 17) { metal = 1.0; rough = 0.36; alb = vC * vec3(0.74, 0.74, 0.75); }
+  else if (uPattern == 18) { float g = gridLines(vUV / 0.05, 0.015); alb = vec3(0.12, 0.27, 0.21) * (0.95 + 0.1 * vU7); alb = mix(alb, vec3(0.45, 0.62, 0.52), g * 0.8); alb = mix(alb, vec3(0.5, 0.66, 0.56), band(vUV.x, 0.0, 0.012, 0.003) + band(vUV.x, 0.588, 0.6, 0.003)); rough = 0.8; }
+  else if (uPattern == 19) { alb = vC * (0.95 + 0.06 * fbm(vUV * 5.0)) * (0.98 + 0.03 * vnoise(vUV * 90.0)); rough = 0.92; }
+  else if (uPattern == 20) { float fw = fwidth(vUV.y); float th = sin(vUV.y * 1800.0) * (1.0 - smoothstep(0.1, 0.4, fw * 1800.0 * 0.16)); alb = vC * (0.93 + 0.07 * th) * (0.97 + 0.05 * vU23); rough = 0.85; }
+  else if (uPattern == 21) { alb = vC * (0.95 + 0.1 * vU7); rough = 0.9; }
+  else if (uPattern == 22) { vec4 t = texture(uAtlas, vUV); alb = pow(t.rgb, vec3(2.2)); rough = 0.72; }
+  else if (uPattern == 23) { alb = vC * (0.95 + 0.08 * vnoise(vUV * 25.0)); rough = 0.55; }
+  else if (uPattern == 24) { alb = vC * (0.98 + 0.02 * vU2); rough = 0.18; }
+  else if (uPattern == 25) { alb = vC * (0.9 + 0.2 * vnoise(vUV * 160.0)) * (0.97 + 0.05 * vU7); rough = 0.92; }
+  else if (uPattern == 28) { alb = vC * (0.96 + 0.06 * fbm(vUV * 8.0)); rough = 0.45 + 0.06 * vU7; }
+  else if (uPattern == 30) { alb = vC; rough = 0.06; alpha = 0.12; }
+  else { alb *= 0.95 + 0.1 * vU2; }
+}
+
+void main(){
+  if (uPattern == 29) { frag = vec4(vC, uFade); return; }   // the outside world beyond the glazing is self-lit
+  vec3 N = normalize(vN); vec3 V = -uViewDir;
+  if (uTwoSided > 0.5 && dot(N, V) < 0.0) N = -N;
+  vec3 albedo = uAlbedo * vC; float rough = uRough, metal = uMetal; float sss, alpha; vec3 nb;
+  applyPattern(albedo, rough, metal, sss, alpha, nb);
+  float occ = mix(1.0, vOcc, uGlass > 0.5 ? 0.0 : 1.0);
+  float ndl = dot(N, uSunDir); float sh = shadowPCSS(vSh, max(ndl, 0.0));
+  float ndv = max(dot(N, V), 1e-4);
+  vec3 F0 = mix(vec3(0.04), albedo, metal);
+  vec3 direct = vec3(0.0);
+  if (ndl > 0.0) {
+    vec3 H = normalize(uSunDir + V); float ndh = max(dot(N, H), 0.0), vdh = max(dot(V, H), 0.0);
+    float a = max(rough * rough, uSunAng * uSunAng * 0.5); float a2 = a * a;
+    float D = a2 / (PI * pow(ndh * ndh * (a2 - 1.0) + 1.0, 2.0));
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+    float k = (rough + 1.0); k = k * k / 8.0;
+    float G = (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k));
+    vec3 spec = D * F * G / (4.0 * ndv * ndl + 1e-4);
+    vec3 diff = albedo / PI * (1.0 - F0) * (1.0 - metal);
+    direct = (diff + spec) * uSunCol * ndl * sh;
+  }
+  vec3 R = reflect(-V, N); R = normalize(R);
+  vec3 skyR = skyColor(R, uSunDir, uSkyZen, uSkyHor, uHaze, uGlow);
+  vec3 winR = windowLobe(vW, R, rough) * (0.75 + 0.5 * gStreak);
+  vec3 irr = mix(uAmbGnd, uAmbSky, N.y * 0.5 + 0.5);
+  vec3 Famb = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
+  vec3 envSpec = mix(skyR, mix(uSkyHor, uSkyZen, 0.5), smoothstep(0.15, 0.9, rough));
+  vec3 col = albedo * irr * (1.0 - F0) * (1.0 - metal) * occ;
+  col += albedo * uBounce * clamp(0.35 - 0.65 * N.y, 0.0, 1.0) * occ;            // warm light bounced off the sunlit parquet
+  col += Famb * (envSpec + winR) * (1.0 - rough * 0.6) * occ;
+  if (uGlass > 0.5) { alpha = mix(0.1, 0.55, pow(1.0 - ndv, 3.0)); col = vec3(0.0); direct += Famb * (skyR * 0.6 + winR) * 0.9; }
+  vec3 lit = direct + col;
+  lit *= 1.0 + 0.3 * sss;
+  frag = vec4(lit, uFade * alpha);
+}`;
+
+const VS_FULL = `#version 300 es
+out vec2 vNdc;
+void main(){ vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0); vNdc = p; gl_Position = vec4(p, 0.99999, 1.0); }`;
+// backdrop: a soft daylight gradient behind the model (linear light, same family as the sky)
+const FS_BACKDROP = `#version 300 es
+precision highp float; in vec2 vNdc; out vec4 frag; uniform vec3 uTop, uBottom;
+void main(){ float t = smoothstep(-1.0, 1.0, vNdc.y); vec3 c = mix(uBottom, uTop, t); float r = length(vNdc * vec2(0.8, 1.0)); c *= 1.0 - 0.12 * smoothstep(0.6, 1.6, r); frag = vec4(c, 1.0); }`;
+// sky seen through the openings (windows, arch) — only used for the view out of the windows
+const FS_SKY = `#version 300 es
+${GLSL_COMMON}
+in vec2 vNdc; out vec4 frag;
+uniform vec3 uSunDir, uSkyZen, uSkyHor, uHaze, uGlow; uniform vec3 uRayDir;
+void main(){ frag = vec4(skyColor(normalize(uRayDir), uSunDir, uSkyZen, uSkyHor, uHaze, uGlow), 1.0); }`;
+const FS_POST = `#version 300 es
+precision highp float; in vec2 vNdc; out vec4 frag; uniform sampler2D uTex; uniform float uExposure;
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main(){ vec2 uv = vNdc * 0.5 + 0.5; vec3 c = texture(uTex, uv).rgb * uExposure; c = aces(c); frag = vec4(srgb(c), 1.0); }`;
+
+// ---------------------------------------------------------------- renderer: materials, light, programs, meshes, AO field, shadow, passes
+const MAT = {
+  parquet: { rough: 0.36, metal: 0, pattern: 1 }, oak: { rough: 0.42, metal: 0, pattern: 2 }, plaster: { rough: 0.92, metal: 0, pattern: 3 },
+  cloth: { rough: 0.78, metal: 0, pattern: 4 }, spine: { rough: 0.76, metal: 0, pattern: 5 }, pages: { rough: 0.88, metal: 0, pattern: 6 }, paper: { rough: 0.86, metal: 0, pattern: 7, twoSided: true },
+  marble: { rough: 0.7, metal: 0, pattern: 8, twoSided: true }, brass: { rough: 0.26, metal: 1, pattern: 9 }, iron: { rough: 0.62, metal: 0.85, pattern: 10 }, enamel: { rough: 0.1, metal: 0, pattern: 11 },
+  fabric: { rough: 0.93, metal: 0, pattern: 12 }, felt: { rough: 0.96, metal: 0, pattern: 13 }, canvas: { rough: 0.9, metal: 0, pattern: 14 }, skin: { rough: 0.52, metal: 0, pattern: 15 }, hair: { rough: 0.58, metal: 0, pattern: 16 },
+  wire: { rough: 0.36, metal: 1, pattern: 17 }, cutmat: { rough: 0.8, metal: 0, pattern: 18 }, blotter: { rough: 0.92, metal: 0, pattern: 19 }, linen: { rough: 0.85, metal: 0, pattern: 20 }, rubber: { rough: 0.9, metal: 0, pattern: 21 },
+  print: { rough: 0.72, metal: 0, pattern: 22 }, plinth: { rough: 0.55, metal: 0, pattern: 23 }, enamelWhite: { rough: 0.18, metal: 0, pattern: 24 }, board: { rough: 0.92, metal: 0, pattern: 25 },
+  paint: { rough: 0.45, metal: 0, pattern: 28 }, glass: { rough: 0.06, metal: 0, pattern: 30, blend: true, twoSided: true, noShadow: true }, sky: { rough: 1, metal: 0, pattern: 29, twoSided: true, noShadow: true },
+};
+// group names may carry a fade key: 'plaster@side' → material plaster, fades with the side wall
+function matOf(name) { const at = name.indexOf('@'); return MAT[at >= 0 ? name.slice(0, at) : name] || null; }
+function fadeKeyOf(name) { const at = name.indexOf('@'); return at >= 0 ? name.slice(at + 1) : null; }
+// daylight: cool late-morning sky through the high glazing, one sun shaft through the side window across the trolley lane and the parquet
+const LIGHT = {
+  sunDir: norm([-0.82, 0.50, -0.28]),            // direction toward the sun (the light travels +x, down, +z: in through the side window, across the trolley lane)
+  sunCol: mulc(lin([1.0, 0.965, 0.91]), 4.3),
+  ambSky: mulc(lin([0.56, 0.64, 0.78]), 1.0), ambGnd: mulc(lin([0.66, 0.48, 0.30]), 0.66),
+  skyZen: mulc(lin([0.42, 0.56, 0.84]), 0.9), skyHor: mulc(lin([0.84, 0.88, 0.92]), 0.95), haze: lin([0.78, 0.80, 0.82]), glow: mulc(lin([1.0, 0.96, 0.88]), 1.0),
+  winCol: [2.4, 2.55, 2.7], bounce: mulc(lin([1.0, 0.78, 0.52]), 0.45), ang: 0.006, expo: 1.0,
+  backTop: mulc(lin([0.70, 0.76, 0.84]), 0.9), backBottom: mulc(lin([0.62, 0.58, 0.54]), 0.9),
+};
+const WIN = { z0: 0.6, z1: 2.3, y0: 0.95, y1: 2.7 };            // the tall side window on x = 0
+const BAYWIN = { z: -1.6, x0: 3.6, x1: 4.7, y0: 1.55, h: 0.9 };  // the bay's high window on its back wall
+const CONTACT = { book: [0.42, 1.5], lamp: [0.36, 0.5] };
+
+const progMain = makeProgram(VS_MAIN, FS_MAIN, 'main'), progDepth = makeProgram(VS_DEPTH, FS_DEPTH, 'depth');
+const progBack = makeProgram(VS_FULL, FS_BACKDROP, 'back'), progPost = makeProgram(VS_FULL, FS_POST, 'post');
+const VAO_EMPTY = gl.createVertexArray();
+const unknownGroups = new Set();
+
+function uploadMesh(m, dynamic) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.STATIC_DRAW);
+  const S = STRIDE * 4; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, S, 24); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, S, 36); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, S, 44);
+  gl.bindVertexArray(null); return { vao, vbo, ibo, count: m.indices.length, groups: m.groups, data: m.data, indices: m.indices };
+}
+function updateDynamic(d, m) { gl.bindBuffer(gl.ARRAY_BUFFER, d.vbo); gl.bufferData(gl.ARRAY_BUFFER, m.data, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, d.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.DYNAMIC_DRAW); d.count = m.indices.length; d.groups = m.groups; d.data = m.data; d.indices = m.indices; }
+
+// ---------------------------------------------------------------- ambient occlusion field: 12 icosahedral directions per cell of a 12 cm grid, ray-cast against the room's occluder boxes
+const AO = { cell: 0.12, x0: -0.7, y0: -0.1, z0: -2.0, nx: 0, ny: 0, nz: 0, data: null, occ: [], maxDist: 2.4 };
+const AO_DIRS = (() => { const p = (1 + Math.sqrt(5)) / 2, out = []; for (const a of [-1, 1]) for (const b of [-p, p]) { out.push(norm([0, a, b]), norm([a, b, 0]), norm([b, 0, a])); } return out; })();
+function aabbHit(o, d, b, maxT) {  // slab test, returns t or -1
+  let t0 = 0, t1 = maxT;
+  for (let i = 0; i < 3; i++) { const inv = 1 / (d[i] || 1e-9); let ta = (b[i] - o[i]) * inv, tb = (b[i + 3] - o[i]) * inv; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1; }
+  return t0 > 1e-4 ? t0 : -1;
+}
+function bakeAO(boxes) {
+  const c = AO.cell; AO.nx = Math.ceil(6.2 / c); AO.ny = Math.ceil(3.4 / c); AO.nz = Math.ceil(6.6 / c);
+  const n = AO.nx * AO.ny * AO.nz, data = new Float32Array(n * 12);
+  const o = [0, 0, 0]; let hits = 0;
+  for (let iy = 0; iy < AO.ny; iy++) for (let iz = 0; iz < AO.nz; iz++) for (let ix = 0; ix < AO.nx; ix++) {
+    o[0] = AO.x0 + (ix + 0.5) * c; o[1] = AO.y0 + (iy + 0.5) * c; o[2] = AO.z0 + (iz + 0.5) * c;
+    const base = ((iy * AO.nz + iz) * AO.nx + ix) * 12;
+    for (let k = 0; k < 12; k++) { const d = AO_DIRS[k]; let best = AO.maxDist;
+      // skip boxes that contain the sample point (we are on or inside them)
+      for (const b of boxes) { if (o[0] > b[0] && o[0] < b[3] && o[1] > b[1] && o[1] < b[4] && o[2] > b[2] && o[2] < b[5]) continue; const t = aabbHit(o, d, b, best); if (t > 0 && t < best) { best = t; hits++; } }
+      data[base + k] = 1 - Math.min(1, best / AO.maxDist); }
+  }
+  AO.data = data; return { cells: n, hits };
+}
+function aoAt(p, n) {  // hemisphere occlusion for a point and normal from the field (trilinear over the directional values)
+  if (!AO.data) return 1;
+  const c = AO.cell, fx = (p[0] - AO.x0) / c - 0.5, fy = (p[1] - AO.y0) / c - 0.5, fz = (p[2] - AO.z0) / c - 0.5;
+  const ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz); if (ix < 0 || iy < 0 || iz < 0 || ix + 1 >= AO.nx || iy + 1 >= AO.ny || iz + 1 >= AO.nz) return 1;
+  const tx = fx - ix, ty = fy - iy, tz = fz - iz; let occ = 0, wsum = 0;
+  for (let k = 0; k < 12; k++) { const d = AO_DIRS[k]; const w = Math.max(0, dot(d, n)); if (w <= 0) continue;
+    let v = 0;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let e = 0; e < 2; e++) {
+      const idx = (((iy + b) * AO.nz + (iz + e)) * AO.nx + (ix + a)) * 12 + k;
+      v += AO.data[idx] * (a ? tx : 1 - tx) * (b ? ty : 1 - ty) * (e ? tz : 1 - tz); }
+    occ += v * w; wsum += w; }
+  const o = wsum > 0 ? occ / wsum : 0; return Math.max(0.22, 1 - o);
+}
+function bakeVertexAO(m) {  // writes the occlusion channel of a built mesh in place (positions/normals are read back from the interleaved data)
+  const d = m.data, n = d.length / STRIDE; for (let i = 0; i < n; i++) { const b = i * STRIDE; d[b + 11] = aoAt([d[b], d[b + 1], d[b + 2]], [d[b + 3], d[b + 4], d[b + 5]]); } return n; }
+
+// ---------------------------------------------------------------- shadow and frame targets
+const SHADOW_RES = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), SHADOW_HALF = 5.6, LIGHT_C = [2.3, 1.0, 1.1], LIGHT_NEAR = 8.0, LIGHT_FAR = 20.0;
+const shadowTex = makeTex(SHADOW_RES, SHADOW_RES, gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT, gl.NEAREST);
+const shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+let lightVP = new Float32Array(16);
+function updateLightVP() { const eye = add(LIGHT_C, scale(LIGHT.sunDir, 14)); const view = m4lookAt(eye, LIGHT_C, [0, 1, 0]); lightVP = m4mul(m4ortho(-SHADOW_HALF, SHADOW_HALF, -SHADOW_HALF, SHADOW_HALF, LIGHT_NEAR, LIGHT_FAR), view); }
+const SAMPLES = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+let W = 1, H = 1, targets = null;
+function makeTargets(w, h) {
+  if (targets) { gl.deleteFramebuffer(targets.msaa); gl.deleteFramebuffer(targets.resolveFB); gl.deleteRenderbuffer(targets.msColor); gl.deleteRenderbuffer(targets.msDepth); gl.deleteTexture(targets.resolveTex); }
+  const msaa = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, msaa);
+  const msColor = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msColor); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msColor);
+  const msDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, msDepth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msDepth);
+  const resolveTex = makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR); const resolveFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, resolveFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resolveTex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); targets = { msaa, msColor, msDepth, resolveTex, resolveFB };
+}
+function setCommon(p) {
+  const u = p.u, s = (n, v) => { if (u[n]) gl.uniform3fv(u[n], v); }, f = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
+  s('uSunDir', LIGHT.sunDir); s('uSunCol', LIGHT.sunCol); s('uAmbSky', LIGHT.ambSky); s('uAmbGnd', LIGHT.ambGnd); s('uSkyZen', LIGHT.skyZen); s('uSkyHor', LIGHT.skyHor); s('uHaze', LIGHT.haze); s('uGlow', LIGHT.glow); s('uWinCol', LIGHT.winCol); s('uBounce', LIGHT.bounce);
+  f('uSunAng', LIGHT.ang); f('uSearch', Math.tan(LIGHT.ang) * (LIGHT_FAR - LIGHT_NEAR) / (2 * SHADOW_HALF));
+  if (u.uWinRect) gl.uniform4f(u.uWinRect, WIN.z0, WIN.z1, WIN.y0, WIN.y1); if (u.uBayWin) gl.uniform4f(u.uBayWin, BAYWIN.z, BAYWIN.x0, BAYWIN.x1, BAYWIN.y0);
+  if (u.uContactA) gl.uniform2f(u.uContactA, CONTACT.book[0], CONTACT.book[1]); if (u.uContactB) gl.uniform2f(u.uContactB, CONTACT.lamp[0], CONTACT.lamp[1]);
+  if (u.uNorOff) gl.uniform1f(u.uNorOff, 2.5 * (2 * SHADOW_HALF) / SHADOW_RES);
+}
+// fades for the removable cutaway panels, set per frame from the camera
+const FADE = { side: 1, back: 1, bay: 1 };
+const hiddenGroups = new Set();
+function groupFade(name) { const k = fadeKeyOf(name); return k && FADE[k] !== undefined ? FADE[k] : 1; }
+function drawGroups(mesh, blendedPass) {
+  for (const g of mesh.groups) {
+    if (hiddenGroups.has(g.name)) continue;
+    const m = matOf(g.name); if (!m) { if (!unknownGroups.has(g.name)) { unknownGroups.add(g.name); log('WARNING: no material for group', g.name); } continue; }
+    const fade = groupFade(g.name); const blended = m.blend || fade < 0.999;
+    if (blended !== blendedPass) continue;
+    gl.useProgram(progMain);
+    gl.uniform3f(progMain.u.uAlbedo, 1, 1, 1); gl.uniform1f(progMain.u.uRough, m.rough); gl.uniform1f(progMain.u.uMetal, m.metal); gl.uniform1i(progMain.u.uPattern, m.pattern);
+    gl.uniform1f(progMain.u.uTwoSided, m.twoSided ? 1 : 0); gl.uniform1f(progMain.u.uFade, fade); gl.uniform1f(progMain.u.uGlass, m.blend ? 1 : 0);
+    if (m.twoSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
+    gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4);
+  }
+  gl.enable(gl.CULL_FACE);
+}
+function setupMain(vp, viewDir, T) {
+  gl.useProgram(progMain); gl.uniformMatrix4fv(progMain.u.uVP, false, vp); gl.uniformMatrix4fv(progMain.u.uLightVP, false, lightVP); gl.uniform3fv(progMain.u.uViewDir, viewDir); setCommon(progMain); if (progMain.u.uTime) gl.uniform1f(progMain.u.uTime, T);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); if (progMain.u.uShadowMap) gl.uniform1i(progMain.u.uShadowMap, 1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ATLAS.tex); if (progMain.u.uAtlas) gl.uniform1i(progMain.u.uAtlas, 2);
+}
+// depth-only draw of every shadow-casting group (the self-lit outside flats and the glass never cast)
+function drawDepth(mesh) { gl.bindVertexArray(mesh.vao); for (const g of mesh.groups) { if (hiddenGroups.has(g.name)) continue; const m = matOf(g.name); if (m && m.noShadow) continue; gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4); } }
+function render(T, camM, staticMesh, dyn) {
+  updateLightVP();
+  // 1. shadow pass (occlusion stays stable while a panel is faded)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SHADOW_RES, SHADOW_RES); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false); gl.disable(gl.CULL_FACE);
+  gl.useProgram(progDepth); gl.uniformMatrix4fv(progDepth.u.uLightVP, false, lightVP); drawDepth(staticMesh);
+  for (const d of dyn) drawDepth(d);
+  gl.colorMask(true, true, true, true); gl.enable(gl.CULL_FACE);
+  // 2. main pass into the multisampled HDR target: backdrop, opaque geometry, then the faded panels and glass
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST); gl.useProgram(progBack); gl.uniform3fv(progBack.u.uTop, LIGHT.backTop); gl.uniform3fv(progBack.u.uBottom, LIGHT.backBottom); gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+  setupMain(camM.vp, camM.viewDir, T);
+  gl.bindVertexArray(staticMesh.vao); drawGroups(staticMesh, false);
+  for (const d of dyn) { gl.bindVertexArray(d.vao); drawGroups(d, false); }
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  setupMain(camM.vp, camM.viewDir, T);
+  gl.bindVertexArray(staticMesh.vao); drawGroups(staticMesh, true);
+  for (const d of dyn) { gl.bindVertexArray(d.vao); drawGroups(d, true); }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  // 3. resolve, one tone map for display
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.resolveFB); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(progPost); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.resolveTex); gl.uniform1i(progPost.u.uTex, 0); gl.uniform1f(progPost.u.uExposure, LIGHT.expo);
+  gl.bindVertexArray(VAO_EMPTY); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---------------------------------------------------------------- print atlas: one 1024² canvas with a paper-coloured border around every printed cell (mip-safe)
+const ATLAS = { size: 1024, tex: null, rect: {} };
+function buildAtlas() {
+  const S = ATLAS.size, cv = document.createElement('canvas'); cv.width = S; cv.height = S; const c = cv.getContext('2d');
+  const r = mulberry32(777);
+  const PAPER = '#efe6d2', PAPER2 = '#f4ecd9';
+  // cell: fill the whole cell with the paper colour, then draw the print inset by a 6 px margin
+  function cell(name, x, y, w, h, paper, fn, inset) {
+    c.fillStyle = paper; c.fillRect(x, y, w, h); const m = inset === undefined ? 6 : inset;
+    c.save(); c.beginPath(); c.rect(x + m, y + m, w - 2 * m, h - 2 * m); c.clip(); c.translate(x + m, y + m);
+    fn(w - 2 * m, h - 2 * m); c.restore();
+    ATLAS.rect[name] = [x / S, y / S, w / S, h / S];   // u0, v0, du, dv (canvas top-left = (0,0))
+  }
+  const txt = (s, x, y, size, col, font) => { c.fillStyle = col; c.font = (font || 'Helvetica, Arial, sans-serif') + ' ' + size + 'px'; c.fillText(s, x, y); };
+  const bars = (x, y, w, n, lh, col) => { c.fillStyle = col; for (let i = 0; i < n; i++) c.fillRect(x, y + i * lh, w * (0.72 + 0.28 * r()), lh * 0.42); };
+  // --- local map (two-page spread)
+  cell('map', 0, 0, 512, 360, PAPER, (w, h) => {
+    c.fillStyle = '#e9dfc6'; c.fillRect(0, 0, w, h);
+    // woodland and open ground
+    for (let i = 0; i < 26; i++) { c.fillStyle = i % 3 ? 'rgba(150,170,120,0.55)' : 'rgba(196,190,150,0.5)'; c.beginPath(); c.ellipse(r() * w, r() * h, 14 + r() * 34, 10 + r() * 22, r() * 3, 0, TAU); c.fill(); }
+    // contours
+    c.strokeStyle = 'rgba(160,120,80,0.45)'; c.lineWidth = 0.8;
+    for (let k = 0; k < 9; k++) { c.beginPath(); for (let i = 0; i <= 60; i++) { const x = i / 60 * w, y = h * 0.5 + Math.sin(i / 60 * 6 + k) * (18 + k * 7) + k * 14 - 50; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+    // river
+    c.strokeStyle = '#7f9fb3'; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(-10, 250); c.bezierCurveTo(120, 200, 190, 300, 290, 220); c.bezierCurveTo(380, 150, 450, 190, 520, 110); c.stroke();
+    c.strokeStyle = '#a7c0cf'; c.lineWidth = 3; c.stroke();
+    // parcels
+    c.strokeStyle = 'rgba(120,100,70,0.35)'; c.lineWidth = 0.6;
+    for (let i = 0; i < 30; i++) { const x = r() * w, y = r() * h; c.strokeRect(x, y, 10 + r() * 30, 8 + r() * 20); }
+    // roads: minor (white/ochre), main (ochre fill), a red route
+    const road = (pts, col, lw) => { c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); };
+    road([[0, 60], [90, 95], [170, 80], [260, 130], [350, 120], [512, 160]], '#c9a56a', 3.5);
+    road([[60, 0], [75, 120], [120, 230], [100, 348]], '#e9dfc6', 5); road([[60, 0], [75, 120], [120, 230], [100, 348]], '#b79a6a', 1.2);
+    road([[0, 300], [140, 280], [240, 310], [360, 280], [512, 300]], '#e9dfc6', 5); road([[0, 300], [140, 280], [240, 310], [360, 280], [512, 300]], '#b79a6a', 1.2);
+    road([[230, 0], [250, 70], [300, 140], [420, 60], [512, 40]], '#d9705a', 4);
+    // railway
+    c.setLineDash([6, 4]); road([[300, 348], [330, 240], [420, 180], [512, 170]], '#4a4038', 1.5); c.setLineDash([]);
+    // buildings
+    for (let i = 0; i < 70; i++) { c.fillStyle = '#4d4338'; const x = r() * w, y = r() * h; c.fillRect(x, y, 2 + r() * 4, 2 + r() * 3); }
+    // a village centre
+    for (let i = 0; i < 18; i++) { c.fillStyle = '#3f372e'; c.fillRect(120 + r() * 60, 90 + r() * 40, 3 + r() * 4, 3 + r() * 3); }
+    // central fold shading
+    const g = c.createLinearGradient(w / 2 - 14, 0, w / 2 + 14, 0); g.addColorStop(0, 'rgba(90,70,40,0)'); g.addColorStop(0.5, 'rgba(90,70,40,0.28)'); g.addColorStop(1, 'rgba(90,70,40,0)'); c.fillStyle = g; c.fillRect(w / 2 - 14, 0, 28, h);
+    // legend + title
+    c.fillStyle = 'rgba(239,230,210,0.92)'; c.fillRect(18, 262, 120, 62); c.strokeStyle = '#7a6a52'; c.lineWidth = 1; c.strokeRect(18, 262, 120, 62);
+    txt('NORTHFIELD', 26, 276, 9, '#3f372e', 'Georgia, serif'); txt('PARISH · 1:10 000', 26, 287, 6, '#5c5143');
+    c.fillStyle = '#7f9fb3'; c.fillRect(26, 298, 14, 3); txt('river', 46, 302, 6, '#5c5143'); c.fillStyle = '#d9705a'; c.fillRect(26, 308, 14, 3); txt('bus route', 46, 312, 6, '#5c5143');
+    c.fillStyle = '#3f372e'; c.beginPath(); c.moveTo(470, 262); c.lineTo(476, 284); c.lineTo(470, 279); c.lineTo(464, 284); c.closePath(); c.fill(); txt('N', 467, 296, 8, '#3f372e');
+  }, 4);
+  // --- magazine covers (6)
+  const COV = [['#2f4a6b', 'GARDENS'], ['#b3543a', 'THE FIELD'], ['#5f6f3a', 'NATURE'], ['#6b3a5a', 'REVIEW'], ['#3a5f6b', 'SCIENCE'], ['#9a7a2f', 'HISTORY']];
+  COV.forEach((m, i) => cell('mag' + i, (i % 6) * 170, 372, 170, 220, PAPER2, (w, h) => {
+    c.fillStyle = m[0]; c.fillRect(0, 0, w, h);
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0.22)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    // cover picture: hills / a tree / a building silhouette
+    c.fillStyle = i % 2 ? 'rgba(240,230,200,0.85)' : 'rgba(20,30,40,0.5)';
+    c.beginPath(); c.moveTo(0, h * 0.72); for (let k = 0; k <= 8; k++) c.lineTo(k / 8 * w, h * 0.72 - (k % 2 ? 18 : 6) - r() * 8); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(w * 0.62, h * 0.42, 10, h * 0.3); c.beginPath(); c.arc(w * 0.67, h * 0.42, 20, 0, TAU); c.fill();
+    txt(m[1], 8, 26, 16, '#f6efe0', 'Georgia, serif'); bars(8, 36, w - 16, 2, 7, 'rgba(246,239,224,0.8)');
+    bars(8, h - 42, w - 16, 3, 8, 'rgba(246,239,224,0.75)'); txt('No. ' + (120 + i) + ' · ' + (i * 2 + 3) + 'd', w - 8, h - 8, 6, 'rgba(246,239,224,0.8)');
+  }));
+  // --- open picture book spread
+  cell('spread', 0, 600, 300, 180, PAPER2, (w, h) => {
+    c.fillStyle = '#f6f0e2'; c.fillRect(0, 0, w, h);
+    // left page: illustration — sun, hills, a house, a tree
+    c.fillStyle = '#f0c56a'; c.beginPath(); c.arc(w * 0.22, h * 0.28, 18, 0, TAU); c.fill();
+    c.fillStyle = '#9db584'; c.beginPath(); c.moveTo(0, h * 0.7); c.quadraticCurveTo(w * 0.12, h * 0.45, w * 0.25, h * 0.68); c.quadraticCurveTo(w * 0.35, h * 0.5, w * 0.5, h * 0.72); c.lineTo(w * 0.5, h); c.lineTo(0, h); c.fill();
+    c.fillStyle = '#c96a4c'; c.fillRect(w * 0.17, h * 0.58, 34, 28); c.fillStyle = '#8c3f2e'; c.beginPath(); c.moveTo(w * 0.17 - 6, h * 0.58); c.lineTo(w * 0.17 + 17, h * 0.42); c.lineTo(w * 0.17 + 40, h * 0.58); c.fill();
+    c.fillStyle = '#f4e9c9'; c.fillRect(w * 0.17 + 12, h * 0.66, 8, 12);
+    c.fillStyle = '#6d4b2e'; c.fillRect(w * 0.36, h * 0.55, 6, 24); c.fillStyle = '#6f9a5e'; c.beginPath(); c.arc(w * 0.36 + 3, h * 0.52, 16, 0, TAU); c.fill();
+    c.fillStyle = '#4b4a52'; c.beginPath(); c.arc(w * 0.3, h * 0.82, 9, 0, TAU); c.arc(w * 0.3 + 18, h * 0.83, 7, 0, TAU); c.fill();
+    // right page: text + a small vignette
+    bars(w * 0.55, 24, w * 0.38, 4, 11, '#6c6256'); c.fillStyle = '#c96a4c'; c.beginPath(); c.arc(w * 0.74, h * 0.72, 26, 0, TAU); c.fill(); c.fillStyle = '#f4e9c9'; c.beginPath(); c.arc(w * 0.74, h * 0.72, 16, 0, TAU); c.fill();
+    bars(w * 0.55, h - 40, w * 0.38, 2, 11, '#6c6256'); txt('7', w * 0.74, h - 6, 8, '#6c6256');
+    // gutter
+    const g = c.createLinearGradient(w / 2 - 12, 0, w / 2 + 12, 0); g.addColorStop(0, 'rgba(90,70,40,0)'); g.addColorStop(0.5, 'rgba(90,70,40,0.3)'); g.addColorStop(1, 'rgba(90,70,40,0)'); c.fillStyle = g; c.fillRect(w / 2 - 12, 0, 24, h);
+  });
+  // --- face-out picture book covers (4, two muted colours echoing the bench cloth)
+  const PB = [['#8a9b84', '#f1e9d6'], ['#b77a5e', '#f1e9d6'], ['#8a9b84', '#3f4a3f'], ['#b77a5e', '#4a352d']];
+  PB.forEach((m, i) => cell('pb' + i, 320 + (i % 2) * 120, 600 + Math.floor(i / 2) * 120, 120, 120, PAPER2, (w, h) => {
+    c.fillStyle = m[0]; c.fillRect(0, 0, w, h);
+    c.fillStyle = m[1]; c.beginPath(); c.arc(w * 0.5, h * 0.55, 28, 0, TAU); c.fill();
+    c.fillStyle = m[0]; c.beginPath(); c.arc(w * 0.5, h * 0.55, 12, 0, TAU); c.fill();
+    c.fillStyle = m[1]; c.beginPath(); c.arc(w * 0.33, h * 0.45, 5, 0, TAU); c.arc(w * 0.67, h * 0.45, 5, 0, TAU); c.fill();
+    txt(i % 2 ? 'MOLE' : 'PIP', w * 0.3, 22, 13, m[1], 'Georgia, serif');
+  }));
+  // --- handmade jackets (4)
+  for (let i = 0; i < 4; i++) cell('jacket' + i, 580 + i * 110, 600, 110, 150, '#e8dcc4', (w, h) => {
+    c.fillStyle = ['#8a9b84', '#b77a5e', '#d9c89d', '#6f8390'][i]; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(255,255,255,0.35)'; for (let k = 0; k < 7; k++) { c.beginPath(); c.ellipse(r() * w, r() * h, 10 + r() * 16, 6 + r() * 10, r() * 3, 0, TAU); c.fill(); }
+    c.fillStyle = '#f1e9d6'; c.fillRect(10, 12, w - 20, 28); txt(['BIRDS', 'RIVERS', 'TREES', 'STONES'][i], 16, 32, 12, '#3f372e', 'Georgia, serif');
+    bars(10, h - 30, w - 20, 2, 8, 'rgba(241,233,214,0.8)');
+  });
+  // --- catalogue card, plan, register spread
+  cell('card', 320, 850, 200, 120, '#f3ead6', (w, h) => {
+    c.strokeStyle = 'rgba(120,140,170,0.55)'; c.lineWidth = 0.8; for (let y = 22; y < h; y += 11) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+    c.strokeStyle = 'rgba(200,100,100,0.6)'; c.beginPath(); c.moveTo(40, 0); c.lineTo(40, h); c.stroke();
+    txt('823.91', 48, 16, 9, '#3a332b', 'Courier New, monospace'); txt('AUSTEN, Jane', 6, 32, 8, '#3a332b', 'Courier New, monospace'); bars(48, 42, w - 60, 4, 11, 'rgba(58,51,43,0.75)');
+  });
+  cell('plan', 0, 800, 300, 224, '#efe6d2', (w, h) => {
+    c.strokeStyle = '#5a4e40'; c.lineWidth = 2; c.strokeRect(8, 8, w - 16, h - 16);
+    c.lineWidth = 1.2; c.strokeRect(24, 26, w - 48, h - 70);
+    for (let i = 0; i < 6; i++) { c.fillStyle = '#7a6a52'; c.fillRect(30 + i * 40, 30, 30, 8); c.fillRect(30 + i * 40, h - 72, 30, 8); }
+    c.strokeRect(24, 26, 8, h - 70); c.strokeRect(w - 32, 26, 8, h - 70);
+    for (let i = 0; i < 3; i++) { c.fillStyle = '#2f4a6b'; c.fillRect(70 + i * 60, 70, 36, 16); }
+    c.beginPath(); c.arc(120, 130, 12, 0, TAU); c.stroke();
+    txt('SHELF LOCATION PLAN', 26, 20, 9, '#3f372e', 'Georgia, serif'); txt('READING ROOM · LEVEL 0', 26, h - 14, 7, '#5c5143'); bars(w - 110, h - 44, 80, 3, 9, '#7a6a52');
+  });
+  cell('register', 540, 760, 300, 180, PAPER2, (w, h) => {
+    c.fillStyle = '#f6f0e2'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(160,70,60,0.6)'; c.lineWidth = 0.8; for (let x = 0; x < w; x += 34) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+    c.strokeStyle = 'rgba(90,80,60,0.35)'; for (let y = 14; y < h; y += 12) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+    for (let y = 14; y < h - 6; y += 12) for (let x = 0; x < w - 10; x += 34) { if (r() < 0.75) { c.strokeStyle = 'rgba(50,45,55,0.75)'; c.lineWidth = 0.9; c.beginPath(); let px = x + 3; c.moveTo(px, y - 3); for (let k = 0; k < 5; k++) { px += 3 + r() * 3; c.lineTo(px, y - 3 - r() * 3 + r() * 2); } c.stroke(); } }
+    const g = c.createLinearGradient(w / 2 - 12, 0, w / 2 + 12, 0); g.addColorStop(0, 'rgba(90,70,40,0)'); g.addColorStop(0.5, 'rgba(90,70,40,0.3)'); g.addColorStop(1, 'rgba(90,70,40,0)'); c.fillStyle = g; c.fillRect(w / 2 - 12, 0, 24, h);
+  });
+  // marbled endpaper stock is procedural (pattern 8), so it stays consistent on the sample fan, the offcut and the repaired endpaper
+  ATLAS.canvas = cv;
+  const t = makeTex(S, S, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR_MIPMAP_LINEAR);
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D);
+  const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  ATLAS.tex = t; return t;
+}
+// printed quad: corners in order top-left, top-right, bottom-right, bottom-left of the printed face (as read by a viewer), n = face normal
+function printQuad(mb, g, tl, tr, br, bl, n, name, col) {
+  const R = ATLAS.rect[name]; const u0 = R[0], v0 = R[1], u1 = R[0] + R[2], v1 = R[1] + R[3];
+  mb.quadN(g, tl, tr, br, bl, n, col || [1, 1, 1], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+}
+
+// ---------------------------------------------------------------- architecture: plinth, floor slabs, herringbone parquet, two walls with their openings, the children's bay
+const ROOM = { x0: 0, x1: 5, z0: 0, z1: 4, h: 3.0, wallT: 0.12, floorT: 0.15 };
+const BAY = { x0: 3.3, x1: 5.0, z0: -1.5, z1: 0, h: 2.8, wallT: 0.12 };
+const ARCH = { x0: 3.6, x1: 4.6, cx: 4.1, spring: 1.5, r: 0.5 };
+const PLINTH = { x0: -0.52, x1: 5.52, z0: -2.12, z1: 4.4, y0: -0.45, y1: -0.15 };
+const OCC = [];   // coarse occluder boxes for the ambient-occlusion field
+const occBox = (x0, y0, z0, x1, y1, z1) => OCC.push([Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1)]);
+const COL = { oakLight: lin([0.64, 0.47, 0.29]), oakDark: lin([0.46, 0.32, 0.19]), oakWarm: lin([0.70, 0.52, 0.32]), plaster: lin([0.86, 0.84, 0.77]), plasterBay: lin([0.88, 0.85, 0.76]), seam: lin([0.18, 0.12, 0.08]) };
+
+function buildFloorAndPlinth(mb) {
+  // plinth and the floor slabs (the slab edge shows the floor thickness under the parquet)
+  box(mb, 'plinth', (PLINTH.x0 + PLINTH.x1) / 2, (PLINTH.z0 + PLINTH.z1) / 2, PLINTH.x1 - PLINTH.x0, PLINTH.z1 - PLINTH.z0, PLINTH.y0, PLINTH.y1, lin([0.11, 0.105, 0.10]), 0, true, false, 1);
+  slab(mb, 'oak', -ROOM.wallT, -ROOM.wallT, ROOM.x1 + ROOM.wallT, ROOM.z1, -ROOM.floorT, -0.002, COL.oakDark, COL.seam, true, 1);
+  slab(mb, 'oak', BAY.x0 - BAY.wallT, BAY.z0 - BAY.wallT, BAY.x1 + BAY.wallT, -ROOM.wallT, -ROOM.floorT, -0.002, COL.oakDark, COL.seam, false, 1);
+  occBox(PLINTH.x0, PLINTH.y0, PLINTH.z0, PLINTH.x1, PLINTH.y1, PLINTH.z1);
+
+  // herringbone parquet in board-local coordinates: 2:1 bricks of 0.28 × 0.14 m, turned 45°, clipped to the room rectangle
+  const w = 0.14, cx = 2.5, cz = 2.0, c45 = Math.SQRT1_2, s45 = Math.SQRT1_2;
+  const toWorld = (px, py) => [cx + (px - cx) * c45 - (py - cz) * s45, cz + (px - cx) * s45 + (py - cz) * c45];
+  const clipRoom = p => { p = clipHalfPlane(p, q => q[0] - 0.0); p = clipHalfPlane(p, q => ROOM.x1 - q[0]); p = clipHalfPlane(p, q => q[1] - 0.0); return clipHalfPlane(p, q => ROOM.z1 - q[1]); };
+  let bricks = 0, staveId = 0;
+  const emit = (x0, y0, x1, y1, along, across) => {   // pattern-frame rectangle; along = 'x' or 'y' (the brick's length direction)
+    const inset = 0.0008; const pts = [[x0 + inset, y0 + inset], [x1 - inset, y0 + inset], [x1 - inset, y1 - inset], [x0 + inset, y1 - inset]];
+    const world = clipRoom(pts.map(p => toWorld(p[0], p[1]))); if (world.length < 3) return;
+    const id = staveId++; const uvs = world.map(q => { const px = (q[0] - cx) * c45 + (q[1] - cz) * s45 + cx, py = -(q[0] - cx) * s45 + (q[1] - cz) * c45 + cz;
+      const u = along === 'x' ? px - x0 : py - y0, v = along === 'x' ? py - y0 : px - x0; return [u, id * 3 + v]; });
+    const tris = triangulate(world); capUp(mb, 'parquet', world, tris, 0, [1, 1, 1], q => uvs[world.indexOf(q)], 1); bricks++;
+  };
+  for (let k = -12; k <= 12; k++) for (let i = -60; i <= 60; i++) {
+    const dx = 3 * k * w, dy = -3 * k * w;
+    const hx0 = i * w + dx, hy0 = i * w + dy; if (hx0 > 8 || hx0 < -4 || hy0 > 8 || hy0 < -4) continue;
+    emit(hx0, hy0, hx0 + 2 * w, hy0 + w, 'x');
+    emit(hx0 + 2 * w, hy0 - w, hx0 + 3 * w, hy0 + w, 'y');
+    emit(hx0, hy0 + w, hx0 + w, hy0 + 3 * w, 'y');
+  }
+  // the children's bay: plain oak boards along x, lighter, shallower
+  for (let z = BAY.z0, bi = 0; z < BAY.z1 - 1e-4; z += 0.12, bi++) { const z1 = Math.min(BAY.z1, z + 0.12); const v0 = bi * 0.37;
+    mb.quad('oak', [BAY.x0, 0, z1 - 0.001], [BAY.x1, 0, z1 - 0.001], [BAY.x1, 0, z + 0.001], [BAY.x0, 0, z + 0.001], [0, 1, 0], mulc(COL.oakLight, 1.08), [[BAY.x0, v0 + 0.118], [BAY.x1, v0 + 0.118], [BAY.x1, v0], [BAY.x0, v0]]); }
+  return bricks;
+}
+
+function windowFrame(mb, key, axis, at, o, barCol) {  // o = {a0, a1, y0, y1} along the wall; frame + mullion + transoms, set 2 cm back from the inner face
+  const fw = 0.045, depth = 0.07, setback = 0.02, g = 'oak@' + key;
+  const P = axis === 'z' ? (u, y, d) => [at - d, y, u] : (u, y, d) => [u, y, at - d];
+  const bx = (u0, u1, y0, y1) => boxFrame(mb, g, P((u0 + u1) / 2, (y0 + y1) / 2, setback + depth / 2), axis === 'z' ? [0, 0, 1] : [-1, 0, 0], [0, 1, 0], axis === 'z' ? [-1, 0, 0] : [0, 0, -1], (u1 - u0) / 2, (y1 - y0) / 2, depth / 2, barCol);
+  bx(o.a0, o.a0 + fw, o.y0, o.y1); bx(o.a1 - fw, o.a1, o.y0, o.y1); bx(o.a0, o.a1, o.y0, o.y0 + fw); bx(o.a0, o.a1, o.y1 - fw, o.y1);
+  const nT = o.transoms || 3; for (let i = 1; i <= nT; i++) { const y = o.y0 + (o.y1 - o.y0) * i / (nT + 1); bx(o.a0 + fw, o.a1 - fw, y - 0.011, y + 0.011); }
+  if (o.mullion !== false) { const m = (o.a0 + o.a1) / 2; bx(m - 0.014, m + 0.014, o.y0 + fw, o.y1 - fw); }
+}
+// the outside world beyond a window: a self-lit flat just behind the opening, bright sky above a fine muted tree line. Sized so the wall hides it from every bearing but the opening.
+function skyPanel(mb, key, axis, at, a0, a1, y0, y1, treeTop) {
+  const g = 'sky@' + key; const P = axis === 'z' ? (u, y) => [at, y, u] : (u, y) => [u, y, at];
+  const skyTop = mulc(lin([0.66, 0.78, 0.94]), 2.6), skyMid = mulc(lin([0.84, 0.89, 0.95]), 2.4), skyHor = mulc(lin([0.92, 0.93, 0.93]), 2.3);
+  const treeA = mulc(lin([0.46, 0.52, 0.42]), 1.9), treeB = mulc(lin([0.40, 0.46, 0.37]), 1.8);
+  const n = 48, up = axis === 'z' ? [1, 0, 0] : [0, 0, 1];
+  const tops = []; for (let i = 0; i <= n; i++) { const u = a0 + (a1 - a0) * i / n; tops.push([u, treeTop + 0.035 * Math.sin(i * 1.3) + 0.02 * Math.sin(i * 4.1 + 1.0) + 0.025 * (hash2i(i, 3) - 0.5)]); }
+  const yMid = treeTop + (y1 - treeTop) * 0.45;
+  for (let i = 0; i < n; i++) { const u0 = tops[i][0], u1 = tops[i + 1][0], t0 = tops[i][1], t1 = tops[i + 1][1];
+    mb.quadN(g, P(u0, yMid), P(u0, y1), P(u1, y1), P(u1, yMid), up, skyTop, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+    mb.quadN(g, P(u0, t0), P(u0, yMid), P(u1, yMid), P(u1, t1), up, skyMid, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+    mb.quadN(g, P(u0, y0), P(u0, t0), P(u1, t1), P(u1, y0), up, hash2i(i, 7) < 0.5 ? treeA : treeB, [[0, 0], [0, 1], [1, 1], [1, 0]]); }
+}
+
+// a wall panel with a rectangular opening, built as four rectangles around the hole so the triangulation is exact and the reveals are real faces
+function wallWithOpening(mb, g, axis, at, u0, u1, y0, y1, o, t, col, backCol) {
+  wallSlab(mb, g, axis, at, rectPoly(u0, y0, o[0], y1), t, col, 1, backCol);
+  wallSlab(mb, g, axis, at, rectPoly(o[1], y0, u1, y1), t, col, 1, backCol);
+  wallSlab(mb, g, axis, at, rectPoly(o[0], y0, o[1], o[2]), t, col, 1, backCol);
+  wallSlab(mb, g, axis, at, rectPoly(o[0], o[3], o[1], y1), t, col, 1, backCol);
+}
+function buildWalls(mb) {
+  const T = ROOM.wallT, H = ROOM.h, backCol = lin([0.80, 0.78, 0.72]);
+  // side wall (x = 0) with the tall window
+  wallWithOpening(mb, 'plaster@side', 'z', 0, -T, ROOM.z1, 0, H, [WIN.z0, WIN.z1, WIN.y0, WIN.y1], T, COL.plaster, backCol);
+  occBox(-T, 0, -T, 0, H, ROOM.z1);
+  windowFrame(mb, 'side', 'z', 0, { a0: WIN.z0, a1: WIN.z1, y0: WIN.y0, y1: WIN.y1, transoms: 3 }, COL.oakWarm);
+  // sill and a small apron under the window
+  box(mb, 'oak@side', -0.005, (WIN.z0 + WIN.z1) / 2, 0.07, WIN.z1 - WIN.z0 + 0.08, WIN.y0 - 0.03, WIN.y0, COL.oakWarm, 0, true, true, 1);
+  skyPanel(mb, 'side', 'z', -0.3, 0.1, 2.45, 0.5, 2.6, 1.35);
+  // skirting along the side wall
+  box(mb, 'oak@side', 0.012, ROOM.z1 / 2, 0.024, ROOM.z1, 0, 0.11, COL.oakDark, 0, true, false, 1);
+
+  // back wall (z = 0) with the arch: one outline that detours around the opening
+  const back = [[-T, 0], [ARCH.x0, 0], [ARCH.x0, ARCH.spring]];
+  for (let i = 1; i < 16; i++) { const a = PI - i / 16 * PI; back.push([ARCH.cx + ARCH.r * Math.cos(a), ARCH.spring + ARCH.r * Math.sin(a)]); }
+  back.push([ARCH.x1, ARCH.spring], [ARCH.x1, 0], [ROOM.x1 + T, 0], [ROOM.x1 + T, H], [-T, H]);
+  wallSlab(mb, 'plaster@back', 'x', 0, back, T, COL.plaster, 1, lin([0.80, 0.78, 0.72]));
+  occBox(-T, 0, -T, ROOM.x1 + T, H, 0);
+  // arch surround: a plain oak band following the opening on the room side
+  const band = 0.07, g = 'oak@back';
+  for (let i = 0; i < 16; i++) { const a0 = PI - i / 16 * PI, a1 = PI - (i + 1) / 16 * PI;
+    const p0 = [ARCH.cx + (ARCH.r + 0.005) * Math.cos(a0), ARCH.spring + (ARCH.r + 0.005) * Math.sin(a0)], p1 = [ARCH.cx + (ARCH.r + 0.005) * Math.cos(a1), ARCH.spring + (ARCH.r + 0.005) * Math.sin(a1)];
+    const q0 = [ARCH.cx + (ARCH.r + band) * Math.cos(a0), ARCH.spring + (ARCH.r + band) * Math.sin(a0)], q1 = [ARCH.cx + (ARCH.r + band) * Math.cos(a1), ARCH.spring + (ARCH.r + band) * Math.sin(a1)];
+    mb.quadN(g, [p0[0], p0[1], 0.012], [q0[0], q0[1], 0.012], [q1[0], q1[1], 0.012], [p1[0], p1[1], 0.012], [0, 0, 1], COL.oakWarm, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+    mb.quadN(g, [p0[0], p0[1], 0.012], [p0[0], p0[1], -0.03], [p1[0], p1[1], -0.03], [p1[0], p1[1], 0.012], [p0[0] - ARCH.cx, p0[1] - ARCH.spring, 0], COL.oakWarm, [[0, 0], [0, 1], [1, 1], [1, 0]]); }
+  box(mb, g, ARCH.x0 - band / 2 + 0.0025, 0.012 - 0.021, band, 0.042, 0, ARCH.spring + 0.005, COL.oakWarm, 0, false, false, 1);
+  box(mb, g, ARCH.x1 + band / 2 - 0.0025, 0.012 - 0.021, band, 0.042, 0, ARCH.spring + 0.005, COL.oakWarm, 0, false, false, 1);
+  // skirtings along the back wall, interrupted by the arch and the bay opening
+  box(mb, g, (ARCH.x0 - band + 0) / 2, -0.012, ARCH.x0 - band, 0.024, 0, 0.11, COL.oakDark, 0, true, false, 1);
+  box(mb, g, (ARCH.x1 + band + ROOM.x1) / 2, -0.012, ROOM.x1 - ARCH.x1 - band, 0.024, 0, 0.11, COL.oakDark, 0, true, false, 1);
+
+  // children's bay: back wall with the high window, two side walls, window frame with a deep sill
+  const BT = BAY.wallT, bh = BAY.h;
+  wallWithOpening(mb, 'plaster@bay', 'x', BAY.z0, BAY.x0 - BT, BAY.x1 + BT, 0, bh, [BAYWIN.x0, BAYWIN.x1, BAYWIN.y0, BAYWIN.y0 + BAYWIN.h], BT, COL.plasterBay, backCol);
+  occBox(BAY.x0 - BT, 0, BAY.z0 - BT, BAY.x1 + BT, bh, BAY.z0);
+  wallSlab(mb, 'plaster@bay', 'z', BAY.x0, rectPoly(BAY.z0 - BT, 0, -T, bh), BT, COL.plasterBay, 1, lin([0.80, 0.78, 0.72]));
+  occBox(BAY.x0 - BT, 0, BAY.z0 - BT, BAY.x0, bh, 0);
+  wallSlab(mb, 'plaster@bay', 'z', BAY.x1, rectPoly(BAY.z0 - BT, 0, -T, bh), BT, COL.plasterBay, 1, lin([0.80, 0.78, 0.72]));
+  occBox(BAY.x1, 0, BAY.z0 - BT, BAY.x1 + BT, bh, 0);
+  windowFrame(mb, 'bay', 'x', BAY.z0, { a0: BAYWIN.x0, a1: BAYWIN.x1, y0: BAYWIN.y0, y1: BAYWIN.y0 + BAYWIN.h, transoms: 1 }, COL.oakWarm);
+  box(mb, 'oak@bay', (BAYWIN.x0 + BAYWIN.x1) / 2, BAY.z0 + 0.06, BAYWIN.x1 - BAYWIN.x0 + 0.12, 0.14, BAYWIN.y0 - 0.035, BAYWIN.y0, COL.oakWarm, 0, true, true, 1);   // deep sill
+  skyPanel(mb, 'bay', 'x', BAY.z0 - 0.3, 3.3, 4.8, 1.25, 2.3, 1.75);
+  box(mb, 'oak@bay', BAY.x0 + 0.012, BAY.z0 / 2, 0.024, -BAY.z0, 0, 0.09, COL.oakDark, 0, true, false, 1);
+  box(mb, 'oak@bay', (BAY.x0 + BAY.x1) / 2, BAY.z0 + 0.012, BAY.x1 - BAY.x0, 0.024, 0, 0.09, COL.oakDark, 0, true, false, 1);
+}
+
+// ---------------------------------------------------------------- wall bookcase: oak run with pin holes, shelves on pins, seeded stock, one gap near the librarian, rolling ladder on a brass rail
+const CASE = { x0: 0.2, x1: 3.52, z0: 0.02, z1: 0.36, h: 2.3, uprights: [0.22, 1.04, 1.86, 2.68, 3.50], upT: 0.04, shelves: [0.12, 0.48, 0.84, 1.20, 1.56, 1.92], top: 2.26 };
+const GAP = { bay: 0, shelf: 1.20, x: 0.80 };   // the empty book-sized space in the nearest bay, at the librarian's shoulder height
+let stockCount = 0, leanCount = 0;
+
+// a shelved book: spine facing local +z, built in the local frame lf (identity by default). When leaning it turns about the bottom edge on the gap side.
+function shelfBook(mb, x0, zFront, y, t, h, d, col, lean, gapLeft, lf) {
+  lf = lf || LF0; const th = lean || 0, c = Math.cos(th), s = Math.sin(th);
+  // pivot on the bottom edge at the gap side; ex runs along the thickness away from the gap, ey up the height (both in the local frame)
+  const px = gapLeft === false ? x0 + t : x0, ex = gapLeft === false ? [c, -s, 0] : [c, s, 0], ey = gapLeft === false ? [s, c, 0] : [-s, c, 0];
+  const lx0 = gapLeft === false ? -t : 0, lx1 = gapLeft === false ? 0 : t, zb = zFront - d;
+  const W = (lx, ly, z) => lf.P(px + lx * ex[0] + ly * ey[0], y + lx * ex[1] + ly * ey[1], z);
+  const nz = lf.R([0, 0, 1]);
+  mb.quadN('spine', W(lx0, 0, zFront), W(lx1, 0, zFront), W(lx1, h, zFront), W(lx0, h, zFront), nz, col, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  mb.quadN('pages', W(lx0, h, zFront), W(lx1, h, zFront), W(lx1, h, zb), W(lx0, h, zb), lf.R(ey), mulc(col, 1.0), [[0, 0], [t, 0], [t, 1], [0, 1]]);
+  mb.quadN('cloth', W(lx0, 0, zFront), W(lx0, h, zFront), W(lx0, h, zb), W(lx0, 0, zb), lf.R(scale(ex, -1)), col, [[zFront, 0], [zFront, h], [zb, h], [zb, 0]]);
+  mb.quadN('cloth', W(lx1, 0, zb), W(lx1, h, zb), W(lx1, h, zFront), W(lx1, 0, zFront), lf.R(ex), col, [[zb, 0], [zb, h], [zFront, h], [zFront, 0]]);
+}
+const LF0 = { P: (x, y, z) => [x, y, z], R: v => v, ux: [1, 0, 0], uy: [0, 1, 0], uz: [0, 0, 1] };
+// a book lying flat: w along x (its height), t thick, d deep; spine facing +z
+function flatBook(mb, x0, z0, y, w, t, d, col) {
+  const x1 = x0 + w, y1 = y + t, z1 = z0 + d;
+  mb.quadN('spine', [x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], col, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+  mb.quadN('cloth', [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], col, [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]);
+  mb.quadN('pages', [x1, y, z0], [x1, y1, z0], [x1, y1, z1], [x1, y, z1], [1, 0, 0], col, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+  mb.quadN('pages', [x0, y, z1], [x0, y1, z1], [x0, y1, z0], [x0, y, z0], [-1, 0, 0], col, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+}
+// fill one shelf between xL and xR with seeded stock: thickness, age, dull cloth, a few leaning books with real edge contact, flat stacks at the end
+function fillShelf(mb, r, xL, xR, y, zFront, opts) {
+  opts = opts || {}; let x = xL + 0.004; let last = null, leaned = false, stacks = 0; const leanEvery = 3 + Math.floor(r() * 4); let n = 0;
+  while (x < xR - 0.02) {
+    n++;
+    if (opts.gapAt !== undefined && !opts.gapDone && x + 0.03 > opts.gapAt) { opts.gapDone = true; x += 0.15 + r() * 0.03; last = null; continue; }
+    const t = 0.018 + r() * 0.04, h = 0.16 + r() * 0.135, d = 0.13 + r() * 0.08, age = r(), col = pickCloth(r, age);
+    if (last && !leaned && n % leanEvery === 0 && r() < 0.55 && x + t + 0.06 < xR) {   // lean the next book into a gap against its neighbour
+      const g = 0.018 + r() * 0.03; const hh = Math.min(h, last.h - 0.035); if (hh > 0.14) { const th = Math.asin(Math.min(0.95, g / hh)); x = last.x1 + g;
+        shelfBook(mb, x, zFront - (r() < 0.3 ? 0.01 : 0), y, t, hh, d, col, th, true); stockCount++; leanCount++; x = x + t * Math.cos(th); last = { x1: x, h: hh }; leaned = true; continue; } }
+    if (last && r() < 0.035) x += 0.012 + r() * 0.02;   // a slack finger's width of air
+    const zf = zFront - (r() < 0.25 ? r() * 0.015 : 0);
+    shelfBook(mb, x, zf, y, t, h, d, col, 0, true); stockCount++; last = { x1: x + t, h }; x += t; leaned = false;
+    if (xR - x < 0.09 && xR - x > 0.045 && stacks < 2 && r() < 0.7) {   // a short flat stack at the end of the row
+      const k = 1 + Math.floor(r() * 3); let yy = y; for (let i = 0; i < k; i++) { const w = 0.17 + r() * 0.08, tt = 0.022 + r() * 0.016, dd = 0.12 + r() * 0.06; flatBook(mb, x + 0.006 + r() * 0.01, zFront - dd - r() * 0.01, yy, Math.min(w, xR - x - 0.012), tt, dd, pickCloth(r, r())); yy += tt; stockCount++; } stacks++; break; }
+  }
+}
+function buildBookcase(mb) {
+  const C = CASE, g = 'oak', col = COL.oakWarm, dark = COL.oakDark;
+  // plinth, back panel with battens, uprights, cornice
+  slab(mb, g, C.x0, C.z0, C.x1, C.z1 - 0.02, 0, 0.1, dark, col, false, 1);
+  slab(mb, g, C.x0, C.z0, C.x1, C.z0 + 0.012, 0.1, C.top, mulc(col, 0.86), mulc(col, 0.86), true, 1);
+  slab(mb, g, C.x0, C.z0 - 0.018, C.x1, C.z0, 0.45, 0.5, dark, dark, true, 1); slab(mb, g, C.x0, C.z0 - 0.018, C.x1, C.z0, 1.6, 1.65, dark, dark, true, 1);   // back battens seen from the rear orbit
+  for (const ux of C.uprights) { slab(mb, g, ux - C.upT / 2, C.z0, ux + C.upT / 2, C.z1, 0.1, C.top, col, col, false, 1); }
+  slab(mb, g, C.x0 - 0.03, C.z0 - 0.01, C.x1 + 0.03, C.z1 + 0.02, C.top, C.h, col, col, true, 1);
+  // shelves on brass pins, pin holes in the uprights every 6 cm
+  const r = mulberry32(4242);
+  for (let b = 0; b < C.uprights.length - 1; b++) {
+    const xL = C.uprights[b] + C.upT / 2, xR = C.uprights[b + 1] - C.upT / 2, zF = C.z1 - 0.01;
+    for (const [ux, sgn] of [[C.uprights[b], 1], [C.uprights[b + 1], -1]]) { const fx = ux + sgn * C.upT / 2;
+      for (let y = 0.16; y < C.top - 0.04; y += 0.06) for (const zc of [0.08, 0.31]) mb.quadN('iron', [fx, y - 0.0025, zc - 0.0025], [fx, y + 0.0025, zc - 0.0025], [fx, y + 0.0025, zc + 0.0025], [fx, y - 0.0025, zc + 0.0025], [sgn, 0, 0], lin([0.08, 0.06, 0.05])); }
+    for (let si = 1; si < C.shelves.length; si++) { const sy = C.shelves[si];
+      slab(mb, g, xL, C.z0 + 0.012, xR, C.z1 - 0.005, sy - 0.025, sy, col, col, true, 1);
+      for (const [ux, sgn] of [[C.uprights[b], 1], [C.uprights[b + 1], -1]]) for (const zc of [0.08, 0.31]) box(mb, 'brass', ux + sgn * (C.upT / 2 - 0.01), zc, 0.024, 0.012, sy - 0.037, sy - 0.025, [1, 1, 1], 0, true, true, 1); }
+    for (const sy of C.shelves) {
+      const opts = (b === GAP.bay && Math.abs(sy - GAP.shelf) < 1e-3) ? { gapAt: GAP.x, gapDone: false } : {};
+      fillShelf(mb, r, xL, xR, sy, zF, opts);
+    }
+  }
+  // a few books and a clock on the cornice
+  flatBook(mb, 0.6, 0.1, C.h, 0.24, 0.035, 0.17, pickCloth(r, 0.3)); flatBook(mb, 0.62, 0.12, C.h + 0.035, 0.22, 0.03, 0.16, pickCloth(r, 0.1)); flatBook(mb, 2.2, 0.11, C.h, 0.26, 0.04, 0.18, pickCloth(r, 0.5));
+  cyl(mb, 'brass', 1.5, 0.2, C.h, C.h + 0.02, 0.045, 0.045, 20, [1, 1, 1], true, true, 1); cyl(mb, 'brass', 1.5, 0.2, C.h + 0.02, C.h + 0.14, 0.03, 0.06, 20, [1, 1, 1], true, false, 1); cyl(mb, 'enamelWhite', 1.5, 0.2, C.h + 0.14, C.h + 0.145, 0.055, 0.055, 20, lin([0.92, 0.9, 0.84]), true, false, 1);
+  occBox(C.x0, 0, C.z0, C.x1, C.h, C.z1);
+  // rolling ladder rail: brass tube anchored to the uprights by brackets, ladder leaning on it
+  const railY = 2.36, railZ = C.z1 + 0.04;
+  limb(mb, 'brass', [C.x0 + 0.02, railY, railZ], [C.x1 - 0.02, railY, railZ], 0.013, 0.013, 10, [1, 1, 1]);
+  for (const ux of C.uprights) { limb(mb, 'brass', [ux, railY, C.z1 - 0.005], [ux, railY, railZ], 0.008, 0.008, 8, [1, 1, 1]); box(mb, 'brass', ux, C.z1 - 0.0, 0.03, 0.012, railY - 0.03, railY + 0.03, [1, 1, 1], 0, true, true, 1); }
+  const LX = 2.95, footZ = 0.98, topZ = railZ + 0.03, halfW = 0.2; const dy = railY + 0.02, dz = topZ - footZ, L = Math.hypot(dy, dz), ang = Math.atan2(dz, dy);
+  for (const sx of [-halfW, halfW]) { const o = [LX + sx, 0.0, footZ]; const dir = [0, Math.cos(ang), Math.sin(ang)];
+    boxFrame(mb, 'oak', add(o, scale(dir, L / 2)), [1, 0, 0], dir, [0, -Math.sin(ang), Math.cos(ang)], 0.02, L / 2, 0.016, col);
+    limb(mb, 'brass', [LX + sx, railY + 0.01, topZ - 0.04], [LX + sx, railY + 0.05, topZ + 0.02], 0.006, 0.006, 8, [1, 1, 1]); limb(mb, 'brass', [LX + sx, railY + 0.05, topZ + 0.02], [LX + sx, railY - 0.02, topZ + 0.02], 0.006, 0.006, 8, [1, 1, 1]); }
+  for (let i = 1; i <= 7; i++) { const f = i / 8; const y = 0.02 + f * (L - 0.06), z = footZ + f * dz; limb(mb, 'oak', [LX - halfW + 0.01, y, z], [LX + halfW - 0.01, y, z], 0.014, 0.014, 10, mulc(col, 1.05)); }
+  occBox(LX - halfW, 0, footZ - 0.6, LX + halfW, railY, footZ + 0.05);
+}
+
+// ---------------------------------------------------------------- furniture and the six groups. Local-frame helper first: ux/uy/uz right-handed, rotY convention.
+function LF(cx, cz, rot) { const c = Math.cos(rot), s = Math.sin(rot); return { P: (x, y, z) => [cx + x * c + z * s, y, cz - x * s + z * c], R: v => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c], ux: [c, 0, -s], uy: [0, 1, 0], uz: [s, 0, c], c, s, rot }; }
+function lb(lf, mb, g, x, y, z, hx, hy, hz, col, top, bottom) { boxFrame(mb, g, lf.P(x, y, z), lf.ux, lf.uy, lf.uz, hx, hy, hz, col, top, bottom, 1); }
+function ll(lf, mb, g, a, b, r0, r1, segs, col) { limb(mb, g, lf.P(a[0], a[1], a[2]), lf.P(b[0], b[1], b[2]), r0, r1, segs, col); }
+const lfWorld = (lf, x, z) => { const p = lf.P(x, 0, z); return [p[0], p[2]]; };
+// a book lying flat in a local frame: w along local x (its height), t thick, d deep, spine facing local +z
+function flatBookLF(mb, lf, x0, z0, y, w, t, d, col) {
+  const x1 = x0 + w, y1 = y + t, z1 = z0 + d;
+  mb.quadN('cloth', lf.P(x0, y1, z1), lf.P(x1, y1, z1), lf.P(x1, y1, z0), lf.P(x0, y1, z0), lf.uy, col, [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]);
+  mb.quadN('spine', lf.P(x0, y, z1), lf.P(x1, y, z1), lf.P(x1, y1, z1), lf.P(x0, y1, z1), lf.uz, col, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+  mb.quadN('pages', lf.P(x1, y, z0), lf.P(x1, y1, z0), lf.P(x1, y1, z1), lf.P(x1, y, z1), lf.ux, col, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+  mb.quadN('pages', lf.P(x0, y, z1), lf.P(x0, y1, z1), lf.P(x0, y1, z0), lf.P(x0, y, z0), scale(lf.ux, -1), col, [[0, 0], [0, 1], [1, 1], [1, 0]]);
+}
+// print quad in a local frame from local corners (tl, tr, br, bl as read by the viewer) and the face normal
+function lprint(lf, mb, tl, tr, br, bl, n, name) { printQuad(mb, 'print', lf.P(tl[0], tl[1], tl[2]), lf.P(tr[0], tr[1], tr[2]), lf.P(br[0], br[1], br[2]), lf.P(bl[0], bl[1], bl[2]), lf.R(n), name); }
+
+// ladder-back oak chair: local +z = the direction the sitter faces
+function oakChair(mb, cx, cz, rot, col) {
+  const lf = LF(cx, cz, rot); const legR = 0.019;
+  lb(lf, mb, 'oak', 0, 0.445, 0, 0.22, 0.016, 0.21, col, true, true);
+  for (const sx of [-0.19, 0.19]) for (const sz of [-0.17, 0.18]) { const h = sz < 0 ? 0.95 : 0.43; const pts = [[legR * 1.1, 0], [legR, 0.08], [legR * 0.75, 0.2], [legR * 1.25, 0.3], [legR * 0.85, 0.38], [legR, h]];
+    lathe(mb, 'oak', lf.P(sx, 0, sz), pts.map(p => ({ r: p[0], y: p[1], c: col })).reverse(), 8, false); }
+  for (const y of [0.6, 0.73, 0.86]) lb(lf, mb, 'oak', 0, y, -0.17, 0.185, 0.03, 0.011, mulc(col, 1.04));
+  for (const sz of [-0.17, 0.18]) ll(lf, mb, 'oak', [-0.19, 0.2, sz], [0.19, 0.2, sz], 0.011, 0.011, 8, col);
+  for (const sx of [-0.19, 0.19]) ll(lf, mb, 'oak', [sx, 0.22, -0.17], [sx, 0.22, 0.18], 0.011, 0.011, 8, col);
+  occBox(cx - 0.25, 0, cz - 0.25, cx + 0.25, 0.5, cz + 0.25);
+}
+// oak reading table with turned legs
+function oakTable(mb, cx, cz, rot, w, d, col) {
+  const lf = LF(cx, cz, rot); const hx = w / 2, hd = d / 2, top = 0.75;
+  lb(lf, mb, 'oak', 0, top - 0.02, 0, hx, 0.02, hd, col, true, true);
+  lb(lf, mb, 'oak', 0, top - 0.085, 0, hx - 0.07, 0.045, hd - 0.07, mulc(col, 0.92), false, false);
+  for (const sx of [-hx + 0.09, hx - 0.09]) for (const sz of [-hd + 0.09, hd - 0.09]) {
+    const pts = [[0.045, 0], [0.042, 0.06], [0.034, 0.15], [0.046, 0.3], [0.036, 0.45], [0.044, 0.6], [0.04, 0.71]];
+    lathe(mb, 'oak', lf.P(sx, 0, sz), pts.map(p => ({ r: p[0], y: p[1], c: col })).reverse(), 10, false); }
+  for (const sz of [-hd + 0.09, hd - 0.09]) ll(lf, mb, 'oak', [-hx + 0.09, 0.24, sz], [hx - 0.09, 0.24, sz], 0.012, 0.012, 8, mulc(col, 0.95));
+  occBox(cx - hx, 0, cz - hd, cx + hx, top, cz + hd);
+  return lf;
+}
+// upholstered reading chair: local +z = facing
+function armChair(mb, cx, cz, rot, fab, oak) {
+  const lf = LF(cx, cz, rot);
+  lb(lf, mb, 'fabric', 0, 0.40, 0.02, 0.27, 0.07, 0.26, fab, true, true);
+  lb(lf, mb, 'fabric', 0, 0.70, -0.235, 0.27, 0.27, 0.055, fab, true, true);
+  ll(lf, mb, 'fabric', [-0.2, 0.95, -0.235], [0.2, 0.95, -0.235], 0.05, 0.05, 10, fab);
+  for (const sx of [-0.27, 0.27]) { lb(lf, mb, 'oak', sx, 0.56, 0.02, 0.03, 0.03, 0.25, oak); lb(lf, mb, 'fabric', sx * 0.97, 0.64, 0.0, 0.045, 0.05, 0.2, fab, true, false); ll(lf, mb, 'oak', [sx, 0.43, 0.2], [sx, 0.55, 0.22], 0.018, 0.018, 8, oak); }
+  for (const sx of [-0.23, 0.23]) for (const sz of [-0.2, 0.2]) lathe(mb, 'oak', lf.P(sx, 0, sz), [{ r: 0.022, y: 0.33, c: oak }, { r: 0.03, y: 0.25, c: oak }, { r: 0.02, y: 0.12, c: oak }, { r: 0.026, y: 0.0, c: oak }], 8, false);
+  occBox(cx - 0.3, 0, cz - 0.3, cx + 0.3, 0.95, cz + 0.3);
+}
+function footstool(mb, cx, cz, rot, fab, oak) {
+  const lf = LF(cx, cz, rot); lb(lf, mb, 'fabric', 0, 0.3, 0, 0.17, 0.045, 0.14, fab, true, true);
+  for (const sx of [-0.13, 0.13]) for (const sz of [-0.1, 0.1]) lathe(mb, 'oak', lf.P(sx, 0, sz), [{ r: 0.016, y: 0.26, c: oak }, { r: 0.022, y: 0.18, c: oak }, { r: 0.015, y: 0.0, c: oak }], 8, false);
+}
+// spindle chair: local +z = facing
+function spindleChair(mb, cx, cz, rot, col, seatR, seatH, backH, spindles) {
+  const lf = LF(cx, cz, rot); const c0 = lf.P(0, 0, 0);
+  cyl(mb, 'paint', c0[0], c0[2], seatH - 0.025, seatH, seatR, seatR, 18, col, true, true, 1);
+  for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; ll(lf, mb, 'paint', [Math.cos(a) * seatR * 0.95, 0, Math.sin(a) * seatR * 0.95], [Math.cos(a) * seatR * 0.72, seatH - 0.025, Math.sin(a) * seatR * 0.72], 0.011, 0.014, 6, col); }
+  const n = spindles || 5; for (let i = 0; i < n; i++) { const a = PI * 0.25 + i / (n - 1) * PI * 0.5; const x = Math.cos(a) * seatR * 0.8, z = -Math.sin(a) * seatR * 0.72; ll(lf, mb, 'paint', [x, seatH, z], [x * 1.05, seatH + backH, z * 1.05], 0.008, 0.007, 6, col); }
+  const arc = []; for (let i = 0; i <= 12; i++) { const a = PI * 0.25 + i / 12 * PI * 0.5; arc.push([Math.cos(a) * seatR * 0.84, seatH + backH, -Math.sin(a) * seatR * 0.76]); }
+  for (let i = 0; i < 12; i++) ll(lf, mb, 'paint', arc[i], arc[i + 1], 0.012, 0.012, 6, col);
+  occBox(cx - seatR, 0, cz - seatR, cx + seatR, seatH + backH, cz + seatR);
+}
+
+// ---------------------------------------------------------------- group: repair worktop under the tall window, with the green enamel lamp aside
+const BENCH = { x0: 0.04, x1: 0.74, z0: 0.6, z1: 2.3, top: 0.9 };
+const HERO = { x: 0.42, z: 1.5, w: 0.22, h: 0.30, blockT: 0.03, boardT: 0.004, matT: 0.002, blotT: 0.003 };   // the book being repaired: spine toward the wall (−x), fore-edge toward the librarian
+function buildBench(mb) {
+  const B = BENCH, col = COL.oakWarm;
+  slab(mb, 'oak', B.x0, B.z0, B.x1, B.z1, B.top - 0.045, B.top, col, col, true, 1);
+  for (const x of [B.x0 + 0.04, B.x1 - 0.04]) for (const z of [B.z0 + 0.04, B.z1 - 0.04]) box(mb, 'oak', x, z, 0.055, 0.055, 0, B.top - 0.045, col, 0, false, false, 1);
+  slab(mb, 'oak', B.x0 + 0.02, B.z0 + 0.02, B.x1 - 0.02, B.z1 - 0.02, 0.24, 0.26, mulc(col, 0.95), mulc(col, 0.95), true, 1);
+  slab(mb, 'oak', B.x0 + 0.01, B.z0 + 0.03, B.x0 + 0.025, B.z1 - 0.03, B.top - 0.13, B.top - 0.045, mulc(col, 0.9), false, false, 1);
+  slab(mb, 'oak', B.x1 - 0.025, B.z0 + 0.03, B.x1 - 0.01, B.z1 - 0.03, B.top - 0.13, B.top - 0.045, mulc(col, 0.9), false, false, 1);
+  box(mb, 'board', 0.25, 1.0, 0.3, 0.22, 0.26, 0.285, lin([0.5, 0.46, 0.4]), 0, true, false, 1); box(mb, 'board', 0.27, 1.02, 0.28, 0.2, 0.285, 0.31, lin([0.52, 0.47, 0.4]), 0.1, true, false, 1);
+  cyl(mb, 'glass', 0.55, 1.9, 0.26, 0.36, 0.035, 0.035, 12, lin([0.8, 0.85, 0.85]), false, false, 1); cyl(mb, 'brass', 0.55, 1.9, 0.36, 0.375, 0.036, 0.036, 12, [1, 1, 1], true, false, 1);
+  cyl(mb, 'enamelWhite', 0.6, 2.15, 0.26, 0.33, 0.045, 0.04, 12, lin([0.9, 0.88, 0.82]), true, false, 1);
+  occBox(B.x0, 0, B.z0, B.x1, B.top, B.z1);
+  slab(mb, 'cutmat', HERO.x - 0.3, HERO.z - 0.22, HERO.x + 0.3, HERO.z + 0.22, B.top, B.top + HERO.matT, [1, 1, 1], [1, 1, 1], false, 1);   // cutting mat
+  slab(mb, 'blotter', HERO.x - 0.17, HERO.z - 0.13, HERO.x + 0.17, HERO.z + 0.13, B.top + HERO.matT, B.top + HERO.matT + HERO.blotT, lin([0.84, 0.8, 0.7]), lin([0.88, 0.84, 0.74]), false, 1);   // protective blotter
+  // the endpaper offcut beside the open sheet, same marbled stock as the fan and the repaired endpaper
+  const oy = B.top + HERO.matT + 0.0008; mb.quad('marble', [0.58, oy, 1.3], [0.66, oy, 1.29], [0.665, oy, 1.38], [0.585, oy, 1.39], [0, 1, 0], [1, 1, 1], [[0.3, 0.1], [1.1, 0.1], [1.1, 0.95], [0.3, 0.95]]);
+  mb.quad('marble', [0.585, oy, 1.39], [0.665, oy, 1.38], [0.66, oy, 1.29], [0.58, oy, 1.3], [0, -1, 0], [1, 1, 1], [[0.3, 0.95], [1.1, 0.95], [1.1, 0.1], [0.3, 0.1]]);
+  // compact cast-iron book press beyond the moving book: crossbar above the stack, platen, screw and handwheel
+  const px = 0.42, pz = 0.95, py = B.top + 0.001, PS = 1.25;
+  box(mb, 'iron', px, pz, 0.24 * PS, 0.17 * PS, py, py + 0.025 * PS, [1, 1, 1], 0, true, true, 1);
+  for (const sx of [-0.1 * PS, 0.1 * PS]) { cyl(mb, 'iron', px + sx, pz, py + 0.025 * PS, py + 0.27 * PS, 0.012, 0.012, 10, [1, 1, 1], false, false, 1); cyl(mb, 'iron', px + sx, pz, py + 0.025 * PS, py + 0.045 * PS, 0.02, 0.014, 10, [1, 1, 1], true, false, 1); }
+  box(mb, 'iron', px, pz, 0.25 * PS, 0.05 * PS, py + 0.27 * PS, py + 0.3 * PS, [1, 1, 1], 0, true, true, 1);
+  slab(mb, 'paper', px - 0.07 * PS, pz - 0.055 * PS, px + 0.07 * PS, pz + 0.055 * PS, py + 0.025 * PS, py + 0.06 * PS, lin([0.9, 0.86, 0.76]), lin([0.92, 0.88, 0.78]), false, 1);
+  slab(mb, 'board', px - 0.075 * PS, pz - 0.06 * PS, px + 0.075 * PS, pz + 0.06 * PS, py + 0.06 * PS, py + 0.075 * PS, lin([0.5, 0.46, 0.4]), lin([0.52, 0.48, 0.42]), true, 1);
+  cyl(mb, 'brass', px, pz, py + 0.075 * PS, py + 0.345 * PS, 0.008, 0.008, 10, [1, 1, 1], false, false, 1);
+  cyl(mb, 'brass', px, pz, py + 0.33 * PS, py + 0.345 * PS, 0.052, 0.052, 18, [1, 1, 1], true, true, 1); cyl(mb, 'brass', px, pz, py + 0.345 * PS, py + 0.36 * PS, 0.012, 0.01, 10, [1, 1, 1], true, false, 1);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; cyl(mb, 'brass', px + Math.cos(a) * 0.052, pz + Math.sin(a) * 0.052, py + 0.325 * PS, py + 0.35 * PS, 0.007, 0.005, 8, [1, 1, 1], true, false, 1); }
+  // pair of board-cutting weights
+  for (const [wx, wz, wr] of [[0.2, 1.15, 0.3], [0.27, 1.24, -0.5]]) { const lf = LF(wx, wz, wr); lb(lf, mb, 'brass', 0, B.top + 0.016, 0, 0.065, 0.015, 0.017, [1, 1, 1], true, true); const c = lf.P(0, 0, 0); cyl(mb, 'brass', c[0], c[2], B.top + 0.031, B.top + 0.055, 0.006, 0.009, 8, [1, 1, 1], true, false, 1); }
+  // cloth tape roll and the bone folder
+  const rc = [0.2, 1.95]; cyl(mb, 'linen', rc[0], rc[1], B.top, B.top + 0.022, 0.027, 0.027, 16, lin([0.86, 0.8, 0.66]), true, true, 1); cyl(mb, 'board', rc[0], rc[1], B.top + 0.022, B.top + 0.0235, 0.012, 0.012, 12, lin([0.5, 0.45, 0.38]), true, false, 1);
+  const bf = LF(0.22, 1.72, 1.2); lb(bf, mb, 'paper', 0, B.top + 0.0025, 0, 0.08, 0.0025, 0.008, lin([0.93, 0.9, 0.8]), true, true);
+  // spool of linen binding thread
+  const sp = [0.6, 2.0], oakL = COL.oakLight; lathe(mb, 'oak', sp, [{ r: 0.027, y: B.top + 0.055, c: oakL }, { r: 0.027, y: B.top + 0.048, c: oakL }, { r: 0.008, y: B.top + 0.046, c: oakL }, { r: 0.008, y: B.top + 0.006, c: oakL }, { r: 0.027, y: B.top + 0.004, c: oakL }, { r: 0.027, y: B.top, c: oakL }], 14, true);
+  cyl(mb, 'linen', sp[0], sp[1], B.top + 0.006, B.top + 0.046, 0.021, 0.021, 14, lin([0.86, 0.8, 0.66]), false, false, 1);
+  // fan of marbled endpaper samples
+  for (let i = 0; i < 7; i++) { const lf = LF(0.5, 2.12, 0.5 + i * 0.21); const y = B.top + 0.0012 + i * 0.0007; const u0 = i * 0.13, v0 = 0.05 + i * 0.07;
+    mb.quad('marble', lf.P(0, y, 0), lf.P(0, y, 0.1), lf.P(0.15, y, 0.1), lf.P(0.15, y, 0), [0, 1, 0], [1, 1, 1], [[u0, v0], [u0, v0 + 0.8], [u0 + 1.2, v0 + 0.8], [u0 + 1.2, v0]]);
+    mb.quad('marble', lf.P(0, y - 0.0003, 0), lf.P(0.15, y - 0.0003, 0), lf.P(0.15, y - 0.0003, 0.1), lf.P(0, y - 0.0003, 0.1), [0, -1, 0], [1, 1, 1], [[u0, v0], [u0 + 1.2, v0], [u0 + 1.2, v0 + 0.8], [u0, v0 + 0.8]]); }
+  // dry saucer with the paste brush resting across it
+  const sa = [0.62, 1.78]; lathe(mb, 'enamelWhite', sa, [{ r: 0.058, y: B.top + 0.014, c: lin([0.9, 0.88, 0.82]) }, { r: 0.052, y: B.top + 0.006, c: lin([0.86, 0.84, 0.78]) }, { r: 0.03, y: B.top + 0.002, c: lin([0.84, 0.82, 0.76]) }, { r: 0.0, y: B.top + 0.001, c: lin([0.84, 0.82, 0.76]) }], 18, false);
+  const br = LF(sa[0], sa[1], 0.9); ll(br, mb, 'oak', [-0.11, B.top + 0.03, 0.0], [0.0, B.top + 0.017, 0.0], 0.007, 0.006, 8, oakL); ll(br, mb, 'brass', [0.0, B.top + 0.017, 0.0], [0.03, B.top + 0.013, 0.0], 0.0065, 0.0065, 8, [1, 1, 1]); ll(br, mb, 'linen', [0.03, B.top + 0.013, 0.0], [0.075, B.top + 0.009, 0.0], 0.006, 0.003, 8, lin([0.78, 0.7, 0.55]));
+  buildLamp(mb, 0.36, 0.72);
+  // the librarian's high stool
+  const st = [1.22, 1.9]; cyl(mb, 'oak', st[0], st[1], 0.66, 0.69, 0.16, 0.16, 16, COL.oakWarm, true, true, 1);
+  for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; limb(mb, 'oak', [st[0] + Math.cos(a) * 0.13, 0, st[1] + Math.sin(a) * 0.13], [st[0] + Math.cos(a) * 0.11, 0.66, st[1] + Math.sin(a) * 0.11], 0.014, 0.016, 8, COL.oakWarm); }
+  for (let i = 0; i < 4; i++) { const a0 = i / 4 * TAU + PI / 4, a1 = (i + 1) / 4 * TAU + PI / 4; limb(mb, 'oak', [st[0] + Math.cos(a0) * 0.125, 0.22, st[1] + Math.sin(a0) * 0.125], [st[0] + Math.cos(a1) * 0.125, 0.22, st[1] + Math.sin(a1) * 0.125], 0.009, 0.009, 6, COL.oakWarm); }
+  occBox(st[0] - 0.17, 0, st[1] - 0.17, st[0] + 0.17, 0.69, st[1] + 0.17);
+}
+function buildLamp(mb, x, z) {
+  const y = BENCH.top + 0.001, green = lin([0.08, 0.34, 0.2]);
+  lathe(mb, 'enamel', [x, z], [{ r: 0.088, y: y + 0.012, c: green }, { r: 0.086, y: y + 0.026, c: green }, { r: 0.04, y: y + 0.05, c: green }, { r: 0.018, y: y + 0.07, c: green }, { r: 0.014, y: y + 0.3, c: green }], 20, true);
+  cyl(mb, 'brass', x, z, y + 0.3, y + 0.315, 0.02, 0.02, 12, [1, 1, 1], true, true, 1);
+  cyl(mb, 'brass', x + 0.06, z + 0.04, y + 0.001, y + 0.018, 0.009, 0.012, 10, [1, 1, 1], true, false, 1);
+  // spun shade: half-ellipse swept along z, green outside, white enamel inside, with end caps
+  const sy = y + 0.3, rx = 0.085, ry = 0.075, hl = 0.14, n = 16;
+  for (let i = 0; i < n; i++) { const a0 = i / n * PI, a1 = (i + 1) / n * PI; const P = (a, k) => [x + Math.cos(a) * rx * k, sy + Math.sin(a) * ry * k];
+    const n0 = norm([Math.cos(a0) / rx, Math.sin(a0) / ry, 0]), n1 = norm([Math.cos(a1) / rx, Math.sin(a1) / ry, 0]), nm = norm(add(n0, n1));
+    const p0 = P(a0, 1), p1 = P(a1, 1), q0 = P(a0, 0.96), q1 = P(a1, 0.96);
+    mb.quadN('enamel', [p0[0], p0[1], z - hl], [p1[0], p1[1], z - hl], [p1[0], p1[1], z + hl], [p0[0], p0[1], z + hl], nm, green, [[i / n, 0], [(i + 1) / n, 0], [(i + 1) / n, 1], [i / n, 1]]);
+    mb.quadN('enamelWhite', [q0[0], q0[1], z - hl + 0.004], [q1[0], q1[1], z - hl + 0.004], [q1[0], q1[1], z + hl - 0.004], [q0[0], q0[1], z + hl - 0.004], scale(nm, -1), lin([0.92, 0.9, 0.85]), [[i / n, 0], [(i + 1) / n, 0], [(i + 1) / n, 1], [i / n, 1]]);
+    for (const [zz, nz] of [[z - hl, -1], [z + hl, 1]]) { const A = [p0[0], p0[1], zz], B = [p1[0], p1[1], zz], C = [x, sy, zz]; mb.tri('enamel', A, B, C, [0, 0, nz], green, [[i / n, 1], [(i + 1) / n, 1], [0.5, 0]]); } }
+  cyl(mb, 'brass', x, z, sy + ry - 0.002, sy + ry + 0.012, 0.012, 0.006, 10, [1, 1, 1], true, false, 1);
+  occBox(x - 0.1, BENCH.top, z - 0.15, x + 0.1, BENCH.top + 0.4, z + 0.15);
+}
+
+// ---------------------------------------------------------------- group: catalogue wall (bank of oak card drawers, writing slide, pencil, registers, dividers)
+const CAT = { x0: 0.0, x1: 0.52, z0: 2.4, z1: 3.6, h: 1.3, cols: 6, rows: 10, openCol: 3, openRow: 5 };
+function buildCatalogue(mb) {
+  const C = CAT, col = COL.oakWarm, dark = COL.oakDark;
+  slab(mb, 'oak', C.x0, C.z0 - 0.02, C.x1 - 0.06, C.z1 + 0.02, 0, 0.08, dark, dark, true, 1);
+  slab(mb, 'oak', C.x0, C.z0, C.x1 - 0.03, C.z1, 0.08, C.h, mulc(col, 0.85), col, true, 1);
+  slab(mb, 'oak', C.x0 - 0.01, C.z0 - 0.03, C.x1 + 0.02, C.z1 + 0.03, C.h, C.h + 0.03, col, col, true, 1);
+  slab(mb, 'oak', C.x0, C.z0, C.x0 + 0.018, C.z1, 0.08, C.h, mulc(col, 0.8), mulc(col, 0.8), false, 1);
+  const dw = (C.z1 - C.z0) / C.cols, dh = 1.06 / C.rows, fx = C.x1 - 0.03, cr = ATLAS.rect.card;
+  for (let r = 0; r < C.rows; r++) for (let c = 0; c < C.cols; c++) {
+    const zc = C.z0 + (c + 0.5) * dw, yc = 0.12 + (r + 0.5) * dh, open = (r === C.openRow && c === C.openCol), out = open ? 0.22 : 0.006, shade = mulc(col, 0.96 + 0.08 * hash2i(r, c));
+    slab(mb, 'oak', fx, zc - dw / 2 + 0.008, fx + out, zc + dw / 2 - 0.008, yc - dh / 2 + 0.007, yc + dh / 2 - 0.007, shade, shade, true, 1);
+    if (open) {
+      slab(mb, 'oak', fx, zc - dw / 2 + 0.012, fx + out, zc - dw / 2 + 0.024, yc - dh / 2 + 0.008, yc + dh / 2 - 0.008, col, col, true, 1); slab(mb, 'oak', fx, zc + dw / 2 - 0.024, fx + out, zc + dw / 2 - 0.012, yc - dh / 2 + 0.008, yc + dh / 2 - 0.008, col, col, true, 1);
+      slab(mb, 'oak', fx, zc - dw / 2 + 0.012, fx + out, zc + dw / 2 - 0.012, yc - dh / 2 + 0.008, yc - dh / 2 + 0.016, col, col, true, 1);
+      slab(mb, 'pages', fx + 0.01, zc - dw / 2 + 0.03, fx + 0.12, zc + dw / 2 - 0.03, yc - dh / 2 + 0.016, yc + dh / 2 - 0.02, lin([0.93, 0.88, 0.76]), lin([0.95, 0.9, 0.78]), true, 1);
+      limb(mb, 'brass', [fx + 0.1, yc + dh / 2 - 0.012, zc - dw / 2 + 0.026], [fx + 0.1, yc + dh / 2 - 0.012, zc + dw / 2 - 0.026], 0.003, 0.003, 6, [1, 1, 1]);
+      for (let k = 0; k < 5; k++) { const xa = fx + 0.015 + k * 0.036, yq = yc + dh / 2 - 0.021; const uv = [[cr[0], cr[1]], [cr[0] + cr[2] * 0.3, cr[1]], [cr[0] + cr[2] * 0.3, cr[1] + cr[3]], [cr[0], cr[1] + cr[3]]];
+        mb.quadN('print', [xa, yq, zc - dw / 2 + 0.035], [xa + 0.03, yq, zc - dw / 2 + 0.035], [xa + 0.03, yq, zc + dw / 2 - 0.035], [xa, yq, zc + dw / 2 - 0.035], [0, 1, 0], [1, 1, 1], uv); }
+      // one clipped card lifted proud of the row so the open drawer reads at a distance
+      const lx = fx + 0.14, lt = yc + dh / 2 - 0.02, uv = [[cr[0], cr[1]], [cr[0] + cr[2], cr[1]], [cr[0] + cr[2], cr[1] + cr[3]], [cr[0], cr[1] + cr[3]]];
+      mb.quadN('print', [lx, lt + 0.075, zc - 0.06], [lx + 0.004, lt + 0.075, zc + 0.06], [lx + 0.05, lt, zc + 0.06], [lx + 0.046, lt, zc - 0.06], [-0.75, 0.66, 0], [1, 1, 1], [[uv[0][0], uv[0][1]], [uv[1][0], uv[1][1]], [uv[2][0], uv[2][1]], [uv[3][0], uv[3][1]]]);
+      mb.quadN('print', [lx + 0.004, lt + 0.075, zc + 0.06], [lx, lt + 0.075, zc - 0.06], [lx + 0.046, lt, zc - 0.06], [lx + 0.05, lt, zc + 0.06], [0.75, -0.66, 0], [1, 1, 1], [[uv[0][0], uv[0][1]], [uv[1][0], uv[1][1]], [uv[2][0], uv[2][1]], [uv[3][0], uv[3][1]]]);
+    }
+    const px = fx + out; box(mb, 'brass', px + 0.006, zc, 0.012, 0.046, yc - 0.012, yc + 0.012, [1, 1, 1], 0, true, true, 1); box(mb, 'brass', px + 0.004, zc, 0.008, 0.06, yc + 0.016, yc + 0.036, [1, 1, 1], 0, true, true, 1);
+    if (!open) printQuad(mb, 'print', [px + 0.0085, yc + 0.034, zc + 0.027], [px + 0.0085, yc + 0.034, zc - 0.027], [px + 0.0085, yc + 0.018, zc - 0.027], [px + 0.0085, yc + 0.018, zc + 0.027], [1, 0, 0], 'card', [1, 1, 1]);
+  }
+  // the shallow pull-out writing slide above the drawers
+  slab(mb, 'oak', C.x1 - 0.03, C.z0 + 0.1, C.x1 + 0.25, C.z1 - 0.1, 1.19, 1.205, col, col, true, 1); slab(mb, 'oak', C.x1 + 0.235, C.z0 + 0.1, C.x1 + 0.25, C.z1 - 0.1, 1.205, 1.215, col, col, true, 1);
+  // tethered pencil lying on the slide, its cord running to a brass socket on the top
+  const plf = LF(C.x1 + 0.12, 2.95, 0.35); ll(plf, mb, 'paint', [-0.085, 1.212, 0], [0.055, 1.212, 0], 0.0042, 0.0042, 6, lin([0.85, 0.62, 0.2])); ll(plf, mb, 'oak', [0.055, 1.212, 0], [0.08, 1.212, 0], 0.0042, 0.0015, 6, lin([0.75, 0.6, 0.42])); ll(plf, mb, 'oak', [0.08, 1.212, 0], [0.086, 1.212, 0], 0.0015, 0.0005, 6, lin([0.1, 0.1, 0.1])); ll(plf, mb, 'brass', [-0.1, 1.212, 0], [-0.085, 1.212, 0], 0.0044, 0.0044, 6, [1, 1, 1]);
+  const px0 = plf.P(-0.1, 1.212, 0), sock = [C.x0 + 0.3, C.h + 0.03, 2.55]; limb(mb, 'linen', px0, [sock[0], sock[1] + 0.02, sock[2]], 0.0012, 0.0012, 4, lin([0.86, 0.8, 0.66])); cyl(mb, 'brass', sock[0], sock[2], C.h + 0.03, C.h + 0.065, 0.014, 0.012, 10, [1, 1, 1], true, false, 1);
+  // two bound accession registers and a box of wooden subject dividers on the top
+  flatBook(mb, 0.08, 2.62, C.h + 0.03, 0.26, 0.045, 0.2, lin([0.3, 0.2, 0.16])); flatBook(mb, 0.1, 2.65, C.h + 0.075, 0.25, 0.04, 0.19, lin([0.25, 0.28, 0.33]));
+  const bx = 0.26, bz = 3.35; box(mb, 'oak', bx, bz, 0.22, 0.16, C.h + 0.03, C.h + 0.1, COL.oakLight, 0, false, true, 1); box(mb, 'oak', bx, bz, 0.2, 0.14, C.h + 0.03, C.h + 0.085, lin([0.2, 0.14, 0.1]), 0, false, false, 1);
+  for (let i = 0; i < 11; i++) box(mb, 'oak', bx - 0.09 + i * 0.017, bz, 0.005, 0.12, C.h + 0.05, C.h + 0.17 + (i % 3) * 0.02, mulc(COL.oakLight, 1.05), 0.03 * (i % 2), true, false, 1);
+  // an open register on the writing slide, its ruled columns read from the room side
+  const R = ATLAS.rect.register, rx0 = C.x1 - 0.02, rx1 = C.x1 + 0.2, rz0 = 3.22, rz1 = 3.38;
+  mb.quadN('print', [rx0, 1.2065, rz1], [rx0, 1.2065, rz0], [rx1, 1.2065, rz0], [rx1, 1.2065, rz1], [0, 1, 0], [1, 1, 1], [[R[0], R[1]], [R[0] + R[2], R[1]], [R[0] + R[2], R[1] + R[3]], [R[0], R[1] + R[3]]]);
+  occBox(C.x0, 0, C.z0, C.x1 + 0.25, C.h + 0.1, C.z1);
+}
+
+// ---------------------------------------------------------------- group: returns corner (double-sided trolley, atlas bin, wire basket, ramp bookend, open volume)
+const TROLLEY = { x: 3.75, z: 3.05, len: 0.9, dep: 0.45, h: 0.95 };
+function buildReturns(mb) {
+  const T = TROLLEY, r = mulberry32(9191), steel = lin([0.78, 0.78, 0.8]), dark = lin([0.12, 0.11, 0.11]);
+  const x0 = T.x - T.len / 2, x1 = T.x + T.len / 2, z0 = T.z - T.dep / 2, z1 = T.z + T.dep / 2, postR = 0.013;
+  for (const [px, pz] of [[x0 + 0.03, z0 + 0.03], [x1 - 0.03, z0 + 0.03], [x0 + 0.03, z1 - 0.03], [x1 - 0.03, z1 - 0.03]]) {
+    cyl(mb, 'wire', px, pz, 0.11, T.h, postR, postR, 10, steel, true, false, 1);
+    box(mb, 'wire', px, pz, 0.034, 0.05, 0.1, 0.13, steel, 0, true, true, 1);
+    for (const sz of [-0.018, 0.018]) box(mb, 'wire', px, pz + sz, 0.03, 0.004, 0.055, 0.105, steel, 0, false, false, 1);
+    limb(mb, 'rubber', [px, 0.05, pz - 0.014], [px, 0.05, pz + 0.014], 0.05, 0.05, 16, dark);
+    limb(mb, 'wire', [px, 0.05, pz - 0.022], [px, 0.05, pz + 0.022], 0.012, 0.012, 8, steel);
+  }
+  box(mb, 'wire', x1 - 0.03, z1 - 0.03 + 0.035, 0.012, 0.05, 0.06, 0.075, steel, 0.4, true, false, 1); box(mb, 'wire', x1 - 0.03, z1 - 0.03 + 0.062, 0.03, 0.006, 0.04, 0.09, mulc(steel, 0.8), 0.4, true, true, 1);
+  for (const y of [0.19, 0.62]) { slab(mb, 'oak', x0 + 0.01, z0 + 0.01, x1 - 0.01, z1 - 0.01, y - 0.018, y, COL.oakWarm, COL.oakWarm, true, 1); slab(mb, 'oak', x0 + 0.01, T.z - 0.006, x1 - 0.01, T.z + 0.006, y, y + 0.09, COL.oakWarm, COL.oakWarm, true, 1); }
+  for (const ex of [x0, x1]) { const d = ex === x0 ? -1 : 1; limb(mb, 'wire', [ex - d * 0.03, T.h, z0 + 0.03], [ex + d * 0.08, T.h + 0.02, z0 + 0.06], postR, postR, 8, steel); limb(mb, 'wire', [ex - d * 0.03, T.h, z1 - 0.03], [ex + d * 0.08, T.h + 0.02, z1 - 0.06], postR, postR, 8, steel); limb(mb, 'wire', [ex + d * 0.08, T.h + 0.02, z0 + 0.06], [ex + d * 0.08, T.h + 0.02, z1 - 0.06], 0.014, 0.014, 10, steel); }
+  // upper tier: spines out on both sides; the south row ends on the brass ramp bookend, its last book tilted onto the slope
+  const rampA = Math.atan2(0.055, 0.18), rampX0 = x1 - 0.2;
+  for (const side of [1, -1]) {
+    const zFront = side > 0 ? z1 - 0.03 : -(z0 + 0.03), lf = side > 0 ? LF0 : LF(0, 0, PI), y = 0.62; let x = side > 0 ? x0 + 0.05 : -(x1 - 0.08), xEnd = side > 0 ? rampX0 - 0.002 : -(x0 + 0.05); let last = null, n = 0;
+    while (x < xEnd - 0.03) { n++; const t = 0.02 + r() * 0.035, h = 0.17 + r() * 0.1, d = 0.13 + r() * 0.05, col = pickCloth(r, r());
+      if (last && n % 4 === 0 && r() < 0.5 && x + t + 0.05 < xEnd) { const g = 0.016 + r() * 0.025, hh = Math.min(h, last.h - 0.03); if (hh > 0.15) { const th = Math.asin(Math.min(0.95, g / hh)); x = last.x1 + g; shelfBook(mb, x, zFront, y, t, hh, d, col, th, true, lf); stockCount++; leanCount++; x += t * Math.cos(th); last = { x1: x, h: hh }; continue; } }
+      shelfBook(mb, x, zFront, y, t, h, d, col, 0, true, lf); stockCount++; last = { x1: x + t, h }; x += t + 0.004; if (r() < 0.1) x += 0.02; }
+  }
+  // the brass ramp: base on the shelf, slope rising toward the handle end, the last book lying on it
+  { const bx = rampX0, bz = z1 - 0.1, yb = 0.62, L = 0.18, Hh = 0.055, hw = 0.075; const c = Math.cos(rampA), s = Math.sin(rampA);
+    const p0 = [bx, yb, bz - hw], p1 = [bx + L, yb, bz - hw], p2 = [bx + L, yb + Hh, bz - hw], p3 = [bx, yb + 0.0001, bz - hw];
+    const q0 = [bx, yb, bz + hw], q1 = [bx + L, yb, bz + hw], q2 = [bx + L, yb + Hh, bz + hw], q3 = [bx, yb + 0.0001, bz + hw];
+    mb.quadN('brass', p3, q3, q2, p2, [-s, c, 0], [1, 1, 1]); mb.quadN('brass', p1, q1, q2, p2, [1, 0, 0], [1, 1, 1]); mb.quadN('brass', p0, p1, q1, q0, [0, -1, 0], [1, 1, 1]); mb.quadN('brass', p0, q0, q3, p3, [-1, 0, 0], [1, 1, 1]);
+    mb.quadN('brass', p0, p1, p2, p3, [0, 0, -1], [1, 1, 1]); mb.quadN('brass', q0, q1, q2, q3, [0, 0, 1], [1, 1, 1]);
+    const t = 0.03, h = 0.22, d = 0.14; shelfBook(mb, bx - t, z1 - 0.03, yb, t, h, d, pickCloth(r, 0.3), rampA, false); stockCount++; leanCount++; }
+  // lower tier: thick atlases lying flat, and the clothbound volume lying open
+  flatBook(mb, x0 + 0.06, z0 + 0.06, 0.19, 0.3, 0.038, 0.24, pickCloth(r, 0.6)); flatBook(mb, x0 + 0.06, z0 + 0.07, 0.228, 0.29, 0.036, 0.23, pickCloth(r, 0.7)); flatBook(mb, x0 + 0.08, z0 + 0.06, 0.264, 0.28, 0.036, 0.22, pickCloth(r, 0.8));
+  flatBook(mb, x0 + 0.08, z1 - 0.26, 0.19, 0.3, 0.04, 0.22, pickCloth(r, 0.4)); flatBook(mb, x0 + 0.1, z1 - 0.25, 0.23, 0.28, 0.035, 0.2, pickCloth(r, 0.7));
+  openVolume(mb, x1 - 0.24, z1 - 0.2, 0.19, 0.3, lin([0.32, 0.2, 0.17]));
+  occBox(x0, 0, z0, x1, T.h, z1);
+  // separate bin for oversized atlases beside the lane
+  const B = { x: 4.62, z: 2.38, w: 0.62, d: 0.42, h: 0.36 };
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) box(mb, 'oak', B.x + sx * (B.w / 2 - 0.01), B.z, 0.02, B.d, 0.02 + k * 0.12, 0.1 + k * 0.12, COL.oakWarm, 0, true, true, 1);
+  for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) box(mb, 'oak', B.x, B.z + sz * (B.d / 2 - 0.01), B.w, 0.02, 0.02 + k * 0.12, 0.1 + k * 0.12, COL.oakWarm, 0, true, true, 1);
+  slab(mb, 'oak', B.x - B.w / 2, B.z - B.d / 2, B.x + B.w / 2, B.z + B.d / 2, 0, 0.02, COL.oakDark, COL.oakDark, true, 1);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(mb, 'oak', B.x + sx * (B.w / 2 - 0.02), B.z + sz * (B.d / 2 - 0.02), 0.04, 0.04, 0, B.h, COL.oakWarm, 0, true, true, 1);
+  let ax = B.x - B.w / 2 + 0.05; for (let i = 0; i < 4; i++) { const t = 0.04 + r() * 0.02, h = 0.3 + r() * 0.05, d = 0.26 + r() * 0.04, col = pickCloth(r, 0.5); shelfBook(mb, ax, B.z + d / 2 + 0.02, 0.02, t, h, d, col, 0, true); stockCount++; ax += t + 0.012; }
+  shelfBook(mb, ax + 0.02, B.z + 0.16, 0.02, 0.045, 0.31, 0.28, pickCloth(r, 0.5), 0.26, false); stockCount++; leanCount++;
+  occBox(B.x - B.w / 2, 0, B.z - B.d / 2, B.x + B.w / 2, B.h, B.z + B.d / 2);
+  // wire basket of reservation slips standing on the bin rim
+  const W = { x: B.x + 0.14, z: B.z + 0.21, r: 0.1, h: 0.15, y: B.h }; for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; limb(mb, 'wire', [W.x + Math.cos(a) * W.r * 0.8, W.y, W.z + Math.sin(a) * W.r * 0.8], [W.x + Math.cos(a) * W.r, W.y + W.h, W.z + Math.sin(a) * W.r], 0.0022, 0.0022, 5, steel); }
+  for (const k of [0, 0.5, 1]) { const rr = W.r * (0.8 + 0.2 * k), yy = W.y + W.h * k; for (let i = 0; i < 14; i++) { const a0 = i / 14 * TAU, a1 = (i + 1) / 14 * TAU; limb(mb, 'wire', [W.x + Math.cos(a0) * rr, yy, W.z + Math.sin(a0) * rr], [W.x + Math.cos(a1) * rr, yy, W.z + Math.sin(a1) * rr], 0.0022, 0.0022, 5, steel); } }
+  for (let i = 0; i < 7; i++) { const a = r() * TAU, rr = r() * W.r * 0.6, lf = LF(W.x + Math.cos(a) * rr, W.z + Math.sin(a) * rr, r() * 3); const tilt = 0.5 + r() * 0.5; const o = lf.P(0, W.y + 0.05, 0); const up = [Math.sin(tilt) * lf.ux[0], Math.cos(tilt), Math.sin(tilt) * lf.ux[2]];
+    mb.quadN('paper', o, add(o, scale(up, 0.13)), add(add(o, scale(up, 0.13)), scale(lf.uz, 0.07)), add(o, scale(lf.uz, 0.07)), lf.R([0, 0, 1]), lin([0.92, 0.88, 0.76]), [[0, 0], [0, 1], [1, 1], [1, 0]]); }
+}
+// an open clothbound volume lying flat: two boards, two page wedges, a dark gutter
+function openVolume(mb, cx, cz, y, w, col) {
+  const half = w / 2, d = 0.17, bt = 0.004, pt = 0.022;
+  for (const s of [-1, 1]) { const xa = cx + (s < 0 ? -half : 0.004), xb = cx + (s < 0 ? -0.004 : half);
+    mb.quadN('cloth', [xa, y + bt, cz + d / 2], [xb, y + bt, cz + d / 2], [xb, y + bt, cz - d / 2], [xa, y + bt, cz - d / 2], [0, 1, 0], col, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    mb.quadN('cloth', [xa, y, cz + d / 2], [xb, y, cz + d / 2], [xb, y + bt, cz + d / 2], [xa, y + bt, cz + d / 2], [0, 0, 1], col, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    mb.quadN('cloth', [xa, y, cz - d / 2], [xb, y, cz - d / 2], [xb, y + bt, cz - d / 2], [xa, y + bt, cz - d / 2], [0, 0, -1], col, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    const gx = cx + s * 0.006, fx = cx + s * (half - 0.008), yt = y + bt + pt, yg = y + bt + 0.012;
+    mb.quadN('pages', [gx, yg, cz - d / 2 + 0.004], [fx, yt, cz - d / 2 + 0.004], [fx, yt, cz + d / 2 - 0.004], [gx, yg, cz + d / 2 - 0.004], [0, 1, 0], lin([0.9, 0.85, 0.74]), [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    mb.quadN('pages', [fx, y + bt, cz - d / 2 + 0.004], [fx, yt, cz - d / 2 + 0.004], [fx, yt, cz + d / 2 - 0.004], [fx, y + bt, cz + d / 2 - 0.004], [s, 0, 0], lin([0.9, 0.85, 0.74]), [[0, 0], [0, 1], [1, 1], [1, 0]]); }
+  slab(mb, 'cloth', cx - 0.012, cz - d / 2, cx + 0.012, cz + d / 2, y, y + bt + 0.006, mulc(col, 0.8), mulc(col, 0.8), true, 1);
+}
+
+// ---------------------------------------------------------------- group: reading bay (glazed periodical stand, cradle with the local map, chair, footstool, hat stand)
+function buildReadingBay(mb) {
+  const fab = lin([0.22, 0.3, 0.26]), oak = COL.oakDark;
+  armChair(mb, 1.38, 2.5, 50 * DEG, fab, oak);           // empty chair near the window, facing into the room, clear of the catalogue slide
+  footstool(mb, 1.6, 2.72, 50 * DEG, fab, oak);           // tucked beneath the chair's front edge
+  const H = [0.42, 3.78]; lathe(mb, 'oak', H, [{ r: 0.16, y: 0.03, c: oak }, { r: 0.15, y: 0.05, c: oak }, { r: 0.05, y: 0.08, c: oak }, { r: 0.03, y: 0.14, c: oak }, { r: 0.022, y: 0.3, c: oak }, { r: 0.034, y: 0.62, c: oak }, { r: 0.022, y: 0.95, c: oak }, { r: 0.034, y: 1.28, c: oak }, { r: 0.02, y: 1.6, c: oak }, { r: 0.045, y: 1.66, c: oak }, { r: 0.04, y: 1.72, c: oak }, { r: 0.012, y: 1.75, c: oak }, { r: 0.0, y: 1.755, c: oak }], 14, true);
+  const hatC = lin([0.2, 0.15, 0.1]); lathe(mb, 'felt', H, [{ r: 0.165, y: 1.632, c: hatC }, { r: 0.165, y: 1.64, c: hatC }, { r: 0.1, y: 1.652, c: hatC }, { r: 0.098, y: 1.74, c: hatC }, { r: 0.085, y: 1.77, c: hatC }, { r: 0.0, y: 1.775, c: hatC }], 20, false);
+  occBox(H[0] - 0.2, 0, H[1] - 0.2, H[0] + 0.2, 1.8, H[1] + 0.2);
+  // glazed periodical stand facing south-east: sloped display behind glass over a lower sloped shelf
+  const lf = LF(1.9, 3.42, 45 * DEG); const col = COL.oakWarm, slope = 0.5;
+  lb(lf, mb, 'oak', 0, 0.03, 0, 0.36, 0.03, 0.16, col, true, true); lb(lf, mb, 'oak', 0, 0.62, -0.1, 0.36, 0.56, 0.02, col, true, true);
+  for (const sx of [-0.34, 0.34]) lb(lf, mb, 'oak', sx, 0.62, 0.02, 0.02, 0.56, 0.12, col, true, true);
+  const ux = lf.ux, uy = lf.R([0, Math.cos(slope), Math.sin(slope)]), uz = lf.R([0, -Math.sin(slope), Math.cos(slope)]);
+  const gp = lf.P(0, 0.86, 0.02); boxFrame(mb, 'glass', gp, ux, uy, uz, 0.32, 0.21, 0.004, [1, 1, 1], true, true, 1);
+  for (const sx of [-0.33, 0.33]) boxFrame(mb, 'oak', add(gp, scale(ux, sx)), ux, uy, uz, 0.012, 0.22, 0.012, col, true, true, 1);
+  boxFrame(mb, 'oak', add(gp, scale(uy, 0.21)), ux, uy, uz, 0.34, 0.012, 0.012, col, true, true, 1); boxFrame(mb, 'oak', add(gp, scale(uy, -0.21)), ux, uy, uz, 0.34, 0.012, 0.012, col, true, true, 1);
+  const nFront = uz, right = scale(ux, -1);   // the covers face local +z (the front); a viewer standing there has local −x on their right
+  for (let i = 0; i < 3; i++) { const o = add(gp, scale(ux, (i - 1) * 0.2)); const hw = 0.088, hh = 0.115; const b = add(o, scale(nFront, 0.006));
+    const tl = add(add(b, scale(uy, hh)), scale(right, -hw)), tr = add(add(b, scale(uy, hh)), scale(right, hw)), br = add(add(b, scale(uy, -hh)), scale(right, hw)), bl = add(add(b, scale(uy, -hh)), scale(right, -hw));
+    printQuad(mb, 'print', tl, tr, br, bl, nFront, 'mag' + i, [1, 1, 1]); }
+  // lower sloped shelf with two more covers laid on it
+  const up2 = lf.R([0, Math.cos(0.25), Math.sin(0.25)]), uz2 = lf.R([0, -Math.sin(0.25), Math.cos(0.25)]); const lp = lf.P(0, 0.5, 0.12);
+  boxFrame(mb, 'oak', lp, ux, up2, uz2, 0.33, 0.01, 0.13, col, true, true, 1);
+  for (let i = 0; i < 2; i++) { const o = add(add(lp, scale(ux, (i - 0.5) * 0.3)), add(scale(up2, 0.012), scale(uz2, 0.02))); const hw = 0.1, hh = 0.13; const n = up2;
+    const tl = add(add(o, scale(uz2, hh)), scale(right, -hw)), tr = add(add(o, scale(uz2, hh)), scale(right, hw)), br = add(add(o, scale(uz2, -hh)), scale(right, hw)), bl = add(add(o, scale(uz2, -hh)), scale(right, -hw));
+    printQuad(mb, 'print', tl, tr, br, bl, n, 'mag' + (3 + i), [1, 1, 1]); }
+  occBox(1.6, 0, 3.1, 2.2, 1.15, 3.75);
+}
+
+// ---------------------------------------------------------------- group: beyond the arch — the children's bay
+const BAYT = { x: 3.78, z: -0.75 };
+function buildChildrensBay(mb) {
+  const sage = lin([0.55, 0.61, 0.52]), terra = lin([0.72, 0.47, 0.37]), cream = lin([0.9, 0.86, 0.76]);
+  // low shelf of picture books displayed face-out along the bay's left wall
+  const S = { x: BAY.x0, z0: -1.45, z1: -0.55, d: 0.24, h: 0.85 };
+  slab(mb, 'paint', S.x, S.z0, S.x + S.d, S.z1, 0, 0.06, sage, sage, true, 1); slab(mb, 'paint', S.x, S.z0, S.x + 0.015, S.z1, 0.06, S.h, mulc(sage, 0.9), mulc(sage, 0.9), false, 1);
+  for (const z of [S.z0, S.z1 - 0.015]) slab(mb, 'paint', S.x, z, S.x + S.d, z + 0.015, 0.06, S.h, sage, sage, true, 1);
+  for (const y of [0.06, 0.3, 0.54]) slab(mb, 'paint', S.x, S.z0, S.x + S.d - 0.02, S.z1, y, y + 0.02, sage, sage, true, 1);
+  slab(mb, 'paint', S.x - 0.01, S.z0 - 0.01, S.x + S.d + 0.01, S.z1 + 0.01, S.h, S.h + 0.025, sage, sage, true, 1);
+  occBox(S.x, 0, S.z0, S.x + S.d, S.h, S.z1);
+  const r = mulberry32(5151); let slot = 0;
+  for (const y of [0.08, 0.32, 0.56]) { let z = S.z0 + 0.03; while (z < S.z1 - 0.12) { const w = 0.17 + r() * 0.04, h = 0.17 + r() * 0.05, name = 'pb' + (slot % 4); const zf = S.x + S.d - 0.03;
+    box(mb, 'cloth', zf - 0.08, z + w / 2, 0.14, w, y, y + h, slot % 2 ? mulc(terra, 0.9) : mulc(sage, 0.9), 0, false, false, 1);
+    printQuad(mb, 'print', [zf, y + h, z + w], [zf, y + h, z], [zf, y, z], [zf, y, z + w], [1, 0, 0], name, [1, 1, 1]);
+    box(mb, 'paint', zf - 0.005, z + w + 0.008, 0.12, 0.012, y, y + 0.09, cream, 0, true, false, 1);
+    slot++; stockCount++; z += w + 0.035; } }
+  // round child's table (pedestal) and the open picture book on a stand at the child's eye level
+  cyl(mb, 'paint', BAYT.x, BAYT.z, 0.49, 0.52, 0.31, 0.31, 24, terra, true, true, 1); cyl(mb, 'paint', BAYT.x, BAYT.z, 0.04, 0.49, 0.035, 0.03, 12, mulc(terra, 0.9), false, false, 1);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.4; limb(mb, 'paint', [BAYT.x, 0.06, BAYT.z], [BAYT.x + Math.cos(a) * 0.22, 0.03, BAYT.z + Math.sin(a) * 0.22], 0.025, 0.018, 8, mulc(terra, 0.9)); }
+  occBox(BAYT.x - 0.31, 0, BAYT.z - 0.31, BAYT.x + 0.31, 0.52, BAYT.z + 0.31);
+  const st = LF(BAYT.x - 0.02, BAYT.z - 0.02, 42 * DEG); const tilt = 35 * DEG; const up = st.R([0, Math.cos(tilt), Math.sin(tilt)]), nz = st.R([0, -Math.sin(tilt), Math.cos(tilt)]);
+  const base = st.P(0, 0.525, -0.1); lb(st, mb, 'oak', 0, 0.545, -0.17, 0.17, 0.02, 0.012, COL.oakWarm, true, true);
+  boxFrame(mb, 'oak', add(base, scale(up, 0.11)), st.ux, up, nz, 0.19, 0.12, 0.008, COL.oakWarm, true, true, 1);
+  const o = add(add(base, scale(up, 0.11)), scale(nz, 0.012)); const rightS = scale(st.ux, -1);
+  const tl = add(add(o, scale(up, 0.1)), scale(rightS, -0.16)), tr = add(add(o, scale(up, 0.1)), scale(rightS, 0.16)), br = add(add(o, scale(up, -0.1)), scale(rightS, 0.16)), bl = add(add(o, scale(up, -0.1)), scale(rightS, -0.16));
+  printQuad(mb, 'print', tl, tr, br, bl, nz, 'spread', [1, 1, 1]);
+  lb(st, mb, 'oak', 0, 0.55, 0.07, 0.17, 0.012, 0.012, COL.oakWarm, true, false);
+  // two spindle chairs: the child's near one facing the table, the adult's beyond it
+  spindleChair(mb, 3.98, -0.5, 218 * DEG, sage, 0.15, 0.3, 0.22, 4);
+  spindleChair(mb, 3.52, -1.02, 44 * DEG, mulc(terra, 0.95), 0.2, 0.42, 0.3, 5);
+  // stepped display of handmade jackets against the bay's back wall
+  const D = { x: 3.55, z: -1.42 }; for (let i = 0; i < 3; i++) slab(mb, 'paint', D.x - 0.28, D.z + i * 0.08, D.x + 0.28, D.z + 0.18 + i * 0.08, 0, 0.1 + i * 0.09, i % 2 ? sage : cream, i % 2 ? sage : cream, true, 1);
+  for (let i = 0; i < 4; i++) { const x = D.x - 0.21 + i * 0.14, tier = i % 2, y = 0.1 + tier * 0.09, z = D.z + 0.06 + tier * 0.08; box(mb, 'board', x, z + 0.005, 0.1, 0.012, y, y + 0.15, lin([0.6, 0.55, 0.45]), 0, false, false, 1);
+    printQuad(mb, 'print', [x + 0.055, y + 0.15, z - 0.002], [x - 0.055, y + 0.15, z - 0.002], [x - 0.055, y, z - 0.002], [x + 0.055, y, z - 0.002], [0, 0, -1], 'jacket' + i, [1, 1, 1]); }
+  occBox(D.x - 0.3, 0, D.z - 0.02, D.x + 0.3, 0.4, D.z + 0.4);
+  box(mb, 'fabric', 3.75, -1.3, 0.34, 0.3, 0, 0.07, terra, 0.2, true, true, 1);   // a floor cushion
+}
+
+// ---------------------------------------------------------------- group: shelf ends and reverse side (radiator with elbow, framed plan, peg with bag, basket of offcuts)
+function buildReverseSide(mb) {
+  const white = lin([0.86, 0.85, 0.8]);
+  const R = { x: -ROOM.wallT - 0.06, z0: 0.95, z1: 2.05 };
+  for (let i = 0; i < 14; i++) { const z = R.z0 + (i + 0.5) / 14 * (R.z1 - R.z0); lathe(mb, 'paint', [R.x, z], [{ r: 0.026, y: 0.84, c: white }, { r: 0.026, y: 0.3, c: white }, { r: 0.02, y: 0.27, c: white }, { r: 0.0, y: 0.265, c: white }], 10, true); }
+  limb(mb, 'paint', [R.x, 0.27, R.z0], [R.x, 0.27, R.z1], 0.018, 0.018, 8, white); limb(mb, 'paint', [R.x, 0.86, R.z0], [R.x, 0.86, R.z1], 0.018, 0.018, 8, white);
+  for (const z of [R.z0 + 0.2, R.z1 - 0.2]) limb(mb, 'paint', [R.x, 0.55, z], [-ROOM.wallT + 0.005, 0.55, z], 0.008, 0.008, 6, white);
+  limb(mb, 'brass', [R.x, 0.27, R.z0 - 0.03], [R.x, 0.12, R.z0 - 0.03], 0.011, 0.011, 8, [1, 1, 1]); sphere(mb, 'brass', [R.x, 0.12, R.z0 - 0.03], 0.017, 8, [1, 1, 1]); limb(mb, 'brass', [R.x, 0.12, R.z0 - 0.03], [-ROOM.wallT - 0.004, 0.12, R.z0 - 0.03], 0.011, 0.011, 8, [1, 1, 1]);
+  cyl(mb, 'brass', R.x, R.z0 - 0.03, 0.87, 0.9, 0.012, 0.008, 8, [1, 1, 1], true, false, 1);
+  // framed shelf-location plan on the outside of the back wall, facing north
+  const P = { x0: 0.7, x1: 1.7, y0: 1.3, y1: 2.0, z: -ROOM.wallT };
+  for (const [x0, y0, x1, y1] of [[P.x0 - 0.04, P.y0 - 0.04, P.x1 + 0.04, P.y0], [P.x0 - 0.04, P.y1, P.x1 + 0.04, P.y1 + 0.04], [P.x0 - 0.04, P.y0, P.x0, P.y1], [P.x1, P.y0, P.x1 + 0.04, P.y1]]) box(mb, 'oak', (x0 + x1) / 2, P.z - 0.012, x1 - x0, 0.024, y0, y1, COL.oakDark, 0, true, true, 1);
+  { const A = ATLAS.rect.plan; mb.quadN('print', [P.x1, P.y1, P.z - 0.002], [P.x0, P.y1, P.z - 0.002], [P.x0, P.y0, P.z - 0.002], [P.x1, P.y0, P.z - 0.002], [0, 0, -1], [1, 1, 1], [[A[0], A[1]], [A[0] + A[2], A[1]], [A[0] + A[2], A[1] + A[3]], [A[0], A[1] + A[3]]]); }
+  // turned peg with the canvas library bag, both handles looped over it
+  const px = -ROOM.wallT, pz = 3.25, py = 1.55; limb(mb, 'oak', [px + 0.01, py, pz], [px - 0.1, py, pz], 0.016, 0.013, 10, COL.oakDark); sphere(mb, 'oak', [px - 0.1, py, pz], 0.022, 8, COL.oakDark);
+  const bagC = lin([0.6, 0.56, 0.44]); const B = { x: px - 0.06, z: pz, y0: 1.06, y1: 1.42, hw: 0.16, hd: 0.045 };
+  box(mb, 'canvas', B.x, B.z, B.hd * 2, B.hw * 2, B.y0, B.y1, bagC, 0, true, true, 1); box(mb, 'canvas', B.x, B.z, B.hd * 2 + 0.01, B.hw * 2 * 0.9, B.y1, B.y1 + 0.03, mulc(bagC, 0.92), 0, true, false, 1);
+  for (const sz of [-1, 1]) { const a = [B.x, B.y1 + 0.03, B.z + sz * B.hw * 0.55], m = [px - 0.055, py + 0.025, B.z + sz * B.hw * 0.45], b = [B.x, B.y1 + 0.03, B.z + sz * B.hw * 0.3]; for (let i = 0; i < 8; i++) { const q = t => add(add(scale(a, (1 - t) * (1 - t)), scale(m, 2 * (1 - t) * t)), scale(b, t * t)); limb(mb, 'canvas', q(i / 8), q((i + 1) / 8), 0.008, 0.008, 6, mulc(bagC, 0.85)); } }
+  // basket of repair-board offcuts beside the bench
+  const K = [0.42, 0.45]; lathe(mb, 'canvas', K, [{ r: 0.15, y: 0.24, c: lin([0.6, 0.48, 0.3]) }, { r: 0.15, y: 0.22, c: lin([0.6, 0.48, 0.3]) }, { r: 0.12, y: 0.03, c: lin([0.55, 0.44, 0.27]) }, { r: 0.11, y: 0.0, c: lin([0.55, 0.44, 0.27]) }], 16, true);
+  const r = mulberry32(808); for (let i = 0; i < 9; i++) { const lf = LF(K[0] + (r() - 0.5) * 0.12, K[1] + (r() - 0.5) * 0.12, r() * 3); const tilt = 0.15 + r() * 0.4; const up = [Math.sin(tilt) * lf.ux[0], Math.cos(tilt), Math.sin(tilt) * lf.ux[2]]; const o = lf.P(0, 0.06, 0); boxFrame(mb, 'board', add(o, scale(up, 0.13)), lf.ux, up, lf.uz, 0.11, 0.13, 0.0018, lin([0.52, 0.48, 0.42]), true, true, 1); }
+  occBox(K[0] - 0.16, 0, K[1] - 0.16, K[0] + 0.16, 0.3, K[1] + 0.16);
+  // a slim wall shelf with a few books right of the arch, so books flank the opening
+  for (const y of [1.2, 1.56]) slab(mb, 'oak', 4.66, 0.0, 4.98, 0.2, y, y + 0.025, COL.oakWarm, COL.oakWarm, true, 1);
+  const rr = mulberry32(31); for (const y of [1.225, 1.585]) { let x = 4.68; while (x < 4.94) { const t = 0.02 + rr() * 0.02, h = 0.16 + rr() * 0.08; shelfBook(mb, x, 0.18, y, t, h, 0.14, pickCloth(rr, rr()), 0, true); stockCount++; x += t + 0.003; } }
+}
+
+function buildFurniture(mb) {
+  buildBench(mb);
+  // two offset oak reading tables, turned toward the viewer, with ladder-back chairs on their far sides and ends
+  const A = oakTable(mb, 2.75, 2.55, 14 * DEG, 1.4, 0.9, COL.oakWarm); oakChair(mb, ...lfWorld(A, -0.35, -0.78), A.rot, COL.oakWarm); oakChair(mb, ...lfWorld(A, 0.38, -0.78), A.rot, COL.oakWarm); oakChair(mb, ...lfWorld(A, 0.88, 0.05), A.rot + 270 * DEG, COL.oakWarm);
+  const B = oakTable(mb, 2.1, 1.35, -9 * DEG, 1.3, 0.85, COL.oakWarm); oakChair(mb, ...lfWorld(B, -0.3, 0.72), B.rot + 180 * DEG, COL.oakWarm); oakChair(mb, ...lfWorld(B, -0.84, -0.05), B.rot + 90 * DEG, COL.oakWarm);
+  const rr = mulberry32(606);
+  flatBookLF(mb, A, 0.25, 0.12, 0.75, 0.24, 0.035, 0.17, pickCloth(rr, 0.2)); flatBookLF(mb, A, 0.3, 0.1, 0.785, 0.21, 0.03, 0.15, pickCloth(rr, 0.5));
+  flatBookLF(mb, B, 0.2, -0.1, 0.75, 0.25, 0.04, 0.18, pickCloth(rr, 0.4)); flatBookLF(mb, B, 0.22, -0.08, 0.79, 0.22, 0.03, 0.16, pickCloth(rr, 0.6)); flatBookLF(mb, B, -0.25, 0.05, 0.75, 0.26, 0.03, 0.18, pickCloth(rr, 0.1));
+  buildCradle(mb, A);
+  buildCatalogue(mb); buildReturns(mb); buildReadingBay(mb); buildChildrensBay(mb); buildReverseSide(mb);
+}
+// V-shaped oak cradle on the near table holding the open local map, gutter along the table's length, read from the far side
+function buildCradle(mb, lf) {
+  const cx = -0.42, cz = -0.12, y = 0.75, tilt = 20 * DEG;
+  for (const s of [-1, 1]) { const along = lf.R([s * Math.cos(tilt), Math.sin(tilt), 0]), n = lf.R([-s * Math.sin(tilt), Math.cos(tilt), 0]), uz = scale(lf.uz, s);
+    boxFrame(mb, 'oak', lf.P(cx + s * 0.095, y + 0.035, cz), along, n, uz, 0.11, 0.006, 0.12, COL.oakWarm, true, true, 1);
+    // the map leaf, print facing up; the far-side reader's right is local −x, so the left page of the atlas lies on local +x
+    const o = lf.P(cx + s * 0.095, y + 0.043, cz), right = scale(lf.ux, -1), upv = lf.uz, hw = 0.1, hd = 0.105;
+    const tl = add(add(o, scale(upv, hd)), scale(right, -hw)), tr = add(add(o, scale(upv, hd)), scale(right, hw)), br = add(add(o, scale(upv, -hd)), scale(right, hw)), bl = add(add(o, scale(upv, -hd)), scale(right, -hw));
+    const R = ATLAS.rect.map, u0 = s > 0 ? R[0] : R[0] + R[2] / 2, u1 = s > 0 ? R[0] + R[2] / 2 : R[0] + R[2];
+    mb.quadN('print', tl, tr, br, bl, n, [1, 1, 1], [[u0, R[1]], [u1, R[1]], [u1, R[1] + R[3]], [u0, R[1] + R[3]]]); }
+  lb(lf, mb, 'oak', cx, y + 0.012, cz + 0.125, 0.2, 0.012, 0.012, COL.oakWarm, true, false); lb(lf, mb, 'oak', cx, y + 0.012, cz - 0.125, 0.2, 0.012, 0.012, COL.oakWarm, true, false);
+}
+
+// ---------------------------------------------------------------- the hero: the book being repaired and the librarian. Everything here is rebuilt from u = (t mod 10) / 10.
+const CONTACT_T = 9.4;                       // scene time at which the cover touches the page block
+const HERO_POSE = (() => {                   // physical layout of the open book on the blotter (world metres)
+  const H = HERO, yB = BENCH.top + H.matT + H.blotT, xb0 = H.x - H.w / 2, xb1 = H.x + H.w / 2, z0 = H.z - H.h / 2, z1 = H.z + H.h / 2;
+  const yT = yB + H.boardT + H.blockT + 0.0005, pivot = [xb0 - 0.004, yT + H.boardT / 2], jointW = 0.006, boardW = xb1 - pivot[0] - jointW + 0.003;
+  return { yB, yT, xb0, xb1, z0, z1, pivot, jointW, boardW, thetaMax: 62 * DEG };
+})();
+function heroTheta(u) {  // lift 0–4.2 s, hold to 5.5 s, lower to 9.4 s, rest; rest at both ends so pose and velocity match across the wrap
+  if (u < 0.42) return HERO_POSE.thetaMax * easeInOut(u / 0.42);
+  if (u < 0.55) return HERO_POSE.thetaMax;
+  if (u < 0.94) return HERO_POSE.thetaMax * (1 - easeInOut((u - 0.55) / 0.39));
+  return 0;
+}
+function heroPhase(u) { return u < 0.42 ? u / 0.42 : u < 0.55 ? 1 : u < 0.94 ? 1 - (u - 0.55) / 0.39 : 0; }   // 0 at rest, 1 at full lift (drives the endpaper bow)
+// static parts: bottom board, page block, rounded spine, the first page and the block's cream endpaper that the lifted cover shades
+function buildHeroStatic(mb) {
+  const P = HERO_POSE, H = HERO, cloth = lin([0.56, 0.3, 0.24]);
+  slab(mb, 'cloth', P.xb0 - 0.003, P.z0 - 0.003, P.xb1 + 0.003, P.z1 + 0.003, P.yB, P.yB + H.boardT, cloth, cloth, true, 1);                 // bottom board
+  slab(mb, 'pages', P.xb0, P.z0, P.xb1, P.z1, P.yB + H.boardT, P.yT - 0.0005, lin([0.93, 0.88, 0.76]), lin([0.95, 0.9, 0.78]), true, 1);   // page block
+  // the block's top: a cream endpaper leaf and the first page, modelled so the lifted cover shades them
+  slab(mb, 'paper', P.xb0 + 0.002, P.z0 + 0.002, P.xb1 - 0.002, P.z1 - 0.002, P.yT - 0.0005, P.yT - 0.0003, lin([0.95, 0.91, 0.8]), lin([0.96, 0.92, 0.82]), true, 1);
+  // rounded spine: a semicircular cloth strip along z joining the bottom board's spine edge to the hinge line
+  const cx = P.xb0 - 0.002, cy = (P.yB + H.boardT / 2 + P.yT) / 2, ry = (P.yT - P.yB - H.boardT / 2) / 2 + 0.002, rx = 0.012, n = 10;
+  for (let i = 0; i < n; i++) { const a0 = PI / 2 + i / n * PI, a1 = PI / 2 + (i + 1) / n * PI;   // from the top (π/2) around the back (π) to the bottom (3π/2)
+    const p0 = [cx + rx * Math.cos(a0), cy + ry * Math.sin(a0)], p1 = [cx + rx * Math.cos(a1), cy + ry * Math.sin(a1)]; const nm = norm([Math.cos((a0 + a1) / 2) / rx, Math.sin((a0 + a1) / 2) / ry, 0]);
+    mb.quadN('spine', [p0[0], p0[1], P.z0 - 0.003], [p1[0], p1[1], P.z0 - 0.003], [p1[0], p1[1], P.z1 + 0.003], [p0[0], p0[1], P.z1 + 0.003], nm, cloth, [[0, i / n], [0, (i + 1) / n], [1, (i + 1) / n], [1, i / n]]); }
+  // head and tail caps of the spine (half-discs)
+  for (const [z, nz] of [[P.z0 - 0.003, -1], [P.z1 + 0.003, 1]]) { const c = mb.V([cx, cy, z], [0, 0, nz], cloth, [0.5, 0.5]); const ring = []; for (let k = 0; k <= n; k++) { const a = PI / 2 + k / n * PI; ring.push(mb.V([cx + rx * Math.cos(a), cy + ry * Math.sin(a), z], [0, 0, nz], cloth, [k / n, 0.5])); }
+    for (let k = 0; k < n; k++) { if (nz > 0) mb.face('spine', c, ring[k], ring[k + 1]); else mb.face('spine', c, ring[k + 1], ring[k]); } }
+  // page-block striations face the right way: the fore-edge (facing the librarian) carries the narrow page shadows
+  mb.quadN('pages', [P.xb1, P.yB + H.boardT, P.z1], [P.xb1, P.yT - 0.0005, P.z1], [P.xb1, P.yT - 0.0005, P.z0], [P.xb1, P.yB + H.boardT, P.z0], [1, 0, 0], lin([0.93, 0.88, 0.76]), [[P.z1, 0], [P.z1, 1], [P.z0, 1], [P.z0, 0]]);
+  occBox(P.xb0 - 0.015, P.yB, P.z0 - 0.003, P.xb1 + 0.003, P.yT + 0.02, P.z1 + 0.003);
+}
+// the librarian's frame: feet on the floor, hips, shoulders, head; arms solved per frame
+const LIB = { x: 0.98, z: 1.5, hipY: 0.92, sh: [0.88, 1.39], l1: 0.31, l2: 0.28, skin: lin([0.86, 0.7, 0.58]), hair: lin([0.22, 0.16, 0.12]), cloth: lin([0.30, 0.33, 0.30]), trouser: lin([0.22, 0.24, 0.3]), shoe: lin([0.12, 0.1, 0.09]) };
+function buildHeroDynamic(mb, T) {
+  const u = ((T % LOOP) + LOOP) % LOOP / LOOP, P = HERO_POSE, H = HERO;
+  const th = heroTheta(u), phase = heroPhase(u), c = Math.cos(th), s = Math.sin(th);
+  const du = 1e-3, vel = (heroTheta((u + du) % 1) - heroTheta((u - du + 1) % 1)) / (2 * du * LOOP);   // dθ/dt, rad per second
+  const ex = [c, s, 0], ey = [-s, c, 0], ez = [0, 0, 1];
+  const W = (lx, ly, z) => [P.pivot[0] + lx * ex[0] + ly * ey[0], P.pivot[1] + lx * ex[1] + ly * ey[1], z];
+  const cloth = lin([0.56, 0.3, 0.24]);
+  // the moving board: rigid, hinged at the spine edge, inner face resting on the pages when closed
+  const x0 = P.jointW, x1 = P.jointW + P.boardW, bt = H.boardT / 2, z0 = P.z0 - 0.003, z1 = P.z1 + 0.003;
+  const q = (g, a, b, cc, d, n, uv) => mb.quadN(g, a, b, cc, d, n, cloth, uv);
+  q('cloth', W(x0, bt, z1), W(x1, bt, z1), W(x1, bt, z0), W(x0, bt, z0), [-ex[1], ex[0], 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);                 // outer face (+ey, on top when closed)
+  q('board', W(x0, -bt, z0), W(x1, -bt, z0), W(x1, -bt, z1), W(x0, -bt, z1), [ex[1], -ex[0], 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);             // inner face (−ey): bare board under the pasted endpaper
+  q('cloth', W(x1, -bt, z1), W(x1, bt, z1), W(x1, bt, z0), W(x1, -bt, z0), ex, [[0, 0], [0, 1], [1, 1], [1, 0]]);                                 // fore-edge
+  q('cloth', W(x0, bt, z1), W(x0, -bt, z1), W(x1, -bt, z1), W(x1, bt, z1), ez, [[0, 0], [1, 0], [1, 1], [0, 1]]);                                 // tail
+  q('cloth', W(x0, -bt, z0), W(x0, bt, z0), W(x1, bt, z0), W(x1, -bt, z0), [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]);                         // head
+  // the repaired endpaper: a modelled marbled leaf pasted on the board's inner face, bowing near the hinge while the board moves
+  const bow = 0.0035 * Math.sin(PI * phase), nx = 7, nz = 3;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const la = x0 + 0.0005 + (x1 - x0 - 0.001) * i / nx, lb = x0 + 0.0005 + (x1 - x0 - 0.001) * (i + 1) / nx, za = z0 + 0.004 + (z1 - z0 - 0.008) * j / nz, zb = z0 + 0.004 + (z1 - z0 - 0.008) * (j + 1) / nz;
+    const off = lx => -bt - 0.0006 - bow * Math.exp(-(lx - x0) / 0.05);
+    const A = W(la, off(la), za), B = W(lb, off(lb), za), C = W(lb, off(lb), zb), D = W(la, off(la), zb), n = [ex[1], -ex[0], 0];
+    mb.quadN('marble', A, B, C, D, n, [1, 1, 1], [[la * 4, za * 4], [lb * 4, za * 4], [lb * 4, zb * 4], [la * 4, zb * 4]]);
+    mb.quadN('marble', A, D, C, B, [-ex[1], ex[0], 0], [1, 1, 1], [[la * 4, za * 4], [la * 4, zb * 4], [lb * 4, zb * 4], [lb * 4, za * 4]]); }
+  // the compliant cloth hinge: a strip whose first row is pinned to the fixed spine edge and whose last row follows the board edge
+  const S = [P.xb0 - 0.002, P.yT + 0.002], E = W(x0, 0, 0), rows = 6;
+  const E2 = [E[0], E[1]]; const C = [S[0] - 0.0035 * s, S[1] + 0.004 + 0.004 * s];
+  const pt = t => [(1 - t) * (1 - t) * S[0] + 2 * (1 - t) * t * C[0] + t * t * E2[0], (1 - t) * (1 - t) * S[1] + 2 * (1 - t) * t * C[1] + t * t * E2[1]];
+  for (let i = 0; i < rows - 1; i++) { const a = pt(i / (rows - 1)), b = pt((i + 1) / (rows - 1)); const nm = norm([-(b[1] - a[1]), b[0] - a[0], 0]);
+    mb.quadN('cloth', [a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1], nm, cloth, [[0, i], [0, i + 1], [1, i + 1], [1, i]]);
+    mb.quadN('cloth', [a[0], a[1], z1], [b[0], b[1], z1], [b[0], b[1], z0], [a[0], a[1], z0], scale(nm, -1), mulc(cloth, 0.9), [[0, i], [0, i + 1], [1, i + 1], [1, i]]); }
+  // ---------------------------------------------------------------- the librarian: standing at the bench, facing the wall (−x), leaning in
+  const L = LIB, skin = L.skin, hc = L.hair, top = L.cloth, tr = L.trouser;
+  // shoes on the floor at their contact points
+  for (const sz of [-1, 1]) { boxFrame(mb, 'hair', [L.x - 0.03, 0.035, L.z + sz * 0.11], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.14, 0.035, 0.05, L.shoe, true, true); }
+  // legs: ankle → knee → hip
+  for (const sz of [-1, 1]) { const ank = [L.x - 0.04, 0.07, L.z + sz * 0.11], knee = [L.x - 0.02, 0.5, L.z + sz * 0.1], hip = [L.x - 0.01, L.hipY, L.z + sz * 0.09]; limb(mb, 'fabric', ank, knee, 0.055, 0.07, 10, tr); limb(mb, 'fabric', knee, hip, 0.07, 0.085, 10, tr); sphere(mb, 'fabric', knee, 0.07, 8, tr); }
+  // hips and torso leaning toward the bench
+  boxFrame(mb, 'fabric', [L.x - 0.01, L.hipY + 0.05, L.z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.11, 0.11, 0.17, mulc(top, 0.9), true, true);
+  const lean = norm([L.sh[0] - L.x, L.sh[1] - L.hipY, 0]); const tcent = [(L.x - 0.01 + L.sh[0]) / 2, (L.hipY + 0.05 + L.sh[1]) / 2, L.z];
+  boxFrame(mb, 'fabric', tcent, [0, 0, 1], lean, cross([0, 0, 1], lean), 0.19, Math.hypot(L.sh[0] - L.x, L.sh[1] - L.hipY) / 2 + 0.02, 0.115, top, true, false);
+  // neck, head, hair with a bun, collar
+  limb(mb, 'skin', [L.sh[0], L.sh[1] + 0.02, L.z], [L.sh[0] - 0.01, L.sh[1] + 0.1, L.z], 0.045, 0.04, 10, skin);
+  const head = [L.sh[0] - 0.015, L.sh[1] + 0.19, L.z]; sphere(mb, 'skin', head, 0.1, 12, skin, 1.12);
+  sphere(mb, 'hair', [head[0] + 0.022, head[1] + 0.025, head[2]], 0.105, 12, hc, 1.02); sphere(mb, 'hair', [head[0] + 0.055, head[1] + 0.09, head[2]], 0.05, 8, hc);
+  boxFrame(mb, 'fabric', [L.sh[0] + 0.02, L.sh[1] + 0.03, L.z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.06, 0.05, 0.06, lin([0.92, 0.9, 0.84]), true, true);
+  // right hand grips the fore-edge of the moving board, fingertips on the outer face; two-joint arm
+  const grip = W(x1 - 0.03, bt, L.z - 0.075), wristR = W(x1 + 0.065, bt + 0.014, L.z - 0.075), SR = [L.sh[0], L.sh[1], L.z - 0.19];
+  const ikR = solveArm(SR, wristR, L.l1, L.l2, [0.3, -0.35, -0.9]);
+  // left hand steadies the book at the fore-edge, fingertips resting on the block's top just past the cover's sweep
+  const wristL = [P.xb1 + 0.085, P.yT + 0.085, L.z + 0.1], SL = [L.sh[0], L.sh[1], L.z + 0.19];
+  const ikL = solveArm(SL, wristL, L.l1, L.l2, [0.3, -0.4, 0.9]);
+  for (const [S0, ik, wr, side] of [[SR, ikR, wristR, -1], [SL, ikL, wristL, 1]]) {
+    limb(mb, 'fabric', S0, ik.elbow, 0.055, 0.045, 10, top); sphere(mb, 'fabric', ik.elbow, 0.045, 8, top); limb(mb, 'skin', ik.elbow, wr, 0.042, 0.032, 10, skin); }
+  // right hand: palm and fingers along the board plane, fingertips touching the outer face near the fore-edge
+  { const hc2 = [c, s, 0], hn = [-s, c, 0]; const ctr = add(grip, add(scale(hc2, 0.05), scale(hn, 0.012))); boxFrame(mb, 'skin', ctr, hc2, hn, ez, 0.058, 0.011, 0.04, skin, true, true);
+    boxFrame(mb, 'skin', add(ctr, add(scale(hc2, 0.05), scale(ez, -0.03))), hc2, hn, ez, 0.03, 0.009, 0.012, skin, true, true); }   // thumb
+  // left hand: reaching down to the block's top edge, fingers pointing toward −x
+  { const dir = norm([-0.85, -0.6, 0]); const hn = norm(cross(ez, dir)); const ctr = add(add(wristL, scale(dir, 0.06)), [0, 0, 0]); boxFrame(mb, 'skin', ctr, dir, hn, ez, 0.065, 0.011, 0.04, skin, true, true); }
+  const info = { u: +u.toFixed(4), theta: +th.toFixed(4), thetaDeg: +(th / DEG).toFixed(2), vel: +vel.toFixed(3), phase: +phase.toFixed(3), pivot: P.pivot, grip, wristR, wristL, elbowR: ikR.elbow, elbowL: ikL.elbow, reachR: +ikR.reach.toFixed(3), reachL: +ikL.reach.toFixed(3), boardEdge: E, spineEdge: S, bow: +bow.toFixed(4),
+    pos: [H.x, P.yT + 0.01, H.z], foreEdge: W(x1, 0, H.z), innerFaceCentre: W((x0 + x1) / 2, -bt, H.z) };
+  return info;
+}
+
+// ---------------------------------------------------------------- seated figures: an adult and a child reading together in the children's bay (static, quiet)
+function seatedFigure(mb, o) {
+  // o: chair [x, z], facing angle (rad), seatH, scale, skin, hair, top, trousers, hands: [x, y, z] where the hands rest
+  const f = [Math.sin(o.rot), 0, Math.cos(o.rot)], r = [-f[2], 0, f[0]];   // forward and the sitter's right (facing f, right = f × up)
+  const P = (a, b, y) => [o.chair[0] + f[0] * a + r[0] * b, y, o.chair[1] + f[2] * a + r[2] * b];
+  const k = o.scale, seatH = o.seatH, hips = P(0.03, 0, seatH + 0.045 * k);
+  const thigh = 0.42 * k, shin = 0.42 * k, kneeY = seatH - 0.02;
+  const knees = [P(thigh * 0.9, 0.09 * k, kneeY), P(thigh * 0.9, -0.09 * k, kneeY)], hipsL = [P(0.02, 0.09 * k, hips[1]), P(0.02, -0.09 * k, hips[1])];
+  for (let i = 0; i < 2; i++) { const ankle = [knees[i][0] + f[0] * 0.04, 0.03, knees[i][2] + f[2] * 0.04];
+    limb(mb, 'fabric', hipsL[i], knees[i], 0.075 * k, 0.065 * k, 10, o.trousers); sphere(mb, 'fabric', knees[i], 0.065 * k, 8, o.trousers); limb(mb, 'fabric', knees[i], ankle, 0.055 * k, 0.045 * k, 10, o.trousers);
+    boxFrame(mb, 'hair', [ankle[0] + f[0] * 0.06 * k, 0.025 * k, ankle[2] + f[2] * 0.06 * k], f, [0, 1, 0], r, 0.11 * k, 0.025 * k, 0.04 * k, o.shoe || lin([0.12, 0.1, 0.09]), true, true); }
+  // pelvis and torso leaning a little toward the book
+  boxFrame(mb, 'fabric', [hips[0], hips[1] + 0.03, hips[2]], r, [0, 1, 0], scale(f, -1), 0.17 * k, 0.1 * k, 0.1 * k, mulc(o.top, 0.92), true, true);
+  const shoulder = P(0.14 * k, 0, hips[1] + 0.56 * k); const lean = norm([shoulder[0] - hips[0], shoulder[1] - hips[1], shoulder[2] - hips[2]]);
+  boxFrame(mb, 'fabric', [(hips[0] + shoulder[0]) / 2, (hips[1] + shoulder[1]) / 2 + 0.02, (hips[2] + shoulder[2]) / 2], r, lean, scale(cross(r, lean), 1), 0.19 * k, 0.3 * k, 0.105 * k, o.top, true, false);
+  limb(mb, 'skin', [shoulder[0], shoulder[1] + 0.01, shoulder[2]], [shoulder[0] + f[0] * 0.01, shoulder[1] + 0.09 * k, shoulder[2] + f[2] * 0.01], 0.04 * k, 0.038 * k, 10, o.skin);
+  const head = [shoulder[0] + f[0] * 0.02, shoulder[1] + 0.19 * k, shoulder[2] + f[2] * 0.02]; sphere(mb, 'skin', head, 0.1 * k, 12, o.skin, 1.1);
+  sphere(mb, 'hair', [head[0] - f[0] * 0.025 * k, head[1] + 0.02 * k, head[2] - f[2] * 0.025 * k], 0.104 * k, 12, o.hair, 1.06);
+  if (o.bun) sphere(mb, 'hair', [head[0] - f[0] * 0.06 * k, head[1] + 0.085 * k, head[2] - f[2] * 0.06 * k], 0.05 * k, 8, o.hair);
+  // arms to the resting hands on the table edge
+  for (const sgn of [-1, 1]) { const S0 = [shoulder[0] + r[0] * 0.19 * k * sgn, shoulder[1] - 0.02, shoulder[2] + r[2] * 0.19 * k * sgn];
+    const hw = [o.hands[0] + r[0] * 0.13 * k * sgn + f[0] * 0.05, o.hands[1] + 0.03, o.hands[2] + r[2] * 0.13 * k * sgn + f[2] * 0.05];
+    const ik = solveArm(S0, hw, 0.29 * k, 0.27 * k, [r[0] * sgn * 0.8 - f[0] * 0.2, -0.6, r[2] * sgn * 0.8 - f[2] * 0.2]);
+    limb(mb, 'fabric', S0, ik.elbow, 0.05 * k, 0.042 * k, 10, o.top); sphere(mb, 'fabric', ik.elbow, 0.042 * k, 8, o.top); limb(mb, 'skin', ik.elbow, hw, 0.038 * k, 0.03 * k, 10, o.skin);
+    boxFrame(mb, 'skin', [hw[0] + f[0] * 0.05 * k, o.hands[1], hw[2] + f[2] * 0.05 * k], f, [0, 1, 0], r, 0.06 * k, 0.012 * k, 0.038 * k, o.skin, true, true); }
+}
+function buildFigures(mb) {
+  const skinA = lin([0.84, 0.66, 0.54]), skinC = lin([0.9, 0.74, 0.62]);
+  seatedFigure(mb, { chair: [3.52, -1.02], rot: 44 * DEG, seatH: 0.42, scale: 1.0, skin: skinA, hair: lin([0.3, 0.2, 0.14]), top: lin([0.5, 0.42, 0.32]), trousers: lin([0.25, 0.26, 0.3]), shoe: lin([0.14, 0.1, 0.08]), bun: true, hands: [3.63, 0.545, -0.93] });
+  seatedFigure(mb, { chair: [3.98, -0.5], rot: 218 * DEG, seatH: 0.3, scale: 0.62, skin: skinC, hair: lin([0.45, 0.3, 0.18]), top: lin([0.72, 0.47, 0.37]), trousers: lin([0.4, 0.42, 0.48]), shoe: lin([0.2, 0.18, 0.16]), hands: [3.92, 0.545, -0.56] });
+}
+
+// ---------------------------------------------------------------- camera: orthographic, 33° above the floor, fitted to the projected bounds of the whole slice
+const CAM_EL = 33 * DEG, HOME_AZ = 38 * DEG, CAM_DIST = 30, NEAR = 1, FAR = 80, FILL = 0.86, CINE_PERIOD = 20, LOOP = 10;
+const BOUNDS = [[-0.52, -0.45, -2.12], [5.52, -0.45, -2.12], [-0.52, 3.0, -2.12], [5.52, 3.0, -2.12], [-0.52, -0.45, 4.4], [5.52, -0.45, 4.4], [-0.52, 3.0, 4.4], [5.52, 3.0, 4.4]];
+function camBasis(az, el) {
+  const d = [-Math.cos(el) * Math.sin(az), -Math.sin(el), -Math.cos(el) * Math.cos(az)];
+  const r = norm(cross(d, [0, 1, 0])); const u = cross(r, d); return { d, r, u };
+}
+// fit the vertical span to the projected bounds at the home bearing; the target is the world point on the centre ray
+const HOME = (() => {
+  const { d, r, u } = camBasis(HOME_AZ, CAM_EL); let vmin = Infinity, vmax = -Infinity, hmin = Infinity, hmax = -Infinity;
+  for (const p of BOUNDS) { const sy = dot(p, u), sx = dot(p, r); vmin = Math.min(vmin, sy); vmax = Math.max(vmax, sy); hmin = Math.min(hmin, sx); hmax = Math.max(hmax, sx); }
+  const target = add(scale(r, (hmin + hmax) / 2), scale(u, (vmin + vmax) / 2));
+  return { target, halfH: (vmax - vmin) / 2 / FILL, popHalfW: (hmax - hmin) / 2, vmin, vmax, hmin, hmax, span: vmax - vmin };
+})();
+const cam = { az: HOME_AZ, el: CAM_EL, zoom: 1, zoomTarget: 1, cine: false, cineT: 0, cineBase: HOME_AZ, vel: 0, elVel: 0, dragging: false, anim: null, target: HOME.target.slice(), halfH: HOME.halfH };
+function cameraMatrices(az, el, zoom, aspect) {
+  const { d, r, u } = camBasis(az, el); const T = cam.target;
+  let halfH = HOME.halfH, halfW = halfH * aspect;
+  const minW = HOME.popHalfW / 0.9 + 0.35; if (halfW < minW) { halfW = minW; halfH = halfW / aspect; }   // narrow windows: keep the populated width, put the missing aspect outside the composition
+  halfH /= zoom; halfW /= zoom;
+  const eye = add(T, scale(d, -CAM_DIST)); const view = m4lookAt(eye, T, [0, 1, 0]); const proj = m4ortho(-halfW, halfW, -halfH, halfH, NEAR, FAR);
+  return { vp: m4mul(proj, view), viewDir: d, right: r, up: u, eye, halfW, halfH };
+}
+function quatFromBasis(r, u, d) {  // rotation matrix (columns r, u, -d) → quaternion, for the saved reset pose record
+  const m = [r[0], u[0], -d[0], r[1], u[1], -d[1], r[2], u[2], -d[2]]; const tr = m[0] + m[4] + m[8]; let q;
+  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = [(m[5] - m[7]) / s, (m[6] - m[2]) / s, (m[1] - m[3]) / s, 0.25 * s]; }
+  else if (m[0] > m[4] && m[0] > m[8]) { const s = Math.sqrt(1 + m[0] - m[4] - m[8]) * 2; q = [0.25 * s, (m[3] + m[1]) / s, (m[6] + m[2]) / s, (m[5] - m[7]) / s]; }
+  else if (m[4] > m[8]) { const s = Math.sqrt(1 + m[4] - m[0] - m[8]) * 2; q = [(m[3] + m[1]) / s, 0.25 * s, (m[7] + m[5]) / s, (m[6] - m[2]) / s]; }
+  else { const s = Math.sqrt(1 + m[8] - m[0] - m[4]) * 2; q = [(m[6] + m[2]) / s, (m[7] + m[5]) / s, 0.25 * s, (m[1] - m[3]) / s]; }
+  return q.map(v => +v.toFixed(6));
+}
+const RESET_POSE = { az: HOME_AZ, el: CAM_EL, halfH: HOME.halfH, target: HOME.target.map(v => +v.toFixed(5)), quaternion: quatFromBasis(camBasis(HOME_AZ, CAM_EL).r, camBasis(HOME_AZ, CAM_EL).u, camBasis(HOME_AZ, CAM_EL).d) };
+function setCine(on) { if (on === cam.cine) return; cam.cine = on; if (on) { cam.cineBase = cam.az; cam.cineT = 0; cam.anim = null; cam.vel = 0; cam.elVel = 0; } else { cam.zoomTarget = 1; animateTo(HOME_AZ, CAM_EL, 0.9); } syncButtons(); }
+function animateTo(az, el, dur) { cam.anim = { fromAz: cam.az, toAz: az, fromEl: cam.el, toEl: el, t: 0, dur: dur || 0.9 }; cam.vel = 0; cam.elVel = 0; }
+function resetView() { scene.T = 0; scene.prevT = 0; cam.az = HOME_AZ; cam.el = CAM_EL; cam.zoom = cam.zoomTarget = 1; cam.vel = cam.elVel = 0; cam.anim = null; cam.cine = false; cam.cineT = 0; cam.target = HOME.target.slice(); scene.paused = false; $('#paused').classList.remove('show'); audioResync(); syncButtons(); }
+function updateCamera(dt) {
+  if (cam.anim) { const a = cam.anim; a.t += dt / a.dur; const k = easeInOut(Math.min(1, a.t)); cam.az = lerpAngle(a.fromAz, a.toAz, k); cam.el = mix(a.fromEl, a.toEl, k); if (a.t >= 1) cam.anim = null; }
+  else if (cam.cine) { if (!scene.paused) cam.cineT += dt; const tau = 0.9, t = cam.cineT; const p = (t - tau * (1 - Math.exp(-t / tau))) / (CINE_PERIOD - tau); cam.az = cam.cineBase + TAU * p; cam.el = mix(cam.el, CAM_EL, 1 - Math.pow(0.05, dt)); }
+  else if (!cam.dragging) { cam.az += cam.vel * dt; cam.vel *= Math.pow(0.03, dt); if (Math.abs(cam.vel) < 0.002) cam.vel = 0; cam.el += cam.elVel * dt; cam.elVel *= Math.pow(0.03, dt); if (Math.abs(cam.elVel) < 0.002) cam.elVel = 0;
+    if (!cam.vel && !cam.elVel && Math.abs(cam.el - CAM_EL) > 1e-4) { cam.el = mix(cam.el, CAM_EL, 1 - Math.pow(0.2, dt)); if (Math.abs(cam.el - CAM_EL) < 1e-3) cam.el = CAM_EL; } }
+  cam.zoom += (cam.zoomTarget - cam.zoom) * (1 - Math.pow(0.0005, dt));
+  // removable cutaway panels: the wall between the camera and the room fades to a ghost while its daylight occlusion stays
+  const hx = Math.sin(cam.az), hz = Math.cos(cam.az);
+  const fSide = smoothstep(-0.02, -0.28, hx), fBack = smoothstep(-0.02, -0.28, hz);
+  FADE.side = 1 - 0.92 * fSide; FADE.back = 1 - 0.92 * fBack; FADE.bay = 1 - 0.92 * Math.max(fSide, fBack);
+}
+function projectNdcWorld(p, cm) { return projectNdc(p, cm.vp); }
+// ---------------------------------------------------------------- input and UI
+let lastInput = performance.now(), pointers = new Map(), pinchDist = 0, lastMove = null;
+function wake() { lastInput = performance.now(); $('#ui').classList.remove('idle'); }
+canvas.addEventListener('pointerdown', e => { wake(); canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); audioUnlock();
+  if (pointers.size === 1) { cam.dragging = true; cam.cine = false; cam.anim = null; cam.vel = 0; cam.elVel = 0; canvas.classList.add('dragging'); lastMove = { x: e.clientX, y: e.clientY, t: performance.now() }; syncButtons(); }
+  else if (pointers.size === 2) { const p = [...pointers.values()]; pinchDist = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); cam.dragging = false; } });
+canvas.addEventListener('pointermove', e => { wake(); if (!pointers.has(e.pointerId)) return; const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) { const p = [...pointers.values()]; const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (pinchDist > 0) cam.zoomTarget = clamp(cam.zoomTarget * d / pinchDist, 0.6, 6); pinchDist = d; return; }
+  if (cam.dragging && lastMove) { const daz = (e.clientX - prev[0]) / canvas.clientWidth * PI * 1.1; const del = (e.clientY - prev[1]) / canvas.clientHeight * PI * 0.8;
+    cam.az += daz; cam.el = clamp(cam.el + del, 8 * DEG, 80 * DEG); const now = performance.now(); const dt = Math.max(1, now - lastMove.t) / 1000; cam.vel = mix(cam.vel, daz / dt, 0.5); cam.elVel = mix(cam.elVel, del / dt, 0.5); lastMove = { x: e.clientX, y: e.clientY, t: now }; } });
+const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size === 0) { cam.dragging = false; canvas.classList.remove('dragging'); if (lastMove && performance.now() - lastMove.t > 90) { cam.vel = 0; cam.elVel = 0; } } else if (pointers.size === 1) { cam.dragging = true; pinchDist = 0; lastMove = { x: e.clientX, y: e.clientY, t: performance.now() }; } };
+canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => { wake(); e.preventDefault(); cam.zoomTarget = clamp(cam.zoomTarget * Math.exp(-e.deltaY * 0.0012), 0.6, 6); }, { passive: false });
+window.addEventListener('keydown', e => { wake(); if (e.code === 'Space' && e.target && /BUTTON/.test(e.target.tagName)) e.preventDefault();
+  if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+  else if (e.key === 'r' || e.key === 'R') resetView();
+  else if (e.key === 'c' || e.key === 'C') { audioUnlock(); setCine(!cam.cine); }
+  else if (e.key === 'm' || e.key === 'M') toggleMute();
+  else if (e.key === 'h' || e.key === 'H') toggleUI(); });
+window.addEventListener('pointermove', wake, { passive: true }); window.addEventListener('touchstart', wake, { passive: true }); window.addEventListener('focusin', wake);
+function toggleUI() { $('#ui').classList.toggle('hidden'); }
+function togglePause() { scene.paused = !scene.paused; $('#paused').classList.toggle('show', scene.paused); audioPause(scene.paused); }
+function syncButtons() { $('#cine').classList.toggle('on', cam.cine); $('#cine').setAttribute('aria-pressed', cam.cine ? 'true' : 'false'); }
+const blurBtn = e => e.currentTarget.blur();
+$('#cine').addEventListener('click', e => { audioUnlock(); setCine(!cam.cine); blurBtn(e); });
+$('#reset').addEventListener('click', e => { audioUnlock(); resetView(); blurBtn(e); });
+$('#mute').addEventListener('click', e => { audioUnlock(); toggleMute(); blurBtn(e); });
+
+// ---------------------------------------------------------------- original sound: felt piano over near-silent room air, Web Audio only, silent until the first click or tap
+const audio = { ctx: null, master: null, analyser: null, muted: false, paused: false, unlocked: false, schedUntil: 0, events: [], noiseBuf: null, live: [], loops: 0, lastContactLoop: -1, hingeGain: null, musicStarted: false };
+const NOTE = { A1: 55.0, B1: 61.74, D2: 73.42, G2: 98.0, A2: 110.0, B2: 123.47, C3: 130.81, D3: 146.83, E3: 164.81, Fs3: 185.0, G3: 196.0, A3: 220.0, B3: 246.94, Cs4: 277.18, D4: 293.66, E4: 329.63, Fs4: 369.99, G4: 392.0, A4: 440.0, B4: 493.88, Cs5: 554.37, D5: 587.33, E5: 659.25, Fs5: 739.99 };
+const PHRASE = 10;   // four bars of 2.5 s at 96 bpm: the whole phrase fits the action loop in whole bars
+// [t, note, length, velocity, pan]
+const BASS = [[0.0, 'D2', 2.3, 0.16, -0.15], [2.5, 'B1', 2.3, 0.15, -0.15], [5.0, 'G2', 2.3, 0.15, -0.15], [7.5, 'A1', 2.3, 0.15, -0.15]];
+const CHORD = [[0.0, 'A3', 1.2, 0.06, -0.3], [0.31, 'D4', 1.2, 0.055, -0.1], [0.62, 'Fs4', 1.1, 0.05, 0.1], [1.25, 'E4', 0.9, 0.045, 0.0], [1.56, 'Fs4', 0.9, 0.045, 0.2],
+  [2.5, 'D3', 1.2, 0.055, -0.3], [2.81, 'Fs3', 1.2, 0.05, -0.1], [3.12, 'A3', 1.1, 0.05, 0.1], [3.75, 'B3', 0.9, 0.045, 0.0], [4.06, 'D4', 0.9, 0.045, 0.2],
+  [5.0, 'B2', 1.2, 0.055, -0.3], [5.31, 'D3', 1.2, 0.05, -0.1], [5.62, 'Fs3', 1.1, 0.05, 0.1], [6.25, 'G3', 0.9, 0.045, 0.0], [6.56, 'B3', 0.9, 0.045, 0.2],
+  [7.5, 'Cs4', 1.2, 0.05, -0.3], [7.81, 'E3', 1.2, 0.045, -0.1], [8.12, 'G3', 1.1, 0.045, 0.1], [8.75, 'A3', 0.9, 0.04, 0.0]];
+const MELODY = [[1.0, 'D5', 1.6, 0.075, 0.35], [2.0, 'E5', 1.2, 0.06, 0.4], [3.4, 'Fs5', 1.5, 0.075, 0.3], [4.2, 'E5', 1.0, 0.055, 0.4], [6.0, 'D5', 1.6, 0.07, 0.35], [7.0, 'B4', 1.2, 0.055, 0.4], [8.4, 'Cs5', 1.2, 0.065, 0.3], [9.3, 'D5', 2.4, 0.05, 0.35]];
+function alog(msg) { audio.events.push({ t: +(scene ? scene.T : 0).toFixed(2), msg }); console.log('[audio] ' + msg); }
+function audioUnlock() { if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; } try { audioUnlockImpl(); } catch (e) { console.error('[audio] unlock failed', e); audio.ctx = null; } }
+function audioUnlockImpl() {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const ctx = new AC(); audio.ctx = ctx;
+  const master = ctx.createGain(); master.gain.value = 0; const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.25;
+  const analyser = ctx.createAnalyser(); analyser.fftSize = 1024; audio.analyser = analyser;
+  master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination); audio.master = master;
+  const music = ctx.createGain(); music.gain.value = 1; music.connect(master); audio.music = music;
+  const sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master); audio.sfx = sfx;
+  const delay = ctx.createDelay(1.0); delay.delayTime.value = 0.3125; const fb = ctx.createGain(); fb.gain.value = 0.26; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+  delay.connect(fb); fb.connect(lp); lp.connect(delay); const wet = ctx.createGain(); wet.gain.value = 0.22; delay.connect(wet); wet.connect(music); audio.delay = delay;
+  const mkNoise = (len, seed, k) => { const b = ctx.createBuffer(1, Math.round(ctx.sampleRate * len), ctx.sampleRate), d = b.getChannelData(0), r = mulberry32(seed); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * (1 - k) + (i ? d[i - 1] * k : 0); return b; };
+  audio.noiseBuf = mkNoise(2, 313, 0.0);
+  const nbuf = mkNoise(5, 777, 0.2), nbuf2 = mkNoise(5, 991, 0.2);
+  const mkBed = (buf, f0, q) => { const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = f0; f.Q.value = q; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 60; const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(hp); hp.connect(g); g.connect(master); src.start(); return g; };
+  audio.airA = mkBed(nbuf, 240, 0.5); audio.airB = mkBed(nbuf2, 220, 0.5);   // room air, two beds crossfaded at the loop boundary
+  // continuous hinge friction voice: filtered noise whose gain follows the board's angular velocity
+  const hsrc = ctx.createBufferSource(); hsrc.buffer = audio.noiseBuf; hsrc.loop = true; const hf = ctx.createBiquadFilter(); hf.type = 'bandpass'; hf.frequency.value = 1400; hf.Q.value = 0.8; const hlp = ctx.createBiquadFilter(); hlp.type = 'lowpass'; hlp.frequency.value = 3200;
+  const hg = ctx.createGain(); hg.gain.value = 0; const hp2 = ctx.createStereoPanner ? ctx.createStereoPanner() : null; hsrc.connect(hf); hf.connect(hlp); hlp.connect(hg);
+  const cl = ctx.createBufferSource(); cl.buffer = audio.noiseBuf; cl.loop = true; const cf = ctx.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 320; cf.Q.value = 0.9; const cg = ctx.createGain(); cg.gain.value = 0; cl.connect(cf); cf.connect(cg);
+  if (hp2) { hg.connect(hp2); cg.connect(hp2); hp2.connect(sfx); } else { hg.connect(sfx); cg.connect(sfx); }
+  audio.hinge = { gain: hg, cloth: cg, pan: hp2 }; hsrc.start(); cl.start();
+  audio.unlocked = true; alog('unlock · context ' + ctx.state);
+  master.gain.setTargetAtTime(1.0, ctx.currentTime, 0.4);
+  alog('ambience start at scene t=' + scene.T.toFixed(2));
+  $('#soundHint').classList.add('wake'); $('#mute').style.display = ''; $('#mute').textContent = 'Mute';
+}
+function toggleMute() { if (!audio.ctx) return; audio.muted = !audio.muted; $('#mute').textContent = audio.muted ? 'Unmute' : 'Mute'; applyGain(); alog(audio.muted ? 'mute' : 'unmute'); }
+function audioPause(p) { audio.paused = p; applyGain(); if (!p) { audioResync(); } if (audio.ctx) alog(p ? 'pause at scene t=' + scene.T.toFixed(2) : 'resume at scene t=' + scene.T.toFixed(2)); }
+function applyGain() { if (!audio.ctx) return; const on = !audio.muted && !audio.paused; audio.master.gain.setTargetAtTime(on ? 1.0 : 0.0, audio.ctx.currentTime, 0.12); }
+function killLive() { const now = audio.ctx.currentTime; for (const v of audio.live) { try { v.stop(now); } catch (e) { /* already stopped */ } } audio.live = []; }
+function audioResync() { if (!audio.ctx) return; audio.schedUntil = scene.T; audio.lastContactLoop = -1; audio.musicStarted = false; killLive(); }
+function panTo(node, pan, dest) { const ctx = audio.ctx; const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (p) { p.pan.value = clamp(pan, -1, 1); node.connect(p); p.connect(dest); } else node.connect(dest); }
+function keep(src, until) { audio.live.push(src); src.onended = () => { const i = audio.live.indexOf(src); if (i >= 0) audio.live.splice(i, 1); }; if (audio.live.length > 160) audio.live.splice(0, 40); }
+// felt piano: sine with soft partials through a felt-muting lowpass, a 12 ms felt attack and a long decay
+function pianoNote(freq, when, dur, vel, pan) {
+  const ctx = audio.ctx; const end = when + dur + 1.6;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vel, when + 0.014); g.gain.setValueAtTime(vel * 0.75, when + 0.09); g.gain.exponentialRampToValueAtTime(0.0001, when + dur + 1.5);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(2300, when); f.frequency.setTargetAtTime(900, when, 0.5); f.Q.value = 0.5; f.connect(g);
+  const parts = [[1, 1.0], [2, 0.28], [3, 0.1], [4, 0.035]];
+  for (const [k, a] of parts) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq * k * (1 + 0.0004 * k * k); const pg = ctx.createGain(); pg.gain.value = a; o.connect(pg); pg.connect(f); o.start(when); o.stop(end); keep(o); }
+  const felt = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.025), ctx.sampleRate), d = felt.getChannelData(0), r = mulberry32(Math.round(freq)); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * Math.exp(-i / d.length * 7);
+  const src = ctx.createBufferSource(); src.buffer = felt; const tf = ctx.createBiquadFilter(); tf.type = 'bandpass'; tf.frequency.value = 700; tf.Q.value = 1.0; const tg = ctx.createGain(); tg.gain.value = vel * 0.5; src.connect(tf); tf.connect(tg); tg.connect(g); src.start(when); keep(src);
+  panTo(g, pan, audio.music); panTo(g, pan, audio.delay);
+}
+// cushioned contact: a low sine thump with a short lowpassed noise burst
+function contactCue(when, pan) {
+  const ctx = audio.ctx; const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110, when); o.frequency.exponentialRampToValueAtTime(58, when + 0.12);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.16, when + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, when + 0.28); o.connect(g);
+  const n = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.07), ctx.sampleRate), d = n.getChannelData(0), r = mulberry32(4242); for (let i = 0; i < d.length; i++) d[i] = (r() * 2 - 1) * Math.exp(-i / d.length * 9);
+  const src = ctx.createBufferSource(); src.buffer = n; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; const ng = ctx.createGain(); ng.gain.value = 0.12; src.connect(f); f.connect(ng); ng.connect(g);
+  o.start(when); o.stop(when + 0.3); src.start(when); keep(o); keep(src); panTo(g, pan, audio.sfx);
+}
+function updateAudio(T, prevT, heroInfo, vp) {
+  if (!audio.ctx || !audio.airA) return;
+  const ctx = audio.ctx, now = ctx.currentTime;
+  if (T < prevT) { if (audio.schedUntil > LOOP) audio.schedUntil -= LOOP; audio.loops++; audio.lastContactLoop = -1; }
+  const k = 0.5 - 0.5 * Math.cos(TAU * T / LOOP), q = 0.05;   // beds crossfade so neither bed is heard across its own boundary
+  audio.airA.gain.setTargetAtTime(0.028 * k, now, q); audio.airB.gain.setTargetAtTime(0.028 * (1 - k), now, q);
+  if (audio.hinge && heroInfo) {   // the hinge speaks only while the board moves; the pan follows the book as seen by the rendered camera
+    const v = heroInfo.vel || 0; const nd = projectNdc([heroInfo.pos[0], heroInfo.pos[1], heroInfo.pos[2]], vp); const pan = clamp(nd[0] * 0.8, -1, 1);
+    audio.hinge.gain.gain.setTargetAtTime(Math.min(0.09, v * 0.12), now, 0.03); audio.hinge.cloth.gain.setTargetAtTime(Math.min(0.05, v * 0.07), now, 0.03); if (audio.hinge.pan) audio.hinge.pan.pan.setTargetAtTime(pan, now, 0.1); }
+  if (audio.paused) return;
+  if (!audio.musicStarted) { audio.musicStarted = true; alog((audio.musicEverStarted ? 'scheduler resync' : 'music start') + ' at scene t=' + T.toFixed(2)); audio.musicEverStarted = true; }
+  if (audio.schedUntil < T) audio.schedUntil = T;
+  const LA = 0.8;
+  for (let ph = Math.floor(audio.schedUntil / PHRASE); ph <= Math.floor((T + LA) / PHRASE); ph++) {
+    for (const n of BASS) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; pianoNote(NOTE[n[1]], now + Math.max(0, tn - T), n[2], n[3], n[4]); }
+    for (const n of CHORD) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; pianoNote(NOTE[n[1]], now + Math.max(0, tn - T), n[2], n[3], n[4]); }
+    for (const n of MELODY) { const tn = ph * PHRASE + n[0]; if (tn < audio.schedUntil || tn >= T + LA) continue; pianoNote(NOTE[n[1]], now + Math.max(0, tn - T), n[2], n[3], n[4]); }
+  }
+  audio.schedUntil = T + LA;
+  // action cue: the cover touches the page block once per loop, at the closure time
+  const loop = Math.floor((prevT + 1e-6) / LOOP), tc = CONTACT_T + loop * LOOP;
+  if (tc > prevT && tc <= T + LA && audio.lastContactLoop !== loop) {
+    audio.lastContactLoop = loop; const hp = heroInfo ? heroInfo.pos : [0.42, 0.93, 1.5]; const nd = projectNdc(hp, vp); const pan = clamp(nd[0] * 0.8, -1, 1);
+    contactCue(now + Math.max(0, tc - T), pan); alog('cover_contact at scene t=' + tc.toFixed(2) + ' (loop ' + (audio.loops + loop) + ') · book at [' + hp.map(v => v.toFixed(2)).join(', ') + '] · pan ' + pan.toFixed(2));
+  }
+}
+
+// ---------------------------------------------------------------- assemble the world, the main loop and the test hooks
+const scene = { T: 0, prevT: 0, paused: false, u: 0 };
+const t0 = performance.now(); const mb = new MB();
+const times = []; const TIMED = fn => { const t = performance.now(); const r = fn(); const pair = [Math.round(performance.now() - t), r]; times.push(pair); return pair; };
+TIMED(() => buildAtlas());
+const bricks = TIMED(() => buildFloorAndPlinth(mb))[1];
+TIMED(() => buildWalls(mb));
+TIMED(() => buildBookcase(mb));
+TIMED(() => buildFurniture(mb));
+TIMED(() => buildHeroStatic(mb));
+TIMED(() => buildFigures(mb));
+// ambient occlusion field, then per-vertex occlusion for the static mesh
+const aoInfo = TIMED(() => bakeAO(OCC))[1];
+const staticBuild = mb.build(); const staticVerts = staticBuild.data.length / STRIDE;
+bakeVertexAO(staticBuild);
+// sanity: no vertex may be NaN (a NaN vertex silently drops its triangles)
+{ let bad = 0; const perGroup = {}; for (const g of staticBuild.groups) { for (let i = g.start; i < g.start + g.count; i++) { const b = staticBuild.indices[i] * STRIDE; for (let k = 0; k < 12; k++) if (!isFinite(staticBuild.data[b + k])) { bad++; perGroup[g.name] = (perGroup[g.name] || 0) + 1; break; } } }
+  if (bad) log('WARNING: non-finite vertex data in', bad, 'indices', JSON.stringify(perGroup)); }
+const staticMesh = uploadMesh(staticBuild);
+const heroMB = new MB(); let heroInfo = buildHeroDynamic(heroMB, 0); const heroBuild0 = heroMB.build(); bakeVertexAO(heroBuild0); const heroMesh = uploadMesh(heroBuild0, true);
+log('geometry: static verts', staticVerts, 'groups', staticBuild.groups.length, '| hero verts', heroBuild0.data.length / STRIDE, '| parquet bricks', bricks, '| AO cells', aoInfo.cells, 'rays hit', aoInfo.hits, '| built in', Math.round(performance.now() - t0), 'ms', times.map(t => t[0]).join('/'));
+log('renderer:', gl.getParameter(gl.RENDERER), '| samples', SAMPLES, '| shadow', SHADOW_RES, '| EXT_color_buffer_float', !!gl.getExtension('EXT_color_buffer_float'));
+log('reset pose: span', HOME.span.toFixed(3), 'm · halfH', RESET_POSE.halfH.toFixed(4), '· target', RESET_POSE.target.join(', '), '· quaternion', RESET_POSE.quaternion.join(', '));
+
+function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, Math.round(canvas.clientWidth * dpr)); H = Math.max(1, Math.round(canvas.clientHeight * dpr)); canvas.width = W; canvas.height = H; makeTargets(W, H); }
+window.addEventListener('resize', resize); resize();
+
+let last = performance.now(), frameCount = 0, fpsT = 0, fpsN = 0, frameErrors = 0, fps = 0, lastCM = null;
+function stepScene(dt, now) {
+  scene.prevT = scene.T;
+  if (!scene.paused) { scene.T += dt; if (scene.T >= LOOP) scene.T -= LOOP; }
+  scene.u = scene.T / LOOP;
+  updateCamera(dt);
+  heroInfo = buildHeroDynamic(heroMB, scene.T); const hb = heroMB.build(); bakeVertexAO(hb); updateDynamic(heroMesh, hb);
+  const cm = cameraMatrices(cam.az, cam.el, cam.zoom, W / H); lastCM = cm;
+  updateAudio(scene.T, scene.prevT, heroInfo, cm.vp);
+  render(scene.T, cm, staticMesh, [heroMesh]);
+  if (now - lastInput > 10000) $('#ui').classList.add('idle');
+}
+function frame(now) {
+  try {
+    const dt = clamp((now - last) / 1000, 0, 0.25); last = now;   // never negative (a throttled tab's first timestamp can precede the last one); a long stall resumes gently
+    stepScene(dt, now);
+    frameCount++; fpsN++; if (now - fpsT > 1000) { fps = fpsN * 1000 / (now - fpsT); fpsN = 0; fpsT = now; }
+  } catch (e) { if (frameErrors++ < 3) console.error('[library] frame error', e); }
+  requestAnimationFrame(frame);
+}
+// test hooks: deterministic seek with an immediate rendered frame, view control, state dump
+window.__lib = {
+  seek(t) { scene.T = ((t % LOOP) + LOOP) % LOOP; scene.prevT = scene.T; scene.u = scene.T / LOOP; audioResync(); stepScene(0, performance.now()); return scene.T; },
+  advance(dt) { stepScene(dt, performance.now()); return scene.T; },
+  view(o) { if (o.tx !== undefined) o.target = [o.tx, o.ty, o.tz]; if (o.azDeg !== undefined) cam.az = o.azDeg * DEG; if (o.elDeg !== undefined) cam.el = o.elDeg * DEG; if (o.zoom !== undefined) { cam.zoom = o.zoom; cam.zoomTarget = o.zoom; } if (o.cine !== undefined) setCine(!!o.cine); cam.anim = null; cam.vel = 0; cam.elVel = 0; if (o.cineT !== undefined) cam.cineT = o.cineT; if (o.target) cam.target = o.target.slice(); stepScene(0, performance.now()); },
+  reset() { resetView(); stepScene(0, performance.now()); },
+  pause(p) { if (scene.paused !== !!p) togglePause(); },
+  hideUI(h) { $('#ui').classList.toggle('hidden', !!h); if (!h) { $('#ui').classList.remove('idle'); lastInput = performance.now(); } },
+  idle() { $('#ui').classList.add('idle'); },
+  audio() { if (!audio.analyser) return { unlocked: false, events: audio.events.slice() }; const a = new Float32Array(audio.analyser.fftSize); audio.analyser.getFloatTimeDomainData(a); let s = 0; for (const v of a) s += v * v; return { unlocked: audio.unlocked, rms: Math.sqrt(s / a.length), state: audio.ctx.state, events: audio.events.slice(), muted: audio.muted, paused: audio.paused, loops: audio.loops, live: audio.live.length }; },
+  hero() { return heroInfo; },
+  project(pts) { const cm = lastCM || cameraMatrices(cam.az, cam.el, cam.zoom, W / H); return pts.map(p => { const n = projectNdc(p, cm.vp); return [Math.round((n[0] * 0.5 + 0.5) * W), Math.round((0.5 - n[1] * 0.5) * H)]; }); },
+  screenRect(pts) { const cm = lastCM || cameraMatrices(cam.az, cam.el, cam.zoom, W / H); const pr = pts.map(p => projectNdc(p, cm.vp)); const xs = pr.map(p => p[0]), ys = pr.map(p => p[1]); return { x0: Math.round((Math.min(...xs) * 0.5 + 0.5) * W), x1: Math.round((Math.max(...xs) * 0.5 + 0.5) * W), y0: Math.round((0.5 - Math.max(...ys) * 0.5) * H), y1: Math.round((0.5 - Math.min(...ys) * 0.5) * H) }; },
+  fade() { return Object.assign({}, FADE); },
+  debug(o) { if (o.hide) o.hide.forEach(g => hiddenGroups.add(g)); if (o.show) o.show.forEach(g => hiddenGroups.delete(g)); if (o.clear) hiddenGroups.clear(); stepScene(0, performance.now()); return [...hiddenGroups]; },
+  groups() { const out = []; const d = staticMesh.data; for (const g of staticMesh.groups) { let n = 0, nan = 0, bb = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = g.start; i < g.start + g.count; i++) { const b = staticMesh.indices[i] * STRIDE; n++; const x = d[b], y = d[b + 1], z = d[b + 2]; if (!isFinite(x) || !isFinite(y) || !isFinite(z)) { nan++; continue; } bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.min(bb[2], z); bb[3] = Math.max(bb[3], x); bb[4] = Math.max(bb[4], y); bb[5] = Math.max(bb[5], z); } out.push({ name: g.name, idx: g.count, nan, bb: bb.map(v => +v.toFixed(2)) }); } return out; },
+  nanReport() { const d = staticMesh.data, out = []; for (const g of staticMesh.groups) { let last = null, shown = 0; for (let i = g.start; i < g.start + g.count; i++) { const b = staticMesh.indices[i] * STRIDE; const x = d[b], y = d[b + 1], z = d[b + 2]; if (!isFinite(x) || !isFinite(y) || !isFinite(z)) { if (shown++ < 3 && last) out.push({ group: g.name, at: i - g.start, after: last, vals: [d[b], d[b + 1], d[b + 2], d[b + 3], d[b + 4], d[b + 5]].map(v => isFinite(v) ? +v.toFixed(3) : String(v)) }); } else last = [+x.toFixed(3), +y.toFixed(3), +z.toFixed(3)]; } } return out; },
+  state() { return { T: +scene.T.toFixed(4), u: +scene.u.toFixed(4), prevT: +scene.prevT.toFixed(4), paused: scene.paused, azDeg: +(cam.az / DEG).toFixed(2), elDeg: +(cam.el / DEG).toFixed(2), zoom: +cam.zoom.toFixed(3), zoomTarget: +cam.zoomTarget.toFixed(3), cine: cam.cine, cineT: +cam.cineT.toFixed(2), dragging: cam.dragging, uiIdle: $('#ui').classList.contains('idle'), uiHidden: $('#ui').classList.contains('hidden'), fps: Math.round(fps), W, H, frames: frameCount, verts: staticVerts + heroMesh.data.length / STRIDE, tris: (staticMesh.count + heroMesh.count) / 3, unknownGroups: [...unknownGroups], resetPose: RESET_POSE, frame: { halfW: lastCM ? +lastCM.halfW.toFixed(3) : 0, halfH: lastCM ? +lastCM.halfH.toFixed(3) : 0 }, buildMs: Math.round(performance.now() - t0) }; },
+};
+requestAnimationFrame(frame);
+log('scene ready · loop', LOOP, 's · home bearing', (HOME_AZ / DEG).toFixed(1), '° · C cinematic, R reset, Space pause, M mute');
+// deterministic inspection through the URL: ?t=seconds&pause&hideui&az=deg&el=deg&zoom=k&tx=&ty=&tz=
+{ const q = new URLSearchParams(location.search); const view = {};
+  for (const [k, f] of [['az', 'azDeg'], ['el', 'elDeg'], ['zoom', 'zoom'], ['tx', 'tx'], ['ty', 'ty'], ['tz', 'tz']]) if (q.has(k)) view[f] = +q.get(k);
+  if (q.has('tx')) window.__lib.view(Object.assign(view, { target: [view.tx, view.ty, view.tz] })); else if (view.azDeg !== undefined || view.zoom !== undefined || view.elDeg !== undefined) window.__lib.view(view);
+  if (q.has('t')) window.__lib.seek(+q.get('t')); if (q.has('pause')) window.__lib.pause(true); if (q.has('hideui')) window.__lib.hideUI(true); if (q.has('cine')) window.__lib.view({ cine: true }); }
+})();
+
+</script>
+</body>
+</html>
