@@ -1089,6 +1089,10 @@ BUILDS = [
          variant='', title='Dinosaur Gallery', prompt='dinosaur-gallery', session='8f7b3af8-46a2-4105-a387-dd275a6d3d9f',
          followups=3, date='08 Dec 2026', build_min=98, kb=762,
          blurb='50 minutes first pass, then 3 follow-ups — 1 h 38 m of working time.'),
+    dict(rel='Minimax M4/colosseum.html', slug='minimax-m4-colosseum', model='MiniMax M4', group='MiniMax M4', harness='DeepSeek Harness',
+         variant='', title='colosseum', prompt='colosseum', session='6a36c8aa-0908-49ed-b9e6-388f2a3c0420',
+         followups=7, date='07 Dec 2026', build_min=257, kb=983,
+         blurb='0 minutes first pass, then 7 follow-ups — 4 h 17 m of working time.'),
 ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
