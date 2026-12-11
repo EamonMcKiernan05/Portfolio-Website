@@ -900,44 +900,8 @@ function quaySlab(g, x0, x1, z0, z1) {
   for (let i = 0; i < 8; i++) {
     addBox(g, MAT.stoneLower, 2.2, 0.035, 0.055, -5.5, -0.31 + i * 0.07 + 0.1, -8.55 - i * 0.6, 0.105, 0, 0, false, false);
   }
-  // three stepped waterfront house fronts, kept pale and subordinate
-  const houses = [
-    { x: -8.5, w: 2.0, h: 2.35, d: 1.7, wall: MAT.houseWall[0], roof: MAT.roof[0] },
-    { x: -6.3, w: 1.85, h: 3.05, d: 2.0, wall: MAT.houseWall[1], roof: MAT.roof[1] },
-    { x: -4.18, w: 1.9, h: 2.65, d: 1.65, wall: MAT.houseWall[2], roof: MAT.roof[2] }
-  ];
-  const seafront = new THREE.Group(); g.add(seafront);
-  for (let i = 0; i < houses.length; i++) {
-    const h = houses[i];
-    const baseY = 1.00 + i * 0.09;
-    const z = -15.7 - i * 0.2;
-    addBox(g, h.wall, h.w, h.h, h.d, h.x, baseY + h.h / 2, z);
-    // shallow hipped roof
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(h.w * 0.82, 0.9, 4, 1, false), h.roof);
-    roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, h.d / h.w * 1.35);
-    roof.position.set(h.x, baseY + h.h + 0.42, z);
-    roof.castShadow = roof.receiveShadow = true; g.add(roof);
-    // windows, sills and a panelled door
-    const winMat = new THREE.MeshStandardMaterial({ color: 0x2b3432, roughness: 0.4, metalness: 0.1 });
-    for (let r = 0; r < 2; r++) for (let c = -1; c <= 1; c += 2) {
-      addBox(g, winMat, 0.32, 0.42, 0.035, h.x + c * h.w * 0.24, baseY + 1.0 + r * 0.86, z + h.d / 2 + 0.019, 0, 0, 0, false);
-      addBox(g, MAT.offWhite, 0.38, 0.045, 0.06, h.x + c * h.w * 0.24, baseY + 0.77 + r * 0.86, z + h.d / 2 + 0.03, 0, 0, 0, false);
-      addBox(g, MAT.ironDark, 0.36, 0.03, 0.02, h.x + c * h.w * 0.24, baseY + 0.98 + r * 0.86, z + h.d / 2 + 0.035, 0, 0, 0, false);
-    }
-    addBox(g, MAT.woodDark, 0.4, 1.0, 0.04, h.x, baseY + 0.5, z + h.d / 2 + 0.025, 0, 0, 0, false);
-    addBox(g, MAT.offWhite, 0.45, 0.07, 0.08, h.x, baseY + 0.02, z + h.d / 2 + 0.03, 0, 0, 0, false);
-    // rear elevation, so the landside orbit still reads as buildings
-    for (let c = -1; c <= 1; c += 2) {
-      addBox(g, winMat, 0.3, 0.4, 0.035, h.x + c * h.w * 0.23, baseY + 1.25, z - h.d / 2 - 0.02, 0, Math.PI, 0, false);
-      addBox(g, MAT.offWhite, 0.36, 0.04, 0.06, h.x + c * h.w * 0.23, baseY + 1.03, z - h.d / 2 - 0.035, 0, 0, 0, false);
-    }
-    addBox(g, MAT.woodDark, 0.38, 0.95, 0.04, h.x, baseY + 0.47, z - h.d / 2 - 0.025, 0, Math.PI, 0, false);
-    addBox(g, MAT.offWhite, 0.46, 0.06, 0.08, h.x, baseY + 0.02, z - h.d / 2 - 0.04, 0, 0, 0, false);
-    // downpipe and a chimney
-    addCyl(g, MAT.ironDark, 0.035, 0.035, h.h, 6, h.x + h.w / 2 - 0.07, baseY + h.h / 2, z + h.d / 2 + 0.05);
-    addBox(g, MAT.stoneLower, 0.26, 0.48, 0.26, h.x - h.w * 0.28, baseY + h.h + 0.45, z - 0.2);
-  }
-  // low harbour wall, scale and railing in front of the houses
+  // open far bank: the house fronts have been removed, leaving the seawall and rail
+  // low harbour wall, scale and railing along the bank
   addBox(g, MAT.stoneSide, 9.8, 0.7, 0.22, -4.2, 0.55, -12.85);
   for (let i = 0; i < 8; i++) {
     const x = -8.9 + i * 1.38;
@@ -960,10 +924,13 @@ function quaySlab(g, x0, x1, z0, z1) {
   addCyl(bw, MAT.redPaint, 0.21, 0.2, 0.3, 12, beaconX, 1.94, beaconZ);
   addSphere(bw, MAT.glass, 0.23, beaconX, 2.13, beaconZ, 1, 1, 1, 12, 8);
   addCyl(bw, MAT.ironDark, 0.25, 0.28, 0.1, 10, beaconX, 2.35, beaconZ);
-  // pier ladder on the breakwater
-  for (let i = 0; i < 6; i++) addBar(bw, MAT.ironDark, [beaconX + 0.48, 0.76 - i * 0.22, beaconZ + 0.22], [beaconX + 0.95, 0.76 - i * 0.22, beaconZ + 0.22], 0.018, 6, false);
-  addBar(bw, MAT.ironDark, [beaconX + 0.48, 0.4, beaconZ + 0.22], [beaconX + 0.48, 1.05, beaconZ + 0.22], 0.023, 6, false);
-  addBar(bw, MAT.ironDark, [beaconX + 0.95, 0.4, beaconZ + 0.22], [beaconX + 0.95, 1.05, beaconZ + 0.22], 0.023, 6, false);
+  // pier ladder fixed to the water face of the breakwater, clear of the beacon
+  const lx = -5.05, lz = -10.36;
+  for (let i = 0; i < 7; i++) addBar(bw, MAT.ironDark, [lx - 0.24, 0.78 - i * 0.17, lz], [lx + 0.24, 0.78 - i * 0.17, lz], 0.018, 6, false);
+  addBar(bw, MAT.ironDark, [lx - 0.24, -0.3, lz], [lx - 0.24, 0.86, lz], 0.023, 6, false);
+  addBar(bw, MAT.ironDark, [lx + 0.24, -0.3, lz], [lx + 0.24, 0.86, lz], 0.023, 6, false);
+  addBar(bw, MAT.ironDark, [lx - 0.24, 0.8, lz], [lx - 0.24, 0.72, -10.6], 0.018, 5, false);
+  addBar(bw, MAT.ironDark, [lx + 0.24, 0.8, lz], [lx + 0.24, 0.72, -10.6], 0.018, 5, false);
   registerFitBox(-9.4, 0.2, 0, 5.2, -16.1, -9.6);
 })();
 
@@ -1017,8 +984,14 @@ function simpleGableRear(parent, x0, x1, z, eave, ridge, mat) {
   addBox(parent, mat, x1 - x0, eave - QUAY.top, 0.16, cx, (eave + QUAY.top) / 2, z);
   const s = new THREE.Shape();
   s.moveTo(x0, eave); s.lineTo(x1, eave); s.lineTo(cx, ridge); s.closePath();
-  const gm = new THREE.Mesh(new THREE.ShapeGeometry(s), mat);
-  gm.rotation.y = Math.PI; gm.position.z = z - 0.01; gm.castShadow = true; gm.receiveShadow = true; parent.add(gm);
+  const rearMat = mat.clone();
+  rearMat.side = THREE.DoubleSide;
+  const gm = new THREE.Mesh(new THREE.ShapeGeometry(s), rearMat);
+  // The shape is already in world x/y. Do not rotate the mesh about the origin:
+  // that would mirror the gable to the opposite side of the harbour.
+  gm.position.z = z - 0.085;
+  gm.castShadow = true; gm.receiveShadow = true;
+  parent.add(gm);
 }
 
 /* ---------------- net loft ---------------- */
@@ -1226,10 +1199,18 @@ const SHED_PARTS = {};
     const b = addBox(g, MAT.blueBox, 0.55, 0.36, 0.38, x, y, z, 0, 0.11 * i, 0);
     addBox(g, MAT.fadedStripe, 0.56, 0.065, 0.39, x, y - 0.035, z, 0, 0.11 * i, 0, false);
   }
-  // roof stagger: a lower lean-to behind the seam
-  addBox(g, MAT.shedWall, 3.0, 2.2, 1.5, 12.1, QUAY.top + 1.1, -5.2);
-  addBox(g, ROOF_MAT_SLATE, 3.2, 0.09, 2.0, 12.1, QUAY.top + 2.3, -5.2, 0.1, 0, 0);
-  registerFitBox(2.2, 12.5, 0, 6.35, -8.9, -3.4);
+  // roof stagger: a low lean-to tucked against the far-right loading front,
+  // fully inside the quay edge and clear of both the sill and the sliding door
+  const lx0 = 11.35, lx1 = 12.55, lz0 = -5.32, lz1 = -4.15;
+  const lcx = (lx0 + lx1) / 2, lcz = (lz0 + lz1) / 2;
+  addBox(g, MAT.shedWall, lx1 - lx0, 1.95, lz1 - lz0, lcx, QUAY.top + 0.975, lcz);
+  addBox(g, MAT.corrugated, 0.78, 1.38, 0.05, lcx, QUAY.top + 0.72, lz1 + 0.026);
+  addBox(g, MAT.woodDark, 0.9, 0.1, 0.07, lcx, QUAY.top + 1.48, lz1 + 0.03);
+  addBox(g, MAT.ironDark, 0.045, 0.16, 0.035, lcx + 0.25, QUAY.top + 1.15, lz1 + 0.062);
+  addBox(g, ROOF_MAT_SLATE, 1.24, 0.08, 1.18, lcx, QUAY.top + 1.99, lcz, 0.13, 0, 0);
+  addBar(g, MAT.woodDark, [lx0 + 0.06, QUAY.top, lz1 + 0.04], [lx0 + 0.06, QUAY.top + 1.9, lz1 + 0.04], 0.045, 6);
+  addBar(g, MAT.woodDark, [lx1 - 0.06, QUAY.top, lz1 + 0.04], [lx1 - 0.06, QUAY.top + 1.9, lz1 + 0.04], 0.045, 6);
+  registerFitBox(2.2, 12.58, 0, 6.35, -8.9, -3.4);
 })();
 
 /* ---------------- yellow dock crane ---------------- */
@@ -1429,16 +1410,16 @@ function nearQuayCorner() {
   // barrow handles and a sack
   addSphere(barrow, MAT.canvasCloth, 0.22, 0.18, 0.83, 0.18, 1, 0.72, 1.25, 10, 7);
   // blue landing rope coil on the stones
-  const ropeX = -7.38, ropeZ = -2.72;
+  const ropeX = -7.58, ropeZ = -2.95;
   for (let i = 0; i < 4; i++) {
     addMesh(g, torusGeo(0.29 - i * 0.025, 0.026, 7, 28), MAT.ropeBlue, ropeX, QUAY.top + 0.03 + i * 0.043, ropeZ, Math.PI / 2, 0.1, 0);
   }
   addMesh(g, torusGeo(0.21, 0.024, 7, 26), MAT.ropeBlue, ropeX + 0.05, QUAY.top + 0.21, ropeZ, Math.PI / 2, -0.12, 0);
   addTube(g, MAT.ropeBlue, [
-    [ropeX + 0.15, QUAY.top + 0.08, ropeZ - 0.12],
-    [ropeX + 0.55, QUAY.top + 0.035, ropeZ + 0.18],
-    [ropeX + 1.0, QUAY.top + 0.05, ropeZ + 0.02],
-    [ropeX + 1.18, QUAY.top + 0.25, ropeZ - 0.2]
+    [ropeX + 0.12, QUAY.top + 0.08, ropeZ - 0.12],
+    [ropeX - 0.18, QUAY.top + 0.035, ropeZ + 0.2],
+    [ropeX - 0.55, QUAY.top + 0.05, ropeZ + 0.05],
+    [ropeX - 0.9, QUAY.top + 0.16, ropeZ - 0.2]
   ], 0.028, 6, 16, false);
   // rope around the mooring bollard, sagging to the coil on the stones
   addTube(g, MAT.ropeBlue, [
@@ -1494,14 +1475,15 @@ function backEdge() {
   addBar(g, MAT.woodDark, [nx, ny - 0.02, nz + 0.06], [nx + 0.03, ny - 0.9, nz + 0.12], 0.019, 5);
   const bag = makeNet(nx - 0.32, ny - 0.18, nz + 0.09, 0.64, 0.52, 5, 5, 0x3e3a2d, 0.06);
   g.add(bag);
-  // cast drain cover set into the paving
-  addCyl(g, MAT.ironDark, 0.39, 0.39, 0.055, 20, -6.25, QUAY.top - 0.01, -7.02);
-  addCyl(g, MAT.iron, 0.29, 0.29, 0.025, 20, -6.25, QUAY.top + 0.018, -7.02);
+  // cast drain cover set into the paving at the back of the left quay
+  const drainX = -8.75, drainZ = -7.3;
+  addCyl(g, MAT.ironDark, 0.39, 0.39, 0.055, 20, drainX, QUAY.top - 0.01, drainZ);
+  addCyl(g, MAT.iron, 0.29, 0.29, 0.025, 20, drainX, QUAY.top + 0.018, drainZ);
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 6;
-    addBox(g, MAT.darkHole, 0.37, 0.008, 0.028, -6.25, QUAY.top + 0.036, -7.02, 0, a, 0, false);
+    addBox(g, MAT.darkHole, 0.37, 0.008, 0.028, drainX, QUAY.top + 0.036, drainZ, 0, a, 0, false);
   }
-  addCyl(g, MAT.darkHole, 0.12, 0.12, 0.01, 12, -6.25, QUAY.top + 0.035, -7.02, 0, 0, 0, false);
+  addCyl(g, MAT.darkHole, 0.12, 0.12, 0.01, 12, drainX, QUAY.top + 0.035, drainZ, 0, 0, 0, false);
   // bicycle leaning on the loft's back wall
   const bike = new THREE.Group(); bike.position.set(-10.5, QUAY.top, -6.68); bike.rotation.y = 0.1; bike.rotation.z = -0.11; g.add(bike); BACK_EDGE_PARTS.bike = bike;
   const tyreMat = new THREE.MeshStandardMaterial({ color: 0x24251f, roughness: 0.9 });
@@ -1584,12 +1566,14 @@ function contactShadow(parent, x, z, rx, rz, opacity, y) {
   // a few loose fish boxes and a bucket near the near corner
   fishBox(g, -9.42, QUAY.top + 0.16, -2.01, 0.35, 0.62, 0.25, 0.43, BOX_MAT_GREEN, true, false);
   contactShadow(g, -9.42, -2.01, 0.85, 0.65, 0.42);
-  const bucket = new THREE.Group(); bucket.position.set(-6.82, QUAY.top, -2.76); g.add(bucket);
+  const bucket = new THREE.Group(); bucket.position.set(-8.1, QUAY.top, -3.55); g.add(bucket);
   addCyl(bucket, MAT.galv, 0.18, 0.15, 0.29, 14, 0, 0.145, 0);
   addMesh(bucket, torusGeo(0.18, 0.018, 4, 12), MAT.ironDark, 0, 0.29, 0, Math.PI / 2, 0, 0);
   addBar(bucket, MAT.ironDark, [-0.18, 0.3, 0], [0.18, 0.3, 0], 0.009, 3, false);
   // coils of old rope on the stones
-  for (let i = 0; i < 3; i++) addMesh(g, torusGeo(0.26 - i * 0.02, 0.022, 5, 20), MAT.ropeDark, -6.58, QUAY.top + 0.035 + i * 0.035, -3.16, Math.PI / 2, 0.2 + i * 0.1, 0);
+  for (let i = 0; i < 3; i++) addMesh(g, torusGeo(0.26 - i * 0.02, 0.022, 5, 20), MAT.ropeDark, -8.5, QUAY.top + 0.035 + i * 0.035, -4.15, Math.PI / 2, 0.2 + i * 0.1, 0);
+  contactShadow(g, -8.1, -3.55, 0.58, 0.5, 0.4);
+  contactShadow(g, -8.5, -4.15, 0.82, 0.72, 0.45);
   // a cleat and short painter on the quay edge
   addTwinCleat(g, 9.5, QUAY.top + 0.01, -1.98);
   addTube(g, MAT.rope, [[9.5, QUAY.top + 0.1, -1.98], [9.15, QUAY.top + 0.05, -2.35], [8.85, QUAY.top + 0.03, -2.75], [8.64, QUAY.top + 0.09, -2.98]], 0.018, 4, 12, false);
@@ -1720,9 +1704,43 @@ function hullVertexColor(x, y, z) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.03, side: THREE.DoubleSide });
   const hull = new THREE.Mesh(geo, mat);
   hull.castShadow = true; hull.receiveShadow = true; g.add(hull); BOAT_PARTS.hull = hull;
-  // transom cap
-  const sternX = HULL_STATIONS[HULL_STATIONS.length - 1].x, sw = HULL_STATIONS[HULL_STATIONS.length - 1].w;
-  addBox(g, new THREE.MeshStandardMaterial({ color: 0x1b414d, roughness: 0.52 }), sw * 2, 0.06, 0.1, sternX - 0.01, 0.9, 0);
+  // transom and stem caps: close the lofted shell at both ends
+  function capEnd(st, zScale) {
+    const w = st.w, sheer = st.sheer, keel = st.keel;
+    const shape = new THREE.Shape();
+    const N = 21;
+    for (let j = 0; j < N; j++) {
+      const phi = (j / (N - 1)) * Math.PI;
+      const c = Math.cos(phi);
+      const y = keel + (sheer - keel) * Math.pow(Math.abs(c), 0.68);
+      const z = -w * Math.sign(c || 1) * Math.pow(Math.abs(c), 0.82);
+      if (j === 0) shape.moveTo(z, y); else shape.lineTo(z, y);
+    }
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape, 8);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x285d6a, roughness: 0.58, metalness: 0.02, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.y = -Math.PI / 2;
+    m.position.x = st.x;
+    m.castShadow = true; m.receiveShadow = true;
+    g.add(m);
+    return { mesh: m, w, sheer, keel };
+  }
+  const sternCap = capEnd(HULL_STATIONS[HULL_STATIONS.length - 1]);
+  const bowCap = capEnd(HULL_STATIONS[0]);
+  // varnished cap rail across the stern and a sharp stem strip at the bow
+  const sternX = HULL_STATIONS[HULL_STATIONS.length - 1].x;
+  addTube(g, MAT.wood, [[sternX - 0.02, 1.075, -1.08], [sternX - 0.02, 1.075, 0], [sternX - 0.02, 1.075, 1.08]], 0.05, 6, 12, false, true);
+  // transom stripe, name and upper drain holes
+  const transomMat = new THREE.MeshStandardMaterial({ color: 0x2b6270, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide });
+  if (TEX.boatName) {
+    addMesh(g, new THREE.PlaneGeometry(1.02, 0.26), new THREE.MeshStandardMaterial({ map: TEX.boatName, transparent: true, roughness: 0.6, side: THREE.DoubleSide }), sternX + 0.014, 0.55, 0, 0, Math.PI / 2, 0, false);
+  }
+  addMesh(g, new THREE.PlaneGeometry(0.72, 0.07), new THREE.MeshStandardMaterial({ color: 0xc8c3a9, roughness: 0.7, side: THREE.DoubleSide }), sternX + 0.013, 0.30, 0, 0, Math.PI / 2, 0, false);
+  addBox(g, MAT.ironDark, 0.04, 0.055, 0.11, sternX + 0.016, 0.87, -0.47);
+  addBox(g, MAT.ironDark, 0.04, 0.055, 0.11, sternX + 0.016, 0.87, 0.47);
+  // upper transom sheathing seam
+  addBox(g, MAT.woodDark, 0.035, 0.035, 2.05, sternX + 0.012, 0.92, 0);
   // inner bulwark liner, dark and worn
   const innerMat = new THREE.MeshStandardMaterial({ color: 0x40564d, roughness: 0.85, side: THREE.DoubleSide });
   for (let side = -1; side <= 1; side += 2) {
@@ -2303,11 +2321,7 @@ const DOCKHAND = (function () {
   addSphere(g, new THREE.MeshStandardMaterial({ color: 0x453b31, roughness: 0.98 }), 0.16, -8.65, QUAY.top + 1.06, -8.55, 1.5, 0.7, 1.0, 12, 8);
   addSphere(g, new THREE.MeshStandardMaterial({ color: 0x55493b, roughness: 0.98 }), 0.09, -8.48, QUAY.top + 1.09, -8.55, 1.05, 0.9, 0.9, 10, 7);
   addCyl(g, MAT.boot, 0.018, 0.018, 0.22, 5, -8.48, QUAY.top + 0.98, -8.63, 0.3, 0, 0.6, false);
-  // a gull perched on the beacon rail, safely off the boat silhouette
-  const gx = -3.35, gy = 2.42, gz = -10.95;
-  addBar(g, MAT.offWhite, [gx, gy, gz], [gx - 0.18, gy + 0.06, gz], 0.018, 3, false);
-  addBar(g, MAT.offWhite, [gx, gy, gz], [gx + 0.18, gy + 0.06, gz], 0.018, 3, false);
-  addSphere(g, MAT.offWhite, 0.07, gx, gy, gz, 1.35, 0.65, 0.7, 8, 6);
+  // no free-standing bird at the beacon; the remaining gull is seated on the quay bollard
 })();
 
 
@@ -2337,9 +2351,10 @@ const REFLECTION = {
   rt: null, camera: new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 160),
   textureMatrix: new THREE.Matrix4(), enabled: true
 };
-REFLECTION.rt = new THREE.WebGLRenderTarget(1024, 576, {
+REFLECTION.rt = new THREE.WebGLRenderTarget(1280, 720, {
   minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
-  format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: true, stencilBuffer: false
+  format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: true, stencilBuffer: false,
+  samples: 4
 });
 REFLECTION.rt.texture.colorSpace = THREE.SRGBColorSpace;
 REFLECTION.rt.texture.wrapS = REFLECTION.rt.texture.wrapT = THREE.ClampToEdgeWrapping;
@@ -2413,12 +2428,12 @@ const waterMat = new THREE.ShaderMaterial({
     float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
       return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y); }
     void main(){
-      vec3 N = normalize(vNormal);
-      // fine wind ripple: the same slope both shades the surface and distorts the reflection
+      vec3 baseN = normalize(vNormal);
+      // fine wind ripple: shades the surface, but only gently disturbs the reflection
       float r1 = sin(vWorld.x*4.7 + vWorld.z*3.1 + time*1.0472) * sin(vWorld.z*2.2 - time*0.5236);
       float r2 = sin(vWorld.x*-7.2 + vWorld.z*5.4 - time*2.0944);
       float r3 = sin(vWorld.x*9.4 - vWorld.z*6.3 + time*2.6180);
-      N = normalize(N + vec3(r1*0.019 + r2*0.010 + r3*0.006, 0.0, r2*0.015 - r3*0.009));
+      vec3 N = normalize(baseN + vec3(r1*0.015 + r2*0.008 + r3*0.005, 0.0, r2*0.012 - r3*0.007));
       vec3 V = normalize(cameraPosition-vWorld);
       float ndv = clamp(dot(N,V),0.0,1.0);
       // air-water Fresnel: F0 ~ 0.02 at normal incidence, approaching 1 at grazing
@@ -2427,11 +2442,20 @@ const waterMat = new THREE.ShaderMaterial({
       depth += 0.28*sin(vWorld.x*0.16+1.2);
       float absorb = clamp(1.0-exp(-depth*0.55),0.0,1.0);
       vec3 transmitted = mix(shallowCol,deepCol,absorb);
-      // reflection coordinates distorted by the same slope used for the normal
+      // reflection coordinates follow the large swell; the high-frequency ripple
+      // contributes only a trace so reflected edges cannot crawl from frame to frame
       vec2 uv = vRefl.xy/vRefl.w;
-      uv += N.xz * (0.022 + 0.016*clamp(1.0-ndv,0.0,1.0));
+      uv += baseN.xz * (0.010 + 0.006*clamp(1.0-ndv,0.0,1.0));
+      uv += (N.xz - baseN.xz) * 0.003;
       uv = clamp(uv,vec2(0.002),vec2(0.998));
-      vec3 refl = texture2D(reflTex,uv).rgb;
+      // a one-texel cross softens the reflected railings without turning the water into a blur
+      vec2 it = vec2(1.0/1280.0, 1.0/720.0);
+      vec3 refl = texture2D(reflTex,uv).rgb * 2.0;
+      refl += texture2D(reflTex,uv+vec2(it.x,0.0)).rgb;
+      refl += texture2D(reflTex,uv-vec2(it.x,0.0)).rgb;
+      refl += texture2D(reflTex,uv+vec2(0.0,it.y)).rgb;
+      refl += texture2D(reflTex,uv-vec2(0.0,it.y)).rgb;
+      refl /= 6.0;
       // the reflected world stays legible but never becomes a white mirror
       refl *= 0.78;
       refl = min(refl, vec3(0.62,0.68,0.66));
@@ -2443,8 +2467,8 @@ const waterMat = new THREE.ShaderMaterial({
       col += skyCol * pow(1.0 - N.y, 0.6) * 0.10;
       // narrow sun glitter, strongest on small slopes
       vec3 sunRefl = reflect(-sunDir, N);
-      float glint = pow(max(dot(sunRefl,V),0.0),900.0);
-      col += sunColor * glint * 0.32;
+      float glint = pow(max(dot(sunRefl,V),0.0),320.0);
+      col += sunColor * glint * 0.22;
       // soft contact froth along the quay face only
       float quayEdge = smoothstep(0.16,0.0,abs(vWorld.z+1.66));
       float qMask = step(-1.8,vWorld.x)*step(vWorld.x,12.4) + step(-12.6,vWorld.x)*step(vWorld.x,-7.0);
@@ -3458,7 +3482,7 @@ function frame(now) {
   }
   updateSceneAt(state.elapsed);
   state.frames++;
-  renderer.shadowMap.needsUpdate = !state.paused && (state.frames % 2 === 0);
+  renderer.shadowMap.needsUpdate = !state.paused;
   renderFrame();
 }
 // first fully built frame: update once at t = 0, save the opening pose, then play
