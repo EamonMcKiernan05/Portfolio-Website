@@ -147,7 +147,7 @@ const BAY = {
   slopeY: 0.00,             // floor
   eave: 1.80,               // eave height
   ridge: 2.50,              // ridge height  (25 deg pitch)
-  sill: 0.92,               // glazing sill / bench back rail
+  sill: 0.32,               // uniform plinth height all round
   wallT: 0.14,              // exposed wall thickness at the cut
   slabT: 0.20
 };
@@ -658,6 +658,38 @@ function coirCanvas(S) {
   });
 }
 
+/* mown lawn: fine blades with faint mower stripes, for the yard disc */
+function lawnCanvas(S) {
+  return texCanvas(S, (g) => {
+    g.fillStyle = '#66743f';
+    g.fillRect(0, 0, S, S);
+    // mower stripes
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = (i % 2) ? 'rgba(120,140,70,0.07)' : 'rgba(52,66,30,0.07)';
+      g.fillRect(0, (i / 8) * S, S, S / 8);
+    }
+    // blades
+    for (let i = 0; i < 9000; i++) {
+      const x = rand() * S, y = rand() * S;
+      const dark = rand() < 0.45;
+      g.strokeStyle = dark ? 'rgba(48,62,28,0.55)' : 'rgba(132,152,80,0.50)';
+      g.lineWidth = rnd(0.6, 1.5);
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rnd(-2, 2), y - rnd(2, 6));
+      g.stroke();
+    }
+    // clover and worn patches
+    for (let i = 0; i < 40; i++) {
+      const x = rand() * S, y = rand() * S, r = rnd(8, 40);
+      const rg = g.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, rand() < 0.5 ? 'rgba(46,60,26,0.22)' : 'rgba(126,146,78,0.18)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+    grain(g, S, 0, 10);
+  });
+}
 /* --------------------------------------------------------------- gravel --- */
 function gravelCanvas(S) {
   return texCanvas(S, (g) => {
@@ -790,12 +822,12 @@ function normalMapFrom(cv, strength, invert) {
    a cleaner patch at latch height and heavier dirt along the bottom rail */
 function glassGrimeCanvas(S) {
   return texCanvas(S, (g) => {
-    g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#e2e2dc'; g.fillRect(0, 0, S, S);
     // streaks running down the pane
     for (let i = 0; i < 90; i++) {
       const x = rand() * S, w = rnd(2, 14);
       const y0 = rnd(-S * 0.15, S * 0.45), h = rnd(S * 0.35, S * 1.1);
-      const a = rnd(0.06, 0.30);
+      const a = rnd(0.10, 0.42);
       const grd = g.createLinearGradient(0, y0, 0, y0 + h);
       grd.addColorStop(0, 'rgba(120,116,104,0)');
       grd.addColorStop(0.35, 'rgba(120,116,104,' + a.toFixed(3) + ')');
@@ -816,7 +848,7 @@ function glassGrimeCanvas(S) {
     // heavier dust settled along the bottom rail (image bottom = pane base)
     const bg = g.createLinearGradient(0, S * 0.72, 0, S);
     bg.addColorStop(0, 'rgba(122,114,98,0)');
-    bg.addColorStop(1, 'rgba(122,114,98,0.42)');
+    bg.addColorStop(1, 'rgba(122,114,98,0.55)');
     g.fillStyle = bg; g.fillRect(0, S * 0.72, S, S * 0.28);
     // a few splash marks
     for (let i = 0; i < 70; i++) {
@@ -972,6 +1004,7 @@ function buildTextures() {
   TEX.coir = canvasTexture(coirCanvas(512), { wrap: THREE.RepeatWrapping, aniso: 8 });
   TEX.gravel = canvasTexture(gravelCanvas(512), { wrap: THREE.RepeatWrapping, aniso: 8 });
   TEX.concrete = canvasTexture(concreteCanvas(512), { wrap: THREE.RepeatWrapping, aniso: 8 });
+  TEX.lawn = canvasTexture(lawnCanvas(512), { wrap: THREE.RepeatWrapping, aniso: 8 });
   TEX.steel = canvasTexture(steelCanvas(512), { wrap: THREE.RepeatWrapping, aniso: 8 });
   TEX.glassDirt = canvasTexture(glassDirtCanvas(512), { wrap: THREE.ClampToEdgeWrapping, aniso: 8 });
   TEX.leafA = canvasTexture(leafCanvas(256, '#4b7a36'));
@@ -1027,6 +1060,7 @@ function buildMaterials() {
   MAT.soil = stdMat({ map: TEX.soil, roughness: 0.98, metalness: 0.0 });
   MAT.soilDry = stdMat({ map: TEX.soilDry, roughness: 0.98, metalness: 0.0 });
   MAT.coir = stdMat({ map: TEX.coir, roughness: 1.0, metalness: 0.0 });
+  MAT.lawn = stdMat({ map: TEX.lawn, roughness: 0.95, metalness: 0.0, color: 0xc4c6ad });
   MAT.gravel = stdMat({ map: TEX.gravel, normalMap: TEX.gravelN, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.98, metalness: 0.0, color: 0xd2c8b2 });
   MAT.concrete = stdMat({ map: TEX.concrete, normalMap: TEX.concreteN, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.93, metalness: 0.0, color: 0x9a968c });
   MAT.steel = stdMat({ map: TEX.steel, roughness: 0.55, metalness: 0.45, color: 0x9aa2a6 });
@@ -1135,32 +1169,22 @@ function buildOutdoorGround() {
     }
     return canvasTexture(c, { wrap: THREE.RepeatWrapping });
   })();
-  grassTex.repeat.set(14, 14);
+  grassTex.repeat.set(48, 48);
   const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, color: 0xcfd0b8, roughness: 1 });
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(26, 16), grassMat);
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), grassMat);
   grass.rotation.x = -Math.PI / 2;
-  grass.position.set(-6.5, -0.028, 3.0);
+  grass.position.set(-2.0, -0.028, 4.0);
   grass.receiveShadow = true;
   scene.add(grass);
 
-  // gravel apron round the bay and a path running out to the gate
-  const gravel = new THREE.Mesh(new THREE.CircleGeometry(9.5, 48), MAT.gravel);
-  gravel.rotation.x = -Math.PI / 2;
-  gravel.position.set(-0.6, -0.014, 1.2);
-  gravel.receiveShadow = true;
-  scene.add(gravel);
-  TEX.gravel.repeat.set(24, 24);
-  TEX.gravelN.repeat.set(24, 24);
+  // mown lawn disc under the bay, ringed by rougher grass
+  const lawn = new THREE.Mesh(new THREE.CircleGeometry(7.2, 56), MAT.lawn);
+  lawn.rotation.x = -Math.PI / 2;
+  lawn.position.set(-0.5, -0.012, 0.9);
+  lawn.receiveShadow = true;
+  scene.add(lawn);
+  TEX.lawn.repeat.set(9, 9);
 
-  const pmat = MAT.gravel.clone();
-  const pr = cloneRepeat(TEX.gravel, TEX.gravelN, 6, 8);
-  pmat.map = pr.map; pmat.normalMap = pr.normalMap;
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 6.2), pmat);
-  path.rotation.x = -Math.PI / 2;
-  path.position.set(-1.5, -0.008, 4.6);
-  path.rotation.z = 0.10;
-  path.receiveShadow = true;
-  scene.add(path);
 
   // low clipped hedge behind the boundary wall only, so the yard reads enclosed
   const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x3f5330, roughness: 0.98 });
@@ -1192,19 +1216,6 @@ function buildFloor() {
   scene.add(flags);
   TEX.flag.repeat.set(3.2, 4.2);
   TEX.flagN.repeat.set(3.2, 4.2);
-
-  // brick plinth course around the exposed cut edges
-  const plinthMat = MAT.brickW;
-  const ph = 0.17;
-  const pl1 = mesh(boxGeo(0.09, ph, BAY.z1 - BAY.z0 + 0.16), plinthMat, BAY.x1 + 0.035, ph / 2, 0.02);
-  scene.add(pl1);
-  const pl2 = mesh(boxGeo(BAY.x1 - BAY.x0 + 0.16, ph, 0.09), plinthMat, 0.0, ph / 2, BAY.z0 - 0.035);
-  scene.add(pl2);
-  // coping on the plinth
-  const cop = mesh(boxGeo(0.13, 0.03, BAY.z1 - BAY.z0 + 0.2), MAT.concrete, BAY.x1 + 0.04, ph + 0.012, 0.02);
-  scene.add(cop);
-  const cop2 = mesh(boxGeo(BAY.x1 - BAY.x0 + 0.2, 0.03, 0.13), MAT.concrete, 0.0, ph + 0.012, BAY.z0 - 0.04);
-  scene.add(cop2);
 
   // brick path: strip along z beside the bench, plus the entrance apron
   buildPath(0.16, 0.94, -1.94, 1.96);
@@ -1306,12 +1317,28 @@ function buildWalls() {
   scene.add(gcill);
   cut(gcill, 1, 'far');
 
-  /* near gable: cut back to a low stub, so the cut shows */
-  const stubH = 0.30;
-  const stub = mesh(boxGeo(BAY.x1 - BAY.x0 + bw * 2, stubH, bw), MAT.brickW, 0.01, stubH / 2, BAY.z0 - bw / 2);
-  scene.add(stub);
-  const stubCut = mesh(boxGeo(BAY.x1 - BAY.x0 + bw * 2, stubH, 0.024), cutMat, 0.01, stubH / 2, BAY.z0 - bw + 0.012);
-  scene.add(stubCut);
+  /* ---- near long wall: brick plinth, cill and glazing ---- */
+  const nw = BAY.wallT;
+  const nSill = 0.32;   // same plinth height all round
+  const nplinth = mesh(boxGeo(nw, nSill, BAY.z1 - BAY.z0 + nw * 2), MAT.brickW,
+    BAY.x1 + nw / 2, nSill / 2, 0);
+  scene.add(nplinth);
+  const ncill = mesh(boxGeo(0.10, 0.045, BAY.z1 - BAY.z0 + nw * 2), MAT.wood,
+    BAY.x1 - 0.03, nSill + 0.02, 0);
+  scene.add(ncill);
+  for (let z = BAY.z0 + 0.04; z <= BAY.z1 - 0.03; z += 1.0) {
+    const b = mesh(boxGeo(0.036, BAY.eave - nSill - 0.04, 0.05), MAT.steel,
+      BAY.x1 - 0.045, (BAY.eave + nSill) / 2, z);
+    scene.add(b);
+  }
+
+  /* ---- near gable: brick plinth, cill and gable glazing ---- */
+  const ngz = BAY.z0 - nw / 2;
+  const ngp = mesh(boxGeo(BAY.x1 - BAY.x0 + nw * 2, nSill, nw), MAT.brickW, 0.01, nSill / 2, ngz);
+  scene.add(ngp);
+  const ngcill = mesh(boxGeo(BAY.x1 - BAY.x0 + nw * 2, 0.045, 0.10), MAT.wood, 0.01, nSill + 0.02, BAY.z0 - 0.03);
+  scene.add(ngcill);
+
 }
 
 /* ------------------------------------------------------------------- frame --- */
@@ -1349,7 +1376,7 @@ function buildFrame() {
   /* eaves + ridge */
   const eaveB = (x) => new THREE.Vector3(x, e - 0.03, 0);
   barBetween(new THREE.Vector3(BAY.x0 + 0.03, e - 0.03, z0), new THREE.Vector3(BAY.x0 + 0.03, e - 0.03, z1), 0.075, 0.085, mat);
-  barBetween(new THREE.Vector3(BAY.x1 - 0.03, e - 0.03, nearZ0), new THREE.Vector3(BAY.x1 - 0.03, e - 0.03, nearZ1), 0.075, 0.085, mat);
+  barBetween(new THREE.Vector3(BAY.x1 - 0.03, e - 0.03, z0), new THREE.Vector3(BAY.x1 - 0.03, e - 0.03, z1), 0.075, 0.085, mat);
   barBetween(new THREE.Vector3(0, rg - 0.045, z0), new THREE.Vector3(0, rg - 0.045, z1), 0.085, 0.115, mat);
 
   /* far-slope rafters + purlins */
@@ -1360,9 +1387,12 @@ function buildFrame() {
   for (const x of [-0.38, -0.76, -1.14]) {
     barBetween(slopeBar(x, z0 + 0.02), slopeBar(x, z1 - 0.02), 0.045, 0.06, mat);
   }
-  /* near-slope rafters, only over the retained strip */
-  for (let z = nearZ0 + 0.02; z <= nearZ1 - 0.01; z += 0.52) {
+  /* near-slope rafters across the whole bay */
+  for (let z = z0 + 0.04; z <= z1 - 0.03; z += 0.5) {
     barBetween(slopeBar(0.02, z), slopeBar(BAY.x1 - 0.04, z), 0.042, 0.055, mat);
+  }
+  for (const x of [0.38, 0.76, 1.14]) {
+    barBetween(slopeBar(x, z0 + 0.03), slopeBar(x, z1 - 0.03), 0.045, 0.06, mat);
   }
   /* near-slope hinge rail (the vent's fixed seat) along the ridge side */
   barBetween(slopeBar(0.30, nearZ0 + 0.02), slopeBar(0.30, nearZ1 - 0.02), 0.05, 0.065, mat);
@@ -1387,7 +1417,7 @@ function buildFrame() {
 
   /* gutter channels, with the pane edges sunk into them */
   buildGutter(BAY.x0 - 0.055, BAY.z0, BAY.z1, -1);
-  buildGutter(BAY.x1 + 0.055, nearZ0, nearZ1, 1);
+  buildGutter(BAY.x1 + 0.055, z0, z1, 1);
 }
 
 function buildGutter(x, z0, z1, sgn) {
@@ -1433,15 +1463,15 @@ function glassMaterial(opts) {
     ior: 1.5,
     transparent: false,
     opacity: 1,
-    envMapIntensity: o.env === undefined ? 0.95 : o.env,
+    envMapIntensity: o.env === undefined ? 1.65 : o.env,
     specularIntensity: 1.0,
-    clearcoat: 0.25,
+    clearcoat: 0.55,
     clearcoatRoughness: 0.08,
     side: THREE.FrontSide,
     map: o.dirt ? (o.vertical ? GLASS_GRIME_V : TEX.glassGrime) : null,
     roughnessMap: o.dirt ? (o.vertical ? GLASS_TEX_V : TEX.glassDirt) : null,
     attenuationColor: new THREE.Color(0xe9f3ee),
-    attenuationDistance: 3.2
+    attenuationDistance: 1.7
   });
   m.userData.baseOpacity = 1;
   GLASS_CACHE.set(key, m);
@@ -1476,6 +1506,7 @@ function pane(cx, cy, cz, w, h, rx, ry, rz, opts) {
   const g = boxGeo(w, opts.thick || 0.005, h);
   const m = new THREE.Mesh(g, opts.mat || glassMaterial(opts));
   m.position.set(cx, cy, cz);
+  if (opts.euler) m.rotation.order = opts.euler;
   m.rotation.set(rx || 0, ry || 0, rz || 0);
   m.renderOrder = opts.order === undefined ? 6 : opts.order;
   m.castShadow = false; m.receiveShadow = false;
@@ -1493,6 +1524,7 @@ function pane(cx, cy, cz, w, h, rx, ry, rz, opts) {
     if (!MAT.putty) MAT.putty = new THREE.MeshStandardMaterial({ color: 0x9d9a8c, roughness: 0.94 });
     const bead = new THREE.Mesh(rectRing(w + 0.024, h + 0.024, 0.017), MAT.putty);
     bead.position.set(cx, cy - 0.008, cz);
+    bead.rotation.order = m.rotation.order;
     bead.rotation.set(rx || 0, ry || 0, rz || 0);
     bead.castShadow = false; bead.receiveShadow = true;
     scene.add(bead);
@@ -1520,10 +1552,30 @@ function buildGlazing() {
         dirt: true,
         env: lower ? 1.0 : 1.7
       });
-      const p = pane(xm, ym + 0.004, z0 + dz * (j + 0.5), wdt, dz - 0.014, 0, 0, 0, { mat: m, order: 6 + i });
+      const p = pane(xm, ym - 0.017, z0 + dz * (j + 0.5), wdt, dz - 0.020, 0, 0, 0, { mat: m, order: 6 + i });
       p.rotation.z = ang;
       p.rotation.x = 0;
       TEX.glassDirt.offset.x = 0.0;
+    }
+  }
+  /* near slope glazing: four bays down the SUNNY pitch (x 0.02 .. 1.49), skipping the vent aperture */
+  const xsN = [0.02, 0.38, 0.76, 1.14, 1.49];
+  for (let i = 0; i < xsN.length - 1; i++) {
+    for (let j = 0; j < zc; j++) {
+      const xa = xsN[i], xb = xsN[i + 1];
+      const xm = (xa + xb) / 2;
+      const zc2 = z0 + dz * (j + 0.5);
+      if (xm > 0.26 && xm < 1.48 && zc2 > 0.26 && zc2 < 1.72) continue;
+      const ym = (roofY(xa) + roofY(xb)) / 2;
+      const ang = Math.atan2(roofY(xb) - roofY(xa), xb - xa);
+      const wdt = Math.hypot(xb - xa, roofY(xb) - roofY(xa)) - 0.014;
+      const lower = j < 4;
+      const m = glassMaterial({
+        rough: lower ? rnd(0.12, 0.26) : rnd(0.05, 0.10),
+        opacity: 1, dirt: true, env: lower ? 0.7 : 0.95
+      });
+      const pn = pane(xm, ym - 0.017, zc2, wdt, dz - 0.020, 0, 0, 0, { mat: m, order: 7 + i });
+      pn.rotation.z = ang;
     }
   }
   /* back wall glazing: 8 panes */
@@ -1534,33 +1586,69 @@ function buildGlazing() {
       rough: lower ? 0.34 : 0.10, opacity: lower ? 0.52 : 0.30,
       dirt: true, vertical: j > 3, env: lower ? 1.0 : 1.6
     });
-    pane(BAY.x0 + 0.028, (BAY.eave + BAY.sill) / 2 + 0.01, BAY.z0 + 0.05 + dz2 * (j + 0.5),
-      dz2 - 0.02, BAY.eave - BAY.sill - 0.07, 0, Math.PI / 2, Math.PI / 2, { mat: m, order: 8 + j });
-  }  /* far gable glazing: 3 bands of vertical panes following the gable */
+    pane(BAY.x0 + 0.006, (BAY.eave + BAY.sill) / 2 + 0.01, BAY.z0 + 0.05 + dz2 * (j + 0.5),
+      dz2 - 0.02, BAY.eave - BAY.sill - 0.07, -Math.PI / 2, Math.PI / 2, 0, { mat: m, order: 8 + j, euler: 'YXZ' });
+  }  /* far gable glazing: every column filled from the sill up to its own rake */
   const gz = BAY.z1 - 0.035;
-  for (let i = 0; i < 3; i++) {
-    const y0 = BAY.sill + 0.03 + i * 0.42;
-    const y1 = Math.min(y0 + 0.40, BAY.ridge - 0.08);
+  {
     for (let k = 0; k < 6; k++) {
       const xa = BAY.x0 + 0.06 + k * 0.5;
       const xb = Math.min(xa + 0.48, BAY.x1 - 0.06);
       const cx = (xa + xb) / 2;
-      const limit = roofY(cx) - 0.07;
-      if (y1 > limit) continue;
-      if (y0 < 1.94 && xb > 0.02 && xa < 1.18) continue;   // the open doorway
-      const m = glassMaterial({
-        rough: i === 0 ? 0.26 : 0.08, opacity: i === 0 ? 0.50 : 0.28,
-        vertical: true, env: i === 0 ? 0.8 : 0.9
-      });
-      pane(cx, (y0 + y1) / 2, gz, xb - xa - 0.012, y1 - y0, 0, 0, 0, { mat: m, order: 10 + i });
+      const limit = Math.min(roofY(xa), roofY(xb)) - 0.05;
+      let y = BAY.sill + 0.02, band = 0;
+      while (y < limit - 0.05) {
+        const h = Math.min(0.42, limit - y);
+        const m = glassMaterial({ rough: band === 0 ? 0.26 : 0.10, opacity: 1, dirt: true, vertical: true, env: band === 0 ? 0.9 : 1.3 });
+        pane(cx, y + h / 2, gz, xb - xa - 0.012, h - 0.006, -Math.PI / 2, 0, 0, { mat: m, order: 10 + band });
+        y += h; band++;
+      }
     }
   }
-  /* gable triangle glazing (upper) */
-  for (let k = 0; k < 4; k++) {
-    const y = BAY.ridge - 0.42 + k * 0.10;
-    const half = (BAY.ridge - y) / ROOF_K;
-    const m = glassMaterial({ rough: 0.08, opacity: 0.26, dirt: true, vertical: true, env: 1.2 });
-    const p = pane(0, y, gz, Math.max(0.12, half * 2 - 0.1), 0.095, 0, 0, 0, { mat: m, order: 12 });
+
+  /* near gable glazing: same fill, on the near end wall */
+  const ngz2i = BAY.z0 + 0.035;
+  {
+    for (let k = 0; k < 6; k++) {
+      const xa = BAY.x0 + 0.06 + k * 0.5;
+      const xb = Math.min(xa + 0.48, BAY.x1 - 0.06);
+      const cx = (xa + xb) / 2;
+      const limit = Math.min(roofY(xa), roofY(xb)) - 0.05;
+      let y = BAY.sill + 0.02, band = 0;
+      while (y < limit - 0.05) {
+        const h = Math.min(0.42, limit - y);
+        const m = glassMaterial({ rough: band === 0 ? 0.26 : 0.10, opacity: 1, dirt: true, vertical: true, env: band === 0 ? 0.9 : 1.3 });
+        pane(cx, y + h / 2, ngz2i, xb - xa - 0.012, h - 0.006, -Math.PI / 2, 0, 0, { mat: m, order: 10 + band });
+        y += h; band++;
+      }
+    }
+  }
+  /* near wall glazing: four wide lights, so the bay stays readable */
+  {
+    const nWide = 4, spanZ = (BAY.z1 - BAY.z0 - 0.1) / nWide;
+    for (let j = 0; j < nWide; j++) {
+      const m = glassMaterial({ rough: 0.08, opacity: 1, dirt: true, vertical: true, env: 1.25 });
+      pane(BAY.x1 - 0.006, (BAY.eave + 0.32) / 2 + 0.01, BAY.z0 + 0.05 + spanZ * (j + 0.5),
+        spanZ - 0.02, BAY.eave - 0.32 - 0.07, -Math.PI / 2, Math.PI / 2, 0, { mat: m, order: 8 + j, euler: 'YXZ' });
+    }
+  }
+  /* near gable raking and vertical bars */
+  for (let x = BAY.x0 + 0.05; x <= BAY.x1 - 0.05; x += 0.5) {
+    const h = roofY(x) - 0.32 - 0.04;
+    if (h <= 0.05) continue;
+    const b = mesh(boxGeo(0.05, h, 0.036), MAT.steel, x, 0.32 + h / 2, BAY.z0 + 0.02);
+    scene.add(b);
+  }
+  for (const sgn of [-1, 1]) {
+    const a = new THREE.Vector3(sgn * (BAY.x1 - 0.04), BAY.eave, BAY.z0 + 0.02);
+    const b = new THREE.Vector3(0, BAY.ridge - 0.02, BAY.z0 + 0.02);
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    const r = new THREE.Mesh(boxGeo(0.05, 0.06, len), MAT.steel);
+    r.position.copy(a).addScaledVector(dir, 0.5);
+    r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
+    r.castShadow = true; r.receiveShadow = true;
+    scene.add(r);
   }
 }
 
@@ -1637,18 +1725,6 @@ function buildOutside() {
   scene.add(OUT);
   const woodOut = MAT.woodOut;
   const z0 = BAY.z1 + 0.16;
-
-  /* ---- a raked gravel path just beyond the gable ---- */
-  const pathMat = MAT.gravel.clone();
-  const pr2 = cloneRepeat(TEX.gravel, TEX.gravelN, 4, 2);
-  pathMat.map = pr2.map; pathMat.normalMap = pr2.normalMap;
-  pathMat.color = new THREE.Color(0xe2dac6);
-  const p = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.5), pathMat);
-  p.rotation.x = -Math.PI / 2;
-  p.rotation.z = -0.06;
-  p.position.set(-1.35, 0.008, z0 + 0.62);
-  p.receiveShadow = true;
-  OUT.add(p);
 
   /* ---- row of wooden cold frames, one lid lifted on its prop ---- */
   const frameW = 0.80, frameD = 1.05, gap = 0.13;
@@ -1739,49 +1815,68 @@ function buildOutside() {
   /* ---- clipped yew beyond the gate ---- */
   buildYew(-1.52, 0, wallZ + 0.18, 1.05);
 
-  /* ---- the neighbouring house: a low ridge of glass beyond the wall ---- */
-  const ng = new THREE.Group();
-  ng.position.set(-2.05, 0, wallZ + 0.55);
-  ng.rotation.y = 0.06;
-  OUT.add(ng);
-  const ngW = 3.1, ngD = 1.15, ngEave = 0.70, ngRidge = 1.14;
-  const gMat = new THREE.MeshStandardMaterial({ color: 0xd6d2c2, roughness: 0.52, metalness: 0.05 });
-  const endA = new THREE.Mesh(new THREE.ShapeGeometry(gableShape(ngD, ngEave, ngRidge)), gMat);
-  endA.rotation.y = Math.PI / 2;
-  endA.position.set(-ngW / 2, 0, 0);
-  endA.castShadow = true;
-  ng.add(endA);
-  for (let i = 0; i < 5; i++) {
-    const gx = -ngW / 2 + ngW / 5 * (i + 0.5);
-    outGlassTo(ng, ngW / 5 - 0.03, 0.42, gx, 0.28, ngD / 2 + 0.002, 0, 0.2, 1);
-    const b = new THREE.Mesh(boxGeo(0.028, ngEave, 0.032), gMat);
-    b.position.set(-ngW / 2 + ngW / 5 * i, ngEave / 2, ngD / 2 + 0.008);
-    ng.add(b);
-    const pm = new THREE.Mesh(boxGeo(ngW / 5 - 0.03, 0.005, ngD * 0.52), glassMaterial({ rough: 0.12, env: 1.0 }));
-    pm.position.set(gx, ngRidge - 0.145, ngD * 0.26 + 0.01);
-    pm.rotation.x = -Math.atan2(ngRidge - ngEave, ngD / 2);
-    pm.renderOrder = 4;
-    ng.add(pm);
-  }
-  const barE = new THREE.Mesh(boxGeo(ngW, 0.028, 0.032), gMat);
-  barE.position.set(0, ngEave, ngD / 2 + 0.008);
-  ng.add(barE);
-  const ridge = new THREE.Mesh(boxGeo(ngW + 0.14, 0.055, 0.09), gMat);
-  ridge.position.set(0, ngRidge, 0);
-  ridge.castShadow = true;
-  ng.add(ridge);
-  // rake bars on the gable end
-  for (const s of [-1, 1]) {
-    const rk = new THREE.Mesh(boxGeo(0.03, 0.03, Math.hypot(ngD / 2, ngRidge - ngEave)), gMat);
-    rk.position.set(-ngW / 2, (ngEave + ngRidge) / 2, s * ngD / 4);
-    rk.rotation.x = -s * Math.atan2(ngRidge - ngEave, ngD / 2);
-    ng.add(rk);
-  }
-  const poly = new THREE.Mesh(new THREE.PlaneGeometry(ngW + 0.2, ngD * 0.55), new THREE.MeshStandardMaterial({ color: 0xada393, roughness: 0.9 }));
-  poly.rotation.x = -Math.PI / 2;
-  poly.position.set(0, 0.004, ngD * 0.28);
-  ng.add(poly);
+  /* ---- the neighbouring house: a low range of glass beyond the wall ---- */
+  miniGlasshouse(-2.05, wallZ + 0.55, 2.9, 1.15, 0.70, 1.10, 0.06);
   /* ---- the bay's door, standing open in the gable ---- */
+  /* the door itself, closed in the gable so the wall reads complete */
+  const dr = new THREE.Group();
+  dr.position.set(0.60, 0, BAY.z1 + 0.075);
+  OUT.add(dr);
+  const dw = 1.14, dh = 1.95;
+  const jamb = new THREE.MeshStandardMaterial({ color: 0x8f8a72, roughness: 0.8 });
+  // frame
+  for (const sx of [-1, 1]) {
+    const j = new THREE.Mesh(boxGeo(0.06, dh + 0.06, 0.07), jamb);
+    j.position.set(sx * (dw / 2 + 0.03), (dh + 0.06) / 2, 0);
+    j.castShadow = true;
+    dr.add(j);
+  }
+  const head = new THREE.Mesh(boxGeo(dw + 0.12, 0.06, 0.07), jamb);
+  head.position.set(0, dh + 0.03, 0);
+  head.castShadow = true;
+  dr.add(head);
+  // lower panels
+  for (let i = 0; i < 4; i++) {
+    const pl = new THREE.Mesh(boxGeo(dw / 4 - 0.006, 0.98, 0.045), MAT.woodPale);
+    pl.position.set(-dw / 2 + dw / 4 * (i + 0.5), 0.49, 0);
+    pl.castShadow = true; pl.receiveShadow = true;
+    dr.add(pl);
+  }
+  for (const yy of [0.10, 0.96]) {
+    const rail = new THREE.Mesh(boxGeo(dw, 0.07, 0.035), MAT.woodDark);
+    rail.position.set(0, yy, -0.036);
+    dr.add(rail);
+  }
+  // glazed upper leaf
+  const dg = new THREE.Mesh(boxGeo(dw - 0.09, dh - 1.06, 0.005), glassMaterial({ rough: 0.11, env: 1.4 }));
+  dg.position.set(0, 1.02 + (dh - 1.06) / 2, 0.004);
+  dg.renderOrder = 6;
+  dr.add(dg);
+  for (const xx of [-dw / 2, 0, dw / 2]) {
+    const st = new THREE.Mesh(boxGeo(0.045, dh - 1.00, 0.05), MAT.woodPale);
+    st.position.set(xx + (xx === 0 ? 0 : (xx > 0 ? -0.02 : 0.02)), 1.00 + (dh - 1.00) / 2, 0);
+    st.castShadow = true;
+    dr.add(st);
+  }
+  for (const yy of [1.00, dh - 0.02]) {
+    const st = new THREE.Mesh(boxGeo(dw, 0.05, 0.05), MAT.woodPale);
+    st.position.set(0, yy, 0);
+    st.castShadow = true;
+    dr.add(st);
+  }
+  const dmid = new THREE.Mesh(boxGeo(0.03, dh - 1.06, 0.04), MAT.woodPale);
+  dmid.position.set(0, 1.02 + (dh - 1.06) / 2, 0);
+  dr.add(dmid);
+  // handle and hinge butts
+  const knobD = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), MAT.iron);
+  knobD.position.set(dw / 2 - 0.10, 1.04, 0.05);
+  dr.add(knobD);
+  for (const yy of [0.30, 1.55]) {
+    const bt = new THREE.Mesh(boxGeo(0.02, 0.08, 0.02), MAT.iron);
+    bt.position.set(-dw / 2 - 0.005, yy, 0.03);
+    dr.add(bt);
+  }
+
   // threshold
   const thr = new THREE.Mesh(boxGeo(1.26, 0.05, 0.30), new THREE.MeshStandardMaterial({ color: 0x8a867a, roughness: 0.95 }));
   thr.position.set((0.02 + 1.18) / 2, 0.025, BAY.z1 + 0.10);
@@ -1817,6 +1912,88 @@ function buildYew(x, y, z, h) {
     }
     m.geometry.computeVertexNormals();
     g.add(m);
+  }
+  return g;
+}
+
+/* a small glazed range: posts, eaves, ridge, rafters, panes on both slopes,
+   glazed gable ends and a brick plinth. Used for the neighbour beyond the wall. */
+function miniGlasshouse(px, pz, w, d, eave, ridge, ry) {
+  const g = new THREE.Group();
+  g.position.set(px, 0, pz);
+  g.rotation.y = ry || 0;
+  OUT.add(g);
+  const mat = MAT.steelDull;
+  const frame = new THREE.MeshStandardMaterial({ color: 0xcfcabb, roughness: 0.6, metalness: 0.1 });
+  // plinth
+  const pl = new THREE.Mesh(boxGeo(w + 0.1, 0.26, d + 0.1), MAT.brickW);
+  pl.position.y = 0.13;
+  pl.castShadow = true; pl.receiveShadow = true;
+  g.add(pl);
+  // posts and eaves
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(boxGeo(0.045, eave - 0.26, 0.045), mat);
+      post.position.set(sx * (w / 2 - 0.03), 0.26 + (eave - 0.26) / 2, sz * (d / 2 - 0.03));
+      post.castShadow = true;
+      g.add(post);
+    }
+    const eaveBar = new THREE.Mesh(boxGeo(w, 0.05, 0.05), mat);
+    eaveBar.position.set(0, eave, sx * (d / 2 - 0.03));
+    eaveBar.castShadow = true;
+    g.add(eaveBar);
+    const endBar = new THREE.Mesh(boxGeo(0.05, 0.05, d), mat);
+    endBar.position.set(sx * (w / 2 - 0.03), eave, 0);
+    endBar.castShadow = true;
+    g.add(endBar);
+  }
+  // ridge
+  const ridgeBar = new THREE.Mesh(boxGeo(w + 0.12, 0.07, 0.09), frame);
+  ridgeBar.position.set(0, ridge, 0);
+  ridgeBar.castShadow = true;
+  g.add(ridgeBar);
+  // rafters + panes on both slopes
+  const nBay = 4;
+  for (let i = 0; i <= nBay; i++) {
+    const x = -w / 2 + (w / nBay) * i;
+    for (const s of [-1, 1]) {
+      const a = new THREE.Vector3(x, eave, s * (d / 2 - 0.03));
+      const b = new THREE.Vector3(x, ridge - 0.03, 0);
+      const len = a.distanceTo(b);
+      const r = new THREE.Mesh(boxGeo(0.035, 0.035, len), frame);
+      r.position.copy(a).add(b).multiplyScalar(0.5);
+      r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.clone().sub(a).normalize());
+      r.castShadow = true;
+      g.add(r);
+    }
+  }
+  for (let i = 0; i < nBay; i++) {
+    const x = -w / 2 + (w / nBay) * (i + 0.5);
+    for (const s of [-1, 1]) {
+      const a = new THREE.Vector3(x, eave, s * (d / 2 - 0.03));
+      const b = new THREE.Vector3(x, ridge - 0.03, 0);
+      const len = a.distanceTo(b);
+      const pane = new THREE.Mesh(boxGeo(w / nBay - 0.02, 0.006, len - 0.02),
+        glassMaterial({ rough: 0.10, env: 0.55 }));
+      pane.position.copy(a).add(b).multiplyScalar(0.5);
+      pane.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.clone().sub(a).normalize());
+      pane.renderOrder = 4;
+      g.add(pane);
+    }
+  }
+  // glazed gable ends, with raking bars
+  for (const sx of [-1, 1]) {
+    const shape = gableShape(d, eave - 0.26, ridge - 0.26 - 0.26);
+    const end = new THREE.Mesh(new THREE.ShapeGeometry(shape), glassMaterial({ rough: 0.12, env: 0.5 }));
+    end.rotation.y = Math.PI / 2;
+    end.position.set(sx * (w / 2 - 0.02), 0.26, 0);
+    end.renderOrder = 4;
+    g.add(end);
+    const rb = new THREE.Mesh(boxGeo(0.03, 0.03, Math.hypot(d / 2, ridge - eave) + 0.06), frame);
+    rb.position.set(sx * (w / 2 - 0.02), (eave + ridge) / 2 - 0.13, 0);
+    rb.rotation.x = Math.PI / 2;
+    rb.castShadow = true;
+    g.add(rb);
   }
   return g;
 }
@@ -3573,7 +3750,7 @@ function buildGrime() {
   /* the yard: damp gravel, moss at the wall's foot, oil and soil by the crates */
   for (let i = 0; i < 14; i++) {
     const a = rr() * TAU, rad = 1.0 + rr() * 3.6;
-    grimePatch(g, Math.cos(a) * rad + 0.2, -0.002, Math.sin(a) * rad + 1.4, 0.35 + rr() * 0.55, 0.30 + rr() * 0.5, 0x2a2318, 0.09, rr() * 3);
+    grimePatch(g, Math.cos(a) * rad + 0.2, -0.002, Math.sin(a) * rad + 1.4, 0.35 + rr() * 0.55, 0.30 + rr() * 0.5, 0x35421f, 0.10, rr() * 3);
   }
   for (let i = 0; i < 6; i++) {
     grimePatch(g, 2.1 + rr() * 1.4, -0.001, -1.4 + rr() * 2.4, 0.28, 0.28, 0x30301f, 0.13, rr() * 3);
@@ -3645,7 +3822,7 @@ function figMesh(geo, mat, x, y, z, parent) {
 
 function buildFigure() {
   const root = new THREE.Group();
-  root.position.set(0.775, 0.017, 1.888);
+  root.position.set(0.775, 0.017, 1.805);
   root.rotation.y = Math.PI * 0.5 + 0.18;   // facing the lever, a little open to the camera
   scene.add(root);
   FIG.root = root;
@@ -3737,14 +3914,19 @@ function buildFigure() {
   const cuffGeo = cylGeo(0.036, 0.036, 0.055, 10);
   cuffGeo.translate(0, 0.5, 0);
 
-  FIG.upperR = figMesh(armGeo, SHIRT, 0, 0, 0);
-  FIG.foreR = figMesh(foreGeo, SKIN, 0, 0, 0);
-  FIG.upperL = figMesh(armGeo, SHIRT, 0, 0, 0);
-  FIG.foreL = figMesh(foreGeo, SKIN, 0, 0, 0);
+  // limbs and grip live in world space, so the IK targets need no parent transform
+  const rig = new THREE.Group();
+  rig.userData.noMerge = true;
+  scene.add(rig);
+  FIG.rig = rig;
+  FIG.upperR = figMesh(armGeo, SHIRT, 0, 0, 0, rig);
+  FIG.foreR = figMesh(foreGeo, SKIN, 0, 0, 0, rig);
+  FIG.upperL = figMesh(armGeo, SHIRT, 0, 0, 0, rig);
+  FIG.foreL = figMesh(foreGeo, SKIN, 0, 0, 0, rig);
 
   /* hands */
   FIG.handGrp = new THREE.Group();
-  root.add(FIG.handGrp);
+  rig.add(FIG.handGrp);
   const palm = new THREE.Mesh(roundedBoxGeo(0.075, 0.085, 0.042, 0.018, 2), SKIN);
   palm.castShadow = true;
   FIG.handGrp.add(palm);
@@ -3862,15 +4044,15 @@ function recordContacts() {
    ========================================================================== */
 
 const VENT = {
-  pivot: new THREE.Vector3(0.300, 2.384, 0.320),
+  pivot: new THREE.Vector3(0.300, 2.352, 0.320),
   slope: -Math.atan(ROOF_K),
   L: 1.255,
   theta: 0,
   angleMax: 15 * DEG,
   cylBase: new THREE.Vector3(1.462, 1.618, 1.420),
-  barrelLen: 0.265,
+  barrelLen: 0.232,
   sash: null, pin: null, barrel: null, rod: null, bracket: null,
-  leverPivot: new THREE.Vector3(1.304, 1.030, 1.900),
+  leverPivot: new THREE.Vector3(1.304, 1.030, 1.820),
   lever: null, knob: null,
   handlePos: new THREE.Vector3()
 };
@@ -3977,26 +4159,26 @@ function buildVent() {
 
   /* the test lever and its post */
   const post = new THREE.Mesh(boxGeo(0.045, 1.44, 0.045), MAT.steelDull);
-  post.position.set(1.304, 0.72, 1.900);
+  post.position.set(1.304, 0.72, 1.820);
   post.castShadow = true; post.receiveShadow = true;
   scene.add(post);
   const foot = new THREE.Mesh(boxGeo(0.16, 0.022, 0.16), MAT.ironDark);
-  foot.position.set(1.304, 0.063, 1.900);
+  foot.position.set(1.304, 0.063, 1.820);
   foot.castShadow = true; foot.receiveShadow = true;
   scene.add(foot);
   for (let i = 0; i < 4; i++) {
     const a = i / 4 * TAU + 0.4;
     const bo = new THREE.Mesh(cylGeo(0.007, 0.007, 0.02, 6), MAT.ironDark);
-    bo.position.set(1.304 + Math.cos(a) * 0.055, 0.078, 1.900 + Math.sin(a) * 0.055);
+    bo.position.set(1.304 + Math.cos(a) * 0.055, 0.078, 1.820 + Math.sin(a) * 0.055);
     scene.add(bo);
   }
   // bevel box at the top of the post
   const gbox = new THREE.Mesh(boxGeo(0.075, 0.075, 0.075), MAT.steelDull);
-  gbox.position.set(1.304, 1.435, 1.900);
+  gbox.position.set(1.304, 1.435, 1.820);
   gbox.castShadow = true;
   scene.add(gbox);
   // torque shaft up to the eave bracket
-  const shaftA = new THREE.Vector3(1.304, 1.462, 1.900);
+  const shaftA = new THREE.Vector3(1.304, 1.462, 1.820);
   const shaftB = new THREE.Vector3(1.452, 1.640, 1.500);
   const shaft = tubeBetween(shaftA, shaftB, 0.014, 0.014, MAT.zinc, 8);
   scene.add(shaft);
@@ -4328,6 +4510,7 @@ function updateCamera(dt) {
 
 /* ---------------- cutaway panels fade ---------------- */
 function updateCutaway(dt) {
+  return;   // the bay is fully enclosed now: nothing fades away
   const p = camera.position;
   for (const c of CUTAWAY) {
     let blocked = false;
@@ -4352,7 +4535,7 @@ let audioStarted = false;
    ========================================================================== */
 
 function bakeStatics() {
-  const skipRoots = [VENT.sash, VENT.rod, VENT.barrel, VENT.lever, VENT.bracket, VENT.post, FIG.root];
+  const skipRoots = [VENT.sash, VENT.rod, VENT.barrel, VENT.lever, VENT.bracket, VENT.post, FIG.root, FIG.rig];
   function frozen(o) {
     for (let p = o; p; p = p.parent) {
       if (p.userData && p.userData.noMerge) return true;
@@ -4779,7 +4962,6 @@ buildProps();
 buildYard();
 buildClutter();
 buildGrime();
-buildRakedGravel();
 buildVent();
 buildFigure();
 buildLeafBatches();

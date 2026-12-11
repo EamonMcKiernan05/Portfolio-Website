@@ -1047,7 +1047,7 @@ const ROOM = {
   x0: -2.6, x1: 2.6, z0: -2.1, z1: 2.1, h: 3.05,
   wallT: 0.16,
   bayZ: -4.0, bayX: -0.3,
-  archX0: -1.74, archX1: -0.84, archH: 1.66,
+  archX0: -1.74, archX1: -0.74, archH: 1.66,
   winX0: 0.7, winX1: 1.7, winY0: 1.05, winY1: 2.78,
 };
 
@@ -1143,7 +1143,7 @@ function buildMainWalls(root) {
   proxy(0.86, 3.05, -2.17, 1.525, 'left');
   proxy(1.54, 3.05, -0.07, 1.525, 'mid');
   proxy(0.92, 3.05, 2.16, 1.525, 'right');
-  proxy(0.90, 0.94, -1.29, 2.58, 'archHeader');
+  proxy(1.00, 0.94, -1.24, 2.58, 'archHeader');
   proxy(1.00, 1.05, 1.20, 0.525, 'winBelow');
   proxy(1.00, 0.27, 1.20, 2.915, 'winAbove');
 
@@ -1224,7 +1224,7 @@ function buildFloorAndBase(root) {
   bayFloor.receiveShadow = true;
   root.add(bayFloor);
   // narrow oak threshold at the arch
-  addBox(root, 0.9, 0.02, 0.12, MAT.oakDark, (ROOM.archX0 + ROOM.archX1) / 2, 0.012, ROOM.z0 - 0.02, { cast: false });
+  addBox(root, 1.0, 0.02, 0.12, MAT.oakDark, (ROOM.archX0 + ROOM.archX1) / 2, 0.012, ROOM.z0 - 0.02, { cast: false });
 }
 
 function buildWindowUnit(root, x0, x1, y0, y1, zFace, depth, deepSill) {
@@ -1292,68 +1292,65 @@ function buildOuterDetails(root) {
   const g = new THREE.Group();
   g.name = 'reverseSide';
   const z = ROOM.z0 - ROOM.wallT - 0.005;
-  // radiator beneath the tall window on the outside, clear of the glass
+  // fitted radiator on the inside of the left wall, with a floor pipe elbow
   const rad = new THREE.Group();
-  const n = 13;
-  for (let i = 0; i < n; i++) {
-    const x = 0.98 + i * 0.045;
-    addBox(rad, 0.032, 0.62, 0.075, MAT.radiator, x, 0.42, z - 0.055, { cast: true });
+  for (let i = 0; i < 13; i++) {
+    addCyl(rad, 0.027, 0.027, 0.62, MAT.radiator, 0, 0.42, -0.27 + i * 0.045, 10);
   }
-  addCyl(rad, 0.025, 0.025, 0.62, MAT.radiator, 0.97, 0.72, z - 0.03, 10, { rotZ: Math.PI / 2 });
-  addCyl(rad, 0.025, 0.025, 0.62, MAT.radiator, 0.97, 0.14, z - 0.03, 10, { rotZ: Math.PI / 2 });
-  // valve and elbow pipe
-  addCyl(rad, 0.02, 0.02, 0.18, MAT.radiatorPipe, 0.9, 0.14, z - 0.03, 10);
-  addSphere(rad, 0.035, MAT.radiatorPipe, 0.9, 0.05, z - 0.03, 10);
-  addCyl(rad, 0.022, 0.022, 0.32, MAT.radiatorPipe, 0.9, 0.10, z - 0.20, 10, { rotX: Math.PI / 2 });
-  addSphere(rad, 0.028, MAT.radiatorPipe, 0.9, 0.2, z - 0.03, 10);
+  addCyl(rad, 0.022, 0.022, 0.6, MAT.radiator, 0, 0.72, 0, 10, { rotX: Math.PI / 2 });
+  addCyl(rad, 0.022, 0.022, 0.6, MAT.radiator, 0, 0.14, 0, 10, { rotX: Math.PI / 2 });
+  addCyl(rad, 0.018, 0.018, 0.4, MAT.radiatorPipe, -0.03, 0.2, 0.31, 8);
+  addSphere(rad, 0.026, MAT.radiatorPipe, -0.03, 0.02, 0.31, 8);
+  addCyl(rad, 0.018, 0.018, 0.16, MAT.radiatorPipe, -0.10, 0.02, 0.31, 8, { rotZ: Math.PI / 2 });
+  addCyl(rad, 0.016, 0.016, 0.03, MAT.brassDull, -0.03, 0.41, 0.31, 8);
+  rad.position.set(-2.535, 0, 1.42);
   g.add(rad);
-  // framed shelf-location plan on the outside of the left wall
+  contactShadow(g, -2.45, 1.42, 0.45, 0.85, 0.006, 0.3);
+  // framed shelf-location plan inside the left wall, above the radiator
   const plan = new THREE.Group();
-  const px = ROOM.x0 - ROOM.wallT - 0.05;
-  addBox(plan, 0.035, 0.50, 0.66, MAT.oakDark, px, 1.55, -0.55, { cast: true });
+  addBox(plan, 0.035, 0.50, 0.66, MAT.oakDark, -2.575, 1.52, 1.24, { cast: true });
   const p = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.44), MAT.plan);
-  p.position.set(px - 0.02, 1.55, -0.55);
-  p.rotation.y = -Math.PI / 2;
+  p.position.set(-2.555, 1.52, 1.24);
+  p.rotation.y = Math.PI / 2;
   plan.add(p);
   g.add(plan);
-  // peg rail and canvas bag on the outside of the left wall
-  const lx = ROOM.x0 - ROOM.wallT - 0.015;
-  addBox(g, 0.04, 0.06, 0.9, MAT.oakDark, lx, 1.78, -1.7, { cast: true });
+  // peg rail and canvas bag inside the left wall, above the radiator
+  const lx = -2.565;
+  addBox(g, 0.04, 0.06, 0.55, MAT.oakDark, lx, 1.78, 1.82, { cast: true });
   for (let i = 0; i < 3; i++) {
-    const pz = -1.98 + i * 0.28;
-    addCyl(g, 0.018, 0.023, 0.16, MAT.brassDull, lx - 0.08, 1.72, pz, 8, { rotZ: Math.PI / 2 });
-    addSphere(g, 0.024, MAT.brassDull, lx - 0.17, 1.72, pz, 8);
+    const pz = 1.70 + i * 0.13;
+    addCyl(g, 0.018, 0.023, 0.16, MAT.brassDull, lx + 0.08, 1.72, pz, 8, { rotZ: Math.PI / 2 });
+    addSphere(g, 0.024, MAT.brassDull, lx + 0.17, 1.72, pz, 8);
   }
   const bag = new THREE.Group();
   const bagFront = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.44), MAT.bag);
-  bagFront.rotation.y = -Math.PI / 2;
-  bagFront.position.set(lx - 0.16, 1.18, -1.7);
+  bagFront.rotation.y = Math.PI / 2;
+  bagFront.position.set(-2.40, 1.18, 1.82);
   bagFront.castShadow = true; bagFront.receiveShadow = true;
   g.add(bagFront);
-  const bagBack = bagFront.clone(); bagBack.rotation.y = Math.PI / 2; bagBack.position.x = lx - 0.13;
+  const bagBack = bagFront.clone(); bagBack.rotation.y = -Math.PI / 2; bagBack.position.x = -2.43;
   g.add(bagBack);
   for (const dz of [-0.19, 0.19]) {
     const side = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.44), MAT.bag);
-    side.position.set(lx - 0.145, 1.18, -1.7 + dz);
-    side.rotation.y = dz > 0 ? 0 : Math.PI;
+    side.position.set(-2.415, 1.18, 1.82 + dz);
     side.castShadow = true; g.add(side);
   }
-  // handles looping over the middle peg
+  // handles looped over the middle peg
   for (const dz of [-0.13, 0.13]) {
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(lx - 0.16, 1.40, -1.7 + dz),
-      new THREE.Vector3(lx - 0.18, 1.56, -1.7 + dz * 0.8),
-      new THREE.Vector3(lx - 0.21, 1.69, -1.7 + dz * 0.35),
-      new THREE.Vector3(lx - 0.19, 1.73, -1.7),
+      new THREE.Vector3(-2.40, 1.40, 1.82 + dz),
+      new THREE.Vector3(-2.43, 1.56, 1.82 + dz * 0.8),
+      new THREE.Vector3(-2.47, 1.69, 1.82 + dz * 0.35),
+      new THREE.Vector3(-2.44, 1.73, 1.82),
     ]);
     const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.014, 5, false), MAT.bag);
     tube.castShadow = true; g.add(tube);
   }
-  addBox(g, 0.08, 0.02, 0.3, MAT.leather, lx - 0.16, 1.41, -1.7, { cast: false });
+  addBox(g, 0.02, 0.02, 0.3, MAT.leather, -2.40, 1.41, 1.82, { cast: false });
   g.add(bag);
-  // basket of repair-board offcuts on the outer plinth
+  // basket of repair-board offcuts beside the bench
   const basket = new THREE.Group();
-  basket.position.set(0.45, -0.12, -2.46);
+  basket.position.set(2.38, 0.0, -0.92);
   const wick = new THREE.MeshStandardMaterial({ color: 0xa8895c, roughness: 0.95, metalness: 0 });
   addCyl(basket, 0.17, 0.135, 0.22, wick, 0, 0.11, 0, 16);
   addCyl(basket, 0.17, 0.17, 0.018, MAT.oakPale, 0, 0.22, 0, 16);
@@ -1367,11 +1364,15 @@ function buildOuterDetails(root) {
     const b = addBox(basket, rr(0.1, 0.17), 0.014, rr(0.08, 0.14), i % 3 === 0 ? MAT.heroCloth : (i % 3 === 1 ? MAT.book3 : MAT.pages), rr(-0.05, 0.05), 0.19 + rr(0, 0.08), rr(-0.05, 0.05), { cast: true });
     b.rotation.set(rr(-1.0, -0.35), rr(0, 3), rr(-0.5, 0.5));
   }
-  addBox(basket, 0.14, 0.5, 0.02, MAT.heroCloth, 0.25, 0.25, 0.08, { cast: true, rotZ: 0.12, rotY: -0.3 });
+  addBox(basket, 0.14, 0.5, 0.02, MAT.heroCloth, -0.15, 0.25, 0.12, { cast: true, rotZ: 0.12, rotY: -0.3 });
   g.add(basket);
   root.add(g);
   return g;
 }
+
+
+
+
 
 
 
@@ -1801,6 +1802,7 @@ function buildLadder(root) {
   root.add(g);
   return g;
 }
+
 
 
 
@@ -2784,8 +2786,8 @@ function buildChildrenBay(root) {
   contactShadow(g, -1.95, -3.04, 0.9, 0.9, 0.005, 0.45);
 
   // spindle chairs
-  buildSpindleChair(g, -1.66, -3.19, -Math.PI / 2 - 0.16, 0.96);
-  buildSpindleChair(g, -2.28, -2.87, Math.PI / 2 + 0.18, 1.26);
+  buildSpindleChair(g, -1.53, -3.30, -Math.PI / 2 - 0.22, 1.06);
+  buildSpindleChair(g, -2.42, -2.80, Math.PI / 2 + 0.18, 1.26);
 
   // stepped display of handmade jackets against the far wall
   const steps = new THREE.Group();
@@ -2844,6 +2846,7 @@ function buildSpindleChair(parent, x, z, rot, scale) {
   contactShadow(parent, x, z, 0.42 * scale, 0.42 * scale, 0.005, 0.4);
   return g;
 }
+
 
 
 /* ===== 65_figures.js ===== */
@@ -2912,45 +2915,72 @@ function makeArm(parent, side, spec) {
   const shoulder = new THREE.Vector3(side * spec.shoulderX, spec.shoulderY, spec.shoulderZ);
   const upper = limbMesh(parent, spec.thick, spec.sleeve);
   const fore = limbMesh(parent, spec.thick * 0.86, spec.sleeve);
+  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(spec.thick * 0.9, 12, 8), spec.sleeve);
+  shoulderCap.position.copy(shoulder);
+  shoulderCap.castShadow = true;
+  parent.add(shoulderCap);
+  const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(spec.thick * 0.7, 12, 8), spec.sleeve);
+  elbowJoint.castShadow = true;
+  parent.add(elbowJoint);
+  const cuff = new THREE.Mesh(new THREE.SphereGeometry(spec.thick * 0.7, 10, 8), spec.sleeve);
+  cuff.castShadow = true;
+  parent.add(cuff);
+  const handScale = spec.handScale || 1;
   const hand = new THREE.Group();
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.022, 0.085), SKIN);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.022, 0.078), SKIN);
   palm.castShadow = true;
   hand.add(palm);
   // fingers lie along local +z, palm down along local -y
   for (let i = 0; i < 3; i++) {
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.006, 0.055, 6), SKIN);
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0058, 0.052, 6), SKIN);
     f.rotation.x = Math.PI / 2;
-    f.position.set(-0.022 + i * 0.022, -0.002, 0.06);
+    f.position.set(-0.021 + i * 0.021, -0.002, 0.056);
     f.castShadow = true;
     hand.add(f);
   }
-  const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.04, 6), SKIN);
+  const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0058, 0.038, 6), SKIN);
   thumb.rotation.z = 0.9; thumb.rotation.x = 0.5;
-  thumb.position.set(side * 0.035, -0.002, 0.025);
+  thumb.position.set(side * 0.034, -0.002, 0.022);
   thumb.castShadow = true;
   hand.add(thumb);
+  hand.scale.setScalar(handScale);
   parent.add(hand);
-  const pole = new THREE.Vector3(side * 0.8, -0.7, -0.35);
+  const elbowOffset = new THREE.Vector3(side * (spec.elbowX === undefined ? 0.2 : spec.elbowX), spec.elbowY === undefined ? -0.24 : spec.elbowY, spec.elbowZ === undefined ? 0.06 : spec.elbowZ);
   return {
-    shoulder, upper, fore, hand, len1: spec.len1, len2: spec.len2,
-    pole,
+    shoulder, upper, fore, hand, elbowJoint, cuff, len1: spec.len1, len2: spec.len2,
+    handScale, elbowOffset,
     update(targetLocal, normalLocal, dirLocal) {
-      const wristGoal = targetLocal.clone()
-        .addScaledVector(dirLocal, -0.072)
-        .addScaledVector(normalLocal, -0.012);
-      const wrist = solveIK(this.shoulder, wristGoal, this.len1, this.len2, this.pole, _v3);
-      // hand bottom sits just clear of the surface
-      const palmC = wrist.clone().addScaledVector(dirLocal, 0.035).addScaledVector(normalLocal, 0.014);
-      const elbow = _v3;
+      const n = normalLocal.clone().normalize();
+      const d = dirLocal.clone();
+      d.addScaledVector(n, -d.dot(n));
+      if (d.lengthSq() < 1e-7) {
+        d.set(0, 0, 1); d.addScaledVector(n, -d.dot(n));
+      }
+      d.normalize();
+      const s = this.handScale;
+      const palmC = targetLocal.clone()
+        .addScaledVector(d, -0.05 * s)
+        .addScaledVector(n, 0.012);
+      const wristGoal = palmC.clone()
+        .addScaledVector(d, -0.035 * s)
+        .addScaledVector(n, 0.03);
+      const wrist = wristGoal;
+      const elbow = this.shoulder.clone().add(this.elbowOffset);
       placeLimb(this.upper, this.shoulder, elbow);
       placeLimb(this.fore, elbow, wrist);
-      this.hand.position.copy(palmC);
-      const z = dirLocal.clone().normalize();
-      const y = normalLocal.clone().normalize();
+      this.elbowJoint.position.copy(elbow);
+      this.cuff.position.copy(wrist);
+      const palmActual = wrist.clone()
+        .addScaledVector(d, 0.035 * s)
+        .addScaledVector(n, -0.008);
+      this.hand.position.copy(palmActual);
+      const z = d;
+      const y = n;
       const x = new THREE.Vector3().crossVectors(y, z).normalize();
       const yy = new THREE.Vector3().crossVectors(z, x).normalize();
       const m = new THREE.Matrix4().makeBasis(x, yy, z);
       this.hand.quaternion.setFromRotationMatrix(m);
+      this.hand.rotateX(0.22);
     },
   };
 }
@@ -3029,6 +3059,7 @@ function buildLibrarian(root) {
   const armSpec = {
     shoulderX: 0.205, shoulderY: 1.36, shoulderZ: 0.12,
     len1: 0.30, len2: 0.285, thick: 0.052, sleeve: CARDIGAN,
+    elbowX: 0.20, elbowY: -0.24, elbowZ: 0.06,
   };
   const left = makeArm(g, -1, armSpec);
   const right = makeArm(g, 1, armSpec);
@@ -3063,25 +3094,25 @@ function buildBayFigures(root) {
   group.name = 'bayFigures';
   // adult in the larger spindle chair
   const adult = new THREE.Group();
-  adult.position.set(-2.28, 0, -2.87);
+  adult.position.set(-2.42, 0, -2.80);
   adult.rotation.y = Math.PI / 2 + 0.10;
   buildSeatedBody(adult, {
     scale: 1.03, hipY: 0.405, torso: 0.58, shoulder: 0.93, headR: 0.098,
     top: JUMPER, trouser: new THREE.MeshStandardMaterial({ color: 0x4a4a50, roughness: 1 }),
     hair: HAIR_BROWN, skin: SKIN, legsForward: 0.27,
   });
-  const adultArms = makeSeatedArms(adult, 0.405, 0.93, 0.16, JUMPER);
+  const adultArms = makeSeatedArms(adult, 0.405, 0.93, 0.16, JUMPER, 1.03, 0.95, -0.15);
   group.add(adult);
 
   // child on the near chair
   const child = new THREE.Group();
-  child.position.set(-1.66, 0, -3.19);
+  child.position.set(-1.53, 0, -3.30);
   child.rotation.y = -Math.PI / 2 - 0.22;
   buildSeatedBody(child, {
-    scale: 0.74, hipY: 0.292, torso: 0.34, shoulder: 0.63, headR: 0.075,
+    scale: 0.74, hipY: 0.318, torso: 0.34, shoulder: 0.66, headR: 0.075,
     top: CHILD_TOP, trouser: CHILD_TROUSER, hair: HAIR_DARK, skin: SKIN, legsForward: 0.2,
   });
-  const childArms = makeSeatedArms(child, 0.292, 0.63, 0.1, CHILD_TOP);
+  const childArms = makeSeatedArms(child, 0.318, 0.66, 0.1, CHILD_TOP, 0.74, 0.82, 0.0);
   group.add(child);
 
   // open picture book on a small stand, at the child's eye level
@@ -3118,22 +3149,21 @@ function buildBayFigures(root) {
 
   root.add(group);
 
-  const bookPoint = new THREE.Vector3(bx, by + 0.24, bz + 0.04);
+  const bookTop = by + 0.16;
+  const nUp = new THREE.Vector3(0, 1, 0);
   const update = () => {
     adult.updateMatrixWorld(true); child.updateMatrixWorld(true);
-    // adult's near hand points to the page, the other rests on the table
-    const aT = new THREE.Vector3(bx - 0.04, by + 0.22, bz + 0.02);
-    const aN = new THREE.Vector3(-0.1, 0.8, 0.4).normalize();
-    const aD = new THREE.Vector3(0.4, -0.2, 0.3).normalize();
-    adultArms[0].update(adult.worldToLocal(aT.clone()), aN, aD);
-    const t2 = new THREE.Vector3(-2.02, 0.61, -2.78);
-    adultArms[1].update(adult.worldToLocal(t2.clone()), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.4, 0, 0.4).normalize());
-    // child's hands on the table edge near the book
-    const cT = new THREE.Vector3(bx + 0.16, by + 0.19, bz + 0.05);
-    const cN = new THREE.Vector3(0.4, 0.7, 0.2).normalize();
-    const cD = new THREE.Vector3(-0.3, -0.1, 0.4).normalize();
-    childArms[0].update(child.worldToLocal(cT.clone()), cN, cD);
-    childArms[1].update(child.worldToLocal(new THREE.Vector3(bx + 0.2, by + 0.11, bz - 0.05)), cN, cD);
+    // adult's near hand points at the left page, the other rests on the table
+    const a1 = new THREE.Vector3(-1.99, bookTop + 0.02, -2.985);
+    const aD1 = new THREE.Vector3(1, 0, 0.16);
+    adultArms[0].update(adult.worldToLocal(a1.clone()), nUp, aD1);
+    const a2 = new THREE.Vector3(-2.30, 0.592, -2.90);
+    adultArms[1].update(adult.worldToLocal(a2.clone()), nUp, new THREE.Vector3(0.55, 0, 0.5));
+    // child's hands at the right page and the table edge
+    const c1 = new THREE.Vector3(-1.62, 0.592, -3.18);
+    childArms[0].update(child.worldToLocal(c1.clone()), nUp, new THREE.Vector3(-0.5, 0, 0.4));
+    const c2 = new THREE.Vector3(-1.55, 0.592, -3.08);
+    childArms[1].update(child.worldToLocal(c2.clone()), nUp, new THREE.Vector3(-0.5, 0, 0.2));
   };
   update();
   BAY_FIGURES = { adult, child, update };
@@ -3169,8 +3199,13 @@ function buildSeatedBody(g, o) {
   head.rotation.y = 0.2;
 }
 
-function makeSeatedArms(g, hipY, shoulderY, shoulderZ, sleeve) {
-  const spec = { shoulderX: 0.19, shoulderY, shoulderZ: shoulderZ + 0.02, len1: 0.26, len2: 0.24, thick: 0.045, sleeve };
+function makeSeatedArms(g, hipY, shoulderY, shoulderZ, sleeve, s, handScale, elbowY) {
+  s = s || 1;
+  const spec = {
+    shoulderX: 0.19 * s, shoulderY, shoulderZ: shoulderZ + 0.02 * s,
+    len1: 0.26 * s, len2: 0.24 * s, thick: 0.036 * s, sleeve,
+    handScale: handScale || 1, elbowX: 0.2 * s, elbowY: elbowY === undefined ? -0.22 * s : elbowY, elbowZ: 0.06 * s,
+  };
   return [makeArm(g, -1, spec), makeArm(g, 1, spec)];
 }
 
@@ -3199,6 +3234,14 @@ function buildPicturePageTexture() {
   grain(g, 0, 0, 512, 384, 4, 1, 8);
   return tex(c);
 }
+
+
+
+
+
+
+
+
 
 
 
@@ -3304,10 +3347,12 @@ function buildHeroBook(root) {
     const rightPoint = rl.clone().applyMatrix4(bookM);
     const rn = new THREE.Vector3(-Math.sin(th), Math.cos(th), 0).applyQuaternion(bq);
     const rd = new THREE.Vector3(0, 0, 1).applyQuaternion(bq);
-    // left hand: steadying the page block on the near fore-edge
-    const ll = new THREE.Vector3(-0.01, 0.0502, 0.06);
+    // left hand: steadies the cover at the cloth hinge, clear of the pages
+    const loff = new THREE.Vector3(0.028, 0.0034, -0.06);
+    loff.applyAxisAngle(new THREE.Vector3(0, 0, 1), th);
+    const ll = new THREE.Vector3(pivotX + loff.x, pivotY + loff.y, loff.z);
     const leftPoint = ll.clone().applyMatrix4(bookM);
-    const ln = new THREE.Vector3(0, 1, 0).applyQuaternion(bq);
+    const ln = new THREE.Vector3(-Math.sin(th), Math.cos(th), 0).applyQuaternion(bq);
     const ld = new THREE.Vector3(0, 0, 1).applyQuaternion(bq);
     return { right: { point: rightPoint, normal: rn, dir: rd }, left: { point: leftPoint, normal: ln, dir: ld } };
   };
