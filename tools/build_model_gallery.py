@@ -1142,17 +1142,17 @@ BUILDS = [
          followups=4, date='10 Dec 2026', build_min=33, kb=676,
          blurb='18 minutes first pass, then 4 follow-ups — 33 minutes of working time.'),
     dict(rel='Muse Ember 1.1/Library.html', slug='muse-ember-1-1-library', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
-         variant='', title='THE PAGODA', prompt='pagoda', session='4272182e-867b-49d0-9a9a-f32afc89b766',
-         followups=3, date='10 Dec 2026', build_min=29, kb=649,
-         blurb='13 minutes first pass, then 3 follow-ups — 29 minutes of working time.'),
+         variant='', title='Library', prompt='library', session='8b612e7c-ad9a-43b1-8fca-859c28a2c0dc',
+         followups=4, date='10 Dec 2026', build_min=54, kb=649,
+         blurb='16 minutes first pass, then 4 follow-ups — 54 minutes of working time.'),
     dict(rel='Muse Ember 1.1/mount-fuji.html', slug='muse-ember-1-1-mount-fuji', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
          variant='', title='mount-fuji', prompt='mount-fuji', session='2bdc2761-15a0-4a4f-bd60-72243fdbda6b',
          followups=0, date='10 Dec 2026', build_min=9, kb=67,
          blurb='One pass, 9 minutes.'),
     dict(rel='Muse Ember 1.1/SKY_TEMPLE_PAGODA.html', slug='muse-ember-1-1-sky-temple-pagoda', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
          variant='', title='THE PAGODA', prompt='pagoda', session='4272182e-867b-49d0-9a9a-f32afc89b766',
-         followups=3, date='10 Dec 2026', build_min=29, kb=667,
-         blurb='13 minutes first pass, then 3 follow-ups — 29 minutes of working time.'),
+         followups=4, date='10 Dec 2026', build_min=31, kb=667,
+         blurb='13 minutes first pass, then 4 follow-ups — 31 minutes of working time, the last one a rework this morning.'),
     dict(rel='Muse Ember 1.1/tow-truck.html', slug='muse-ember-1-1-tow-truck', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
          variant='', title='tow-truck', prompt='tow-truck', session='c536385f-d525-4349-84b4-80b0a6956508',
          followups=2, date='10 Dec 2026', build_min=19, kb=669,
@@ -1161,14 +1161,6 @@ BUILDS = [
          variant='', title='Victoria_Falls', prompt='victoria-falls', session='6dd54d57-90c3-465f-bc83-6a2991e51e87',
          followups=3, date='10 Dec 2026', build_min=55, kb=653,
          blurb='25 minutes first pass, then 3 follow-ups — 55 minutes of working time.'),
-    dict(rel='Muse Ember 1.1/victoria_falls_dev.html', slug='muse-ember-1-1-victoria-falls-dev', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
-         variant='', title='victoria_falls_dev', prompt='victoria-falls', session='6dd54d57-90c3-465f-bc83-6a2991e51e87',
-         followups=3, date='10 Dec 2026', build_min=55, kb=63,
-         blurb='25 minutes first pass, then 3 follow-ups — 55 minutes of working time.'),
-    dict(rel='Muse Ember 1.1/watch_repair_dev.html', slug='muse-ember-1-1-watch-repair-dev', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
-         variant='', title='watch_repair_dev', prompt='boat-on-the-docks-v2', session='1bd25829-d93d-4e00-ba9b-4e2e39739435',
-         followups=1, date='10 Dec 2026', build_min=19, kb=59,
-         blurb='16 minutes first pass, then 1 follow-up — 19 minutes of working time.'),
     dict(rel='Muse Ember 1.1/Watch_Repair_Shop.html', slug='muse-ember-1-1-watch-repair-shop', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
          variant='', title='Watch_Repair_Shop', prompt='watch-repair-shop', session='b1f8052f-dcf4-46a6-9d22-ea11fb006cd1',
          followups=3, date='10 Dec 2026', build_min=74, kb=695,
@@ -1194,7 +1186,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Tinsel Alpha', 'MiniMax M4', 'MiniMax M4 — Qoder', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Muse Ember 1.1']
+GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'MiniMax M4', 'MiniMax M4 — Qoder', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
