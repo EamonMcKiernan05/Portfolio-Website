@@ -1165,6 +1165,14 @@ BUILDS = [
          variant='', title='Watch_Repair_Shop', prompt='watch-repair-shop', session='b1f8052f-dcf4-46a6-9d22-ea11fb006cd1',
          followups=3, date='10 Dec 2026', build_min=74, kb=695,
          blurb='22 minutes first pass, then 3 follow-ups — 1 h 14 m of working time.'),
+    dict(rel='Muse Ember 1.1/victoria_falls_dev.html', slug='muse-ember-1-1-victoria-falls-dev', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
+         variant='', title='victoria_falls_dev', prompt='victoria-falls', session='6dd54d57-90c3-465f-bc83-6a2991e51e87',
+         followups=3, date='10 Dec 2026', build_min=55, kb=63,
+         blurb='25 minutes first pass, then 3 follow-ups — 55 minutes of working time.'),
+    dict(rel='Muse Ember 1.1/watch_repair_dev.html', slug='muse-ember-1-1-watch-repair-dev', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='DeepSeek Harness',
+         variant='', title='watch_repair_dev', prompt='boat-on-the-docks-v2', session='1bd25829-d93d-4e00-ba9b-4e2e39739435',
+         followups=1, date='10 Dec 2026', build_min=19, kb=59,
+         blurb='16 minutes first pass, then 1 follow-up — 19 minutes of working time.'),
 ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
