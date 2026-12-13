@@ -1326,7 +1326,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'MiniMax M4', 'MiniMax M4 — Qoder', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code', 'DeepSeek V4.1 Flash — MiniMax Code', 'GLM-5.4 — MiniMax Code', 'MiniMax M4 — MiniMax Code', 'Muse Ember 1.1 — MiniMax Code', 'Qwen 4 35B A3B — MiniMax Code']
+GROUP_ORDER = ['DeepSeek V4.1 Flash', 'DeepSeek V4.1 Flash — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
