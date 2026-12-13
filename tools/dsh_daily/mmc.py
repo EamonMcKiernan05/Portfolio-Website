@@ -270,8 +270,9 @@ def place_groups(groups: list[str]) -> None:
     order = re.findall(r"['\"](.+?)['\"]", m.group(1))
     changed = False
     for g in groups:
+        # ingest.ensure_group() appends a new section at the very end, so move it even when present
         if g in order:
-            continue
+            order.remove(g)
         base = g.replace(f" — {HARNESS}", "")
         at = order.index(base) + 1 if base in order else len(order)
         order.insert(at, g)
