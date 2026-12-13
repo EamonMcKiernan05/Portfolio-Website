@@ -55,7 +55,25 @@ MODEL_HINT = {
 # where each new harness section sits: directly after the model it belongs to
 BASE_GROUP = {v: v for v in MODEL_MAP.values()}
 
-PROVIDER_FIX = {"custom_provider:openrouter": "OpenRouter", "custom_provider:minimax": "MiniMax"}
+# session headers carry provider ids, not names: 'openai-codex', 'custom_provider:alibaba-token-plan'
+PROVIDER_FIX = {
+    "custom_provider:openrouter": "OpenRouter",
+    "custom_provider:minimax": "MiniMax",
+    "custom_provider:alibaba-token-plan": "Alibaba token plan",
+    "custom_provider:deepseek": "DeepSeek API",
+    "custom_provider:provider-228ad6": "GLM Coding Plan",
+    "openai-codex": "OpenAI Codex",
+    "minimax": "MiniMax",
+}
+
+
+def provider_label(raw: str | None) -> str:
+    raw = (raw or "").strip()
+    if raw in PROVIDER_FIX:
+        return PROVIDER_FIX[raw]
+    if raw.startswith("custom_provider:"):
+        return raw.split(":", 1)[1].replace("-", " ").title()
+    return raw or "Not recorded"
 
 
 def log(msg: str) -> None:
@@ -219,7 +237,7 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
             continue
         s = dict(s, goal=goal)
         group = f"{MODEL_MAP[b['workspace']]} — {HARNESS}"
-        prov = PROVIDER_FIX.get((s.get("provider") or ""), s.get("provider"))
+        prov = provider_label(s.get("provider"))
         s = dict(s, provider=prov)
         slug = "-".join(filter(None, [ingest.slugify(MODEL_MAP[b['workspace']]), "mmc",
                                       ingest.slugify(pathlib.Path(b["rel"]).stem)]))
