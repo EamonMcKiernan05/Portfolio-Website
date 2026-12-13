@@ -327,13 +327,20 @@ def ingest_unattributed(build: dict, key: str, prompt_text: str, *,
 
 def ingest(build: dict, session: dict, *, copy_demo: bool = True,
            title: str | None = None, slug: str | None = None,
-           replace: bool = False) -> dict:
-    """Add one build: demo file, records, data files. Returns the record."""
+           replace: bool = False, group: str | None = None,
+           harness: str | None = None) -> dict:
+    """Add one build: demo file, records, data files. Returns the record.
+
+    `group`/`harness` let a second harness (MiniMax Code) file its builds under its own
+    section while still using this one code path for prompts, stats and serving.
+    """
     rel = build["rel"].replace("\\", "/")
     workspace, file_name = rel.split("/", 1)
     stem = pathlib.Path(file_name).stem
 
-    group, variant, harness = name_parts(workspace, session.get("provider"))
+    g0, variant, h0 = name_parts(workspace, session.get("provider"))
+    group = group or g0
+    harness = harness or h0
     model_slug = slugify(group)
     slug = slug or "-".join(filter(None, [model_slug, slugify(variant), slugify(stem)]))
 

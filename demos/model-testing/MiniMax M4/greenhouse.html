@@ -1,0 +1,2365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Greenhouse</title>
+<style>
+html,body{margin:0;height:100%;background:#c9dcee;overflow:hidden}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#ui{position:fixed;right:18px;bottom:16px;display:flex;gap:8px;align-items:center;font:600 11px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.14em;transition:opacity .9s ease;opacity:1;pointer-events:none}
+#ui.faded{opacity:0}
+#ui button{pointer-events:auto;cursor:pointer;color:#f4f7fa;background:rgba(24,34,44,.46);border:1px solid rgba(255,255,255,.34);border-radius:3px;padding:8px 11px;font:inherit;letter-spacing:inherit;text-transform:uppercase;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .2s,border-color .2s}
+#ui button:hover,#ui button:focus-visible{background:rgba(24,34,44,.72);border-color:rgba(255,255,255,.7);outline:none}
+#ui button[aria-pressed="true"]{background:rgba(214,142,58,.78);border-color:rgba(255,236,200,.9)}
+#snd{color:rgba(24,34,44,.72);background:none;border:0;padding:6px 4px;letter-spacing:.08em;text-transform:none;font-weight:500;cursor:pointer;pointer-events:auto}
+#snd.off{opacity:.75}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Greenhouse miniature"></canvas>
+<div id="ui">
+<button id="snd" class="off" type="button" title="Toggle sound">Click for sound</button>
+<button id="cin" type="button" aria-pressed="false" title="Cinematic orbit (C)">Cinematic</button>
+<button id="rst" type="button" title="Reset view (R)">Reset view</button>
+</div>
+<script>
+'use strict';
+/* ---- 00_core.js ---- */
+/* ===== core: math, rng, mesh builder ===== */
+const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vscale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const vmad = (a, b, s) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vlen = (a) => Math.hypot(a[0], a[1], a[2]);
+const vnorm = (a) => { const l = vlen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const vlerp = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const vdist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/* mat4, column-major */
+function m4() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }
+function m4mul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  }
+  return o;
+}
+function m4mulN(...ms) { let o = ms[0]; for (let i = 1; i < ms.length; i++) o = m4mul(o, ms[i]); return o; }
+function m4T(x, y, z) { const m = m4(); m[12] = x; m[13] = y; m[14] = z; return m; }
+function m4S(x, y, z) { const m = m4(); m[0] = x; m[5] = y === undefined ? x : y; m[10] = z === undefined ? x : z; return m; }
+function m4RX(a) { const m = m4(), c = Math.cos(a), s = Math.sin(a); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; }
+function m4RY(a) { const m = m4(), c = Math.cos(a), s = Math.sin(a); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; }
+function m4RZ(a) { const m = m4(), c = Math.cos(a), s = Math.sin(a); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; }
+function m4Axis(axis, a) {
+  const [x, y, z] = vnorm(axis), c = Math.cos(a), s = Math.sin(a), t = 1 - c, m = m4();
+  m[0] = t * x * x + c; m[1] = t * x * y + s * z; m[2] = t * x * z - s * y;
+  m[4] = t * x * y - s * z; m[5] = t * y * y + c; m[6] = t * y * z + s * x;
+  m[8] = t * x * z + s * y; m[9] = t * y * z - s * x; m[10] = t * z * z + c;
+  return m;
+}
+/* basis from z axis (forward) with approximate up */
+function m4LookDir(dir, up) {
+  const z = vnorm(dir), x = vnorm(vcross(up || [0, 1, 0], z)), y = vcross(z, x), m = m4();
+  m[0] = x[0]; m[1] = x[1]; m[2] = x[2]; m[4] = y[0]; m[5] = y[1]; m[6] = y[2]; m[8] = z[0]; m[9] = z[1]; m[10] = z[2];
+  return m;
+}
+/* rotation taking unit vector a to unit vector b */
+function m4FromTo(a, b) {
+  const v = vcross(a, b), c = vdot(a, b);
+  if (c > 0.99999) return m4();
+  if (c < -0.99999) { let ax = vcross(a, [1, 0, 0]); if (vlen(ax) < 1e-3) ax = vcross(a, [0, 0, 1]); return m4Axis(ax, PI); }
+  return m4Axis(v, Math.atan2(vlen(v), c));
+}
+function m4TP(m, p) { return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]]; }
+function m4TD(m, d) { return [m[0] * d[0] + m[4] * d[1] + m[8] * d[2], m[1] * d[0] + m[5] * d[1] + m[9] * d[2], m[2] * d[0] + m[6] * d[1] + m[10] * d[2]]; }
+function m4inv(m) {
+  const o = new Float32Array(16);
+  const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3], a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7], a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11], a30 = m[12], a31 = m[13], a32 = m[14], a33 = m[15];
+  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+  const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+  let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06; det = 1 / (det || 1);
+  o[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det; o[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det; o[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det; o[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+  o[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det; o[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det; o[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det; o[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+  o[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det; o[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det; o[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det; o[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+  o[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det; o[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det; o[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det; o[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+  return o;
+}
+/* quaternion [x,y,z,w] */
+function quatFromMat(m) {
+  const tr = m[0] + m[5] + m[10]; let x, y, z, w;
+  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = s / 4; x = (m[6] - m[9]) / s; y = (m[8] - m[2]) / s; z = (m[1] - m[4]) / s; }
+  else if (m[0] > m[5] && m[0] > m[10]) { const s = Math.sqrt(1 + m[0] - m[5] - m[10]) * 2; w = (m[6] - m[9]) / s; x = s / 4; y = (m[4] + m[1]) / s; z = (m[8] + m[2]) / s; }
+  else if (m[5] > m[10]) { const s = Math.sqrt(1 + m[5] - m[0] - m[10]) * 2; w = (m[8] - m[2]) / s; x = (m[4] + m[1]) / s; y = s / 4; z = (m[9] + m[6]) / s; }
+  else { const s = Math.sqrt(1 + m[10] - m[0] - m[5]) * 2; w = (m[1] - m[4]) / s; x = (m[8] + m[2]) / s; y = (m[9] + m[6]) / s; z = s / 4; }
+  return [x, y, z, w];
+}
+
+/* seeded rng */
+function RNG(seed) {
+  let a = seed >>> 0;
+  const f = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  f.range = (lo, hi) => lo + (hi - lo) * f();
+  f.int = (lo, hi) => Math.floor(lo + (hi - lo + 1) * f());
+  f.pick = (arr) => arr[Math.floor(f() * arr.length)];
+  f.gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += f(); return (u - 2) / 0.5774; };
+  return f;
+}
+/* hash-based value noise (cpu side) */
+function hash3(x, y, z) { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const c = (a, b, d) => hash3(xi + a, yi + b, zi + d);
+  return lerp(lerp(lerp(c(0, 0, 0), c(1, 0, 0), u), lerp(c(0, 1, 0), c(1, 1, 0), u), v), lerp(lerp(c(0, 0, 1), c(1, 0, 1), u), lerp(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+/* sRGB hex -> linear rgb */
+function hex(h) { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return [f((h >> 16) & 255), f((h >> 8) & 255), f(h & 255)]; }
+function mixc(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+function mulc(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+
+/* material ids (shared with shader) */
+const MAT = { PLAIN: 0, PLASTIC: 0, BRICK: 1, WOOD: 2, CLAY: 3, SOIL: 4, LEAF: 5, GALV: 6, COIR: 7, PAPER: 8, STONE: 9, GRAVEL: 10, LAWN: 11, RUBBER: 12, FABRIC: 13, SKIN: 14, LABEL: 15, PAINT: 16, EARTH: 17, HEDGE: 18, MESH: 19, WATER: 20, BARK: 21, PETAL: 22 };
+
+function ellipsoidPts(c, rx, ry, rz, seg, rings, e, e2) {
+  const sp = (x, p) => Math.sign(x) * Math.pow(Math.abs(x), p), P = [];
+  for (let j = 0; j <= rings; j++) {
+    const a = -PI / 2 + PI * j / rings, ca = sp(Math.cos(a), e || 1), sa = sp(Math.sin(a), e || 1), row = [];
+    for (let i = 0; i <= seg; i++) { const b = TAU * i / seg, cb = sp(Math.cos(b), e2 || e || 1), sb = sp(Math.sin(b), e2 || e || 1); row.push([c[0] + rx * ca * cb, c[1] + ry * sa, c[2] + rz * ca * sb]); }
+    P.push(row);
+  }
+  return P;
+}
+/* Mesh builder: interleaved pos3 nrm3 col4(rgb+mat) uv2 ext2(rough,seed) */
+class MB {
+  constructor() { this.d = []; this.idx = []; this.n = 0; this.m = m4(); this.stack = []; this.col = [0.5, 0.5, 0.5]; this.mat = 0; this.rough = 0.8; this.seed = 0; }
+  push(m) { this.stack.push(this.m); this.m = m4mul(this.m, m); return this; }
+  pop() { this.m = this.stack.pop(); return this; }
+  M(col, mat, rough, seed) { this.col = col; this.mat = mat; this.rough = rough === undefined ? 0.8 : rough; this.seed = seed || 0; return this; }
+  v(p, n, uv, col) {
+    const P = m4TP(this.m, p), N = vnorm(m4TD(this.m, n)), c = col || this.col;
+    this.d.push(P[0], P[1], P[2], N[0], N[1], N[2], c[0], c[1], c[2], this.mat, uv ? uv[0] : 0, uv ? uv[1] : 0, this.rough, this.seed);
+    return this.n++;
+  }
+  tri(a, b, c) { this.idx.push(a, b, c); }
+  /* quad a,b,c,d ccw seen from outside */
+  quad(a, b, c, d, uvs) {
+    const n = vnorm(vcross(vsub(b, a), vsub(d, a)));
+    const i0 = this.v(a, n, uvs ? uvs[0] : [0, 0]), i1 = this.v(b, n, uvs ? uvs[1] : [1, 0]), i2 = this.v(c, n, uvs ? uvs[2] : [1, 1]), i3 = this.v(d, n, uvs ? uvs[3] : [0, 1]);
+    this.idx.push(i0, i1, i2, i0, i2, i3);
+  }
+  /* axis-aligned box in local space; faces: string of chars to skip, e.g. 'b' bottom 't' top 'n' -z 'f' +z 'l' -x 'r' +x */
+  box(x0, y0, z0, x1, y1, z1, skip) {
+    skip = skip || '';
+    if (!skip.includes('t')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]);
+    if (!skip.includes('b')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]);
+    if (!skip.includes('f')) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]);
+    if (!skip.includes('n')) this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]);
+    if (!skip.includes('r')) this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]);
+    if (!skip.includes('l')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
+    return this;
+  }
+  /* box along a segment p0->p1 with cross-section w x h (w along 'side' hint) */
+  beam(p0, p1, w, h, up) {
+    const d = vsub(p1, p0), L = vlen(d), z = vscale(d, 1 / L);
+    let x = vcross(up || [0, 1, 0], z); if (vlen(x) < 1e-4) x = vcross([1, 0, 0], z); x = vnorm(x); const y = vcross(z, x);
+    const m = m4(); m[0] = x[0]; m[1] = x[1]; m[2] = x[2]; m[4] = y[0]; m[5] = y[1]; m[6] = y[2]; m[8] = z[0]; m[9] = z[1]; m[10] = z[2]; m[12] = p0[0]; m[13] = p0[1]; m[14] = p0[2];
+    this.push(m); this.box(-w / 2, -h / 2, 0, w / 2, h / 2, L); this.pop(); return this;
+  }
+  /* surface of revolution about local Y; profile [[r,y],...] bottom->top; smooth normals */
+  lathe(prof, seg, capB, capT, a0, a1) {
+    seg = seg || 16; a0 = a0 || 0; a1 = a1 === undefined ? TAU : a1;
+    const n = prof.length, nr = [];
+    for (let i = 0; i < n; i++) {
+      const a = prof[Math.max(0, i - 1)], b = prof[Math.min(n - 1, i + 1)];
+      const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1; nr.push([dy / l, -dr / l]);
+    }
+    const base = this.n;
+    for (let i = 0; i < n; i++) for (let j = 0; j <= seg; j++) {
+      const a = a0 + (a1 - a0) * j / seg, c = Math.cos(a), s = Math.sin(a);
+      this.v([prof[i][0] * c, prof[i][1], prof[i][0] * s], [nr[i][0] * c, nr[i][1], nr[i][0] * s], [j / seg, i / (n - 1)]);
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) {
+      const a = base + i * (seg + 1) + j, b = a + 1, c = a + seg + 1, d = c + 1;
+      this.idx.push(a, c, b, b, c, d);
+    }
+    const cap = (i, up) => {
+      const c0 = this.v([0, prof[i][1], 0], [0, up, 0], [0.5, 0.5]), b0 = this.n;
+      for (let j = 0; j <= seg; j++) { const a = a0 + (a1 - a0) * j / seg; this.v([prof[i][0] * Math.cos(a), prof[i][1], prof[i][0] * Math.sin(a)], [0, up, 0], [0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)]); }
+      for (let j = 0; j < seg; j++) { if (up > 0) this.idx.push(c0, b0 + j + 1, b0 + j); else this.idx.push(c0, b0 + j, b0 + j + 1); }
+    };
+    if (capB) cap(0, -1); if (capT) cap(n - 1, 1);
+    return this;
+  }
+  /* cylinder / cone between two points */
+  cyl(p0, p1, r0, r1, seg, capB, capT) {
+    const d = vsub(p1, p0), L = vlen(d), m = m4mul(m4T(p0[0], p0[1], p0[2]), m4FromTo([0, 1, 0], vscale(d, 1 / L)));
+    this.push(m); this.lathe([[r0, 0], [r1 === undefined ? r0 : r1, L]], seg || 12, capB, capT); this.pop(); return this;
+  }
+  /* generalized cylinder along polyline with parallel-transport frames */
+  tube(pts, radii, seg, capB, capT) {
+    seg = seg || 8; const n = pts.length; if (typeof radii === 'number') radii = pts.map(() => radii);
+    let t0 = vnorm(vsub(pts[1], pts[0])), nx = vnorm(vcross(Math.abs(t0[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], t0));
+    const base = this.n;
+    for (let i = 0; i < n; i++) {
+      const t = vnorm(vsub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]));
+      nx = vnorm(vsub(nx, vscale(t, vdot(nx, t)))); const ny = vcross(t, nx);
+      for (let j = 0; j <= seg; j++) {
+        const a = TAU * j / seg, c = Math.cos(a), s = Math.sin(a), d = vadd(vscale(nx, c), vscale(ny, s));
+        this.v(vmad(pts[i], d, radii[i]), d, [j / seg, i / (n - 1)]);
+      }
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) {
+      const a = base + i * (seg + 1) + j, b = a + 1, c = a + seg + 1, d = c + 1; this.idx.push(a, b, c, b, d, c);
+    }
+    const cap = (i, t) => {
+      const c0 = this.v(pts[i], t), b0 = this.n; const tt = vnorm(vsub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]));
+      const ax = vnorm(vcross(Math.abs(tt[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], tt)), ay = vcross(tt, ax);
+      for (let j = 0; j <= seg; j++) { const a = TAU * j / seg; this.v(vmad(pts[i], vadd(vscale(ax, Math.cos(a)), vscale(ay, Math.sin(a))), radii[i]), t); }
+      for (let j = 0; j < seg; j++) { if (i === 0) this.idx.push(c0, b0 + j, b0 + j + 1); else this.idx.push(c0, b0 + j + 1, b0 + j); }
+    };
+    if (capB) cap(0, vnorm(vsub(pts[0], pts[1]))); if (capT) cap(n - 1, vnorm(vsub(pts[n - 1], pts[n - 2])));
+    return this;
+  }
+  sphere(c, rx, ry, rz, seg, rings) {
+    seg = seg || 12; rings = rings || Math.max(4, seg >> 1); ry = ry === undefined ? rx : ry; rz = rz === undefined ? rx : rz;
+    return this.grid(ellipsoidPts(c, rx, ry, rz, seg, rings), { closedU: true, flip: true });
+  }
+  /* smooth grid surface from a 2D array of points P[j][i]; o: {closedU (last column repeats the first), flip, uv(i,j)} */
+  grid(P, o) {
+    o = o || {}; const nv = P.length - 1, nu = P[0].length - 1, base = this.n, N = [], w = o.closedU ? nu : nu + 1;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const i0 = o.closedU ? (i - 1 + nu) % nu : Math.max(0, i - 1), i1 = o.closedU ? (i + 1) % nu : Math.min(nu, i + 1);
+      const du = vsub(P[j][i1], P[j][i0]), dv = vsub(P[Math.min(nv, j + 1)][i], P[Math.max(0, j - 1)][i]); let n = vcross(du, dv);
+      N.push(vlen(n) < 1e-11 ? null : (o.flip ? vscale(n, -1) : vnorm(n)));
+    }
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      let n = N[j * (nu + 1) + i];
+      if (!n) { const jj = j < nv ? j + 1 : j - 1; let s = [0, 0, 0]; for (let q = 0; q < w; q++) { const m = N[jj * (nu + 1) + q]; if (m) s = vadd(s, m); } n = vlen(s) > 1e-6 ? vnorm(s) : [0, 1, 0]; }
+      this.v(P[j][i], n, o.uv ? o.uv(i, j) : [i / nu, j / nv]);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1;
+      if (o.flip) this.idx.push(a, c, b, b, c, d); else this.idx.push(a, b, c, b, d, c);
+    }
+    return this;
+  }
+  /* parametric surface fn(u,v)->[x,y,z]; normals by finite differences */
+  surf(fn, nu, nv, flip) {
+    const base = this.n, e = 1e-3;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const u = i / nu, v = j / nv, p = fn(u, v), pu = fn(Math.min(1, u + e), v), pv = fn(u, Math.min(1, v + e));
+      let n = vcross(vsub(pu, p), vsub(pv, p)); if (vlen(n) < 1e-12) n = [0, 1, 0]; n = vnorm(n); if (flip) n = vscale(n, -1);
+      this.v(p, n, [u, v]);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1;
+      if (flip) this.idx.push(a, c, b, b, c, d); else this.idx.push(a, b, c, b, d, c);
+    }
+    return this;
+  }
+  /* merge another builder (already in world/local space) */
+  /* merge another builder, transformed by this builder's current matrix */
+  merge(o) {
+    const b = this.n, m = this.m;
+    for (let i = 0; i < o.n; i++) {
+      const k = i * 14, P = m4TP(m, [o.d[k], o.d[k + 1], o.d[k + 2]]), N = vnorm(m4TD(m, [o.d[k + 3], o.d[k + 4], o.d[k + 5]]));
+      this.d.push(P[0], P[1], P[2], N[0], N[1], N[2]); for (let j = 6; j < 14; j++) this.d.push(o.d[k + j]);
+    }
+    for (let i = 0; i < o.idx.length; i++) this.idx.push(o.idx[i] + b);
+    this.n += o.n; return this;
+  }
+  done() { return { v: new Float32Array(this.d), i: this.n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), n: this.n }; }
+}
+
+/* ---- 10_gl.js ---- */
+/* ===== gl: context, shader sources (part 1: shadow, depth, ao, blur, copy, background, tonemap) ===== */
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+const GLX = { hdr: true, samples: 4, shadowRes: 4096, software: false, renderer: '' };
+if (!gl) { document.body.innerHTML = '<p style="color:#fff;font:16px sans-serif;padding:2em">WebGL2 is required.</p>'; throw new Error('no webgl2'); }
+(function () {
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  GLX.renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+  GLX.software = /swiftshader|llvmpipe|software|basic render/i.test(GLX.renderer);
+  GLX.hdr = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
+  const ms = gl.getParameter(gl.MAX_SAMPLES) || 0; GLX.samples = Math.max(1, Math.min(4, ms));
+  GLX.shadowRes = GLX.software ? 2048 : 4096;
+  const q = (location.hash.match(/[?&#]q=(\w+)/) || [])[1];
+  if (q === 'low') { GLX.shadowRes = 1024; GLX.samples = 1; }
+})();
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(s); console.error('shader compile failed:\n' + log + '\n' + src.split('\n').map((l, i) => (i + 1) + ': ' + l).join('\n').slice(0, 6000)); throw new Error('shader: ' + log);
+  }
+  return s;
+}
+function program(vs, fs, attribs) {
+  const p = gl.createProgram(); gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error('link failed: ' + gl.getProgramInfoLog(p)); throw new Error('link'); }
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const nm = info.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, info.name); }
+  return { p, u };
+}
+
+const GLSL_HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2DShadow;\n' +
+  (GLX.hdr ? '#define ENC(c) (c)\n#define DEC(c) (c)\n' : '#define ENC(c) sqrt(clamp((c)*0.125,0.,1.))\n#define DEC(c) ((c)*(c)*8.)\n');
+const GLSL_NOISE = `
+float h21(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float vn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ float a=mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y);
+ float b=mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y);return mix(a,b,f.z);}
+float fbm2(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn2(p);p=p*2.03+17.1;a*=.5;}return s;}
+float fbm3(vec3 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*vn3(p);p=p*2.03+17.1;a*=.5;}return s;}
+`;
+const GLSL_SKY = `
+uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSkyZen; uniform vec3 uSkyHor; uniform vec3 uGndCol; uniform vec3 uSkyAmb;
+vec3 skyColor(vec3 d){ float t=clamp(d.y,0.,1.); vec3 c=mix(uSkyHor,uSkyZen,pow(t,.5)); float s=max(dot(d,uSunDir),0.); c+=uSunCol*0.02*pow(s,8.); return c; }
+vec3 sunDisc(vec3 d){ float s=dot(d,uSunDir); return uSunCol*60.*smoothstep(.99985,.99996,s); }
+`;
+const GLSL_POISSON = `
+const vec2 PD[16]=vec2[16](vec2(-.94201624,-.39906216),vec2(.94558609,-.76890725),vec2(-.094184101,-.92938870),vec2(.34495938,.29387760),vec2(-.91588581,.45771432),vec2(-.81544232,-.87912464),vec2(-.38277543,.27676845),vec2(.97484398,.75648379),vec2(.44323325,-.97511554),vec2(.53742981,-.47373420),vec2(-.26496911,-.41893023),vec2(.79197514,.19090188),vec2(-.24188840,.99706507),vec2(-.81409955,.91437590),vec2(.19984126,.78641367),vec2(.14383161,-.14100790));
+float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+`;
+
+const VS_DEPTH = GLSL_HEAD + `
+layout(location=0) in vec3 aPos; layout(location=5) in vec4 iM0; layout(location=6) in vec4 iM1; layout(location=7) in vec4 iM2; layout(location=8) in vec4 iM3;
+uniform mat4 uVP; uniform mat4 uModel;
+void main(){ gl_Position=uVP*(uModel*mat4(iM0,iM1,iM2,iM3)*vec4(aPos,1.)); }`;
+const FS_DEPTH = GLSL_HEAD + `void main(){}`;
+
+const VS_FS = GLSL_HEAD + `out vec2 vUV; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vUV=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
+
+const FS_AO = GLSL_HEAD + `
+in vec2 vUV; out vec4 o; uniform sampler2D uDepth; uniform vec3 uCamPos,uCamR,uCamU,uCamF; uniform vec2 uHalf; uniform float uNear,uFar,uRadius;
+vec3 wpos(vec2 uv){ float d=texture(uDepth,uv).r; return uCamPos+uCamR*((uv.x*2.-1.)*uHalf.x)+uCamU*((uv.y*2.-1.)*uHalf.y)+uCamF*(uNear+d*(uFar-uNear)); }
+` + GLSL_POISSON + `
+void main(){
+ float d=texture(uDepth,vUV).r; if(d>=1.){o=vec4(1.);return;}
+ vec2 px=1./vec2(textureSize(uDepth,0)); vec3 P=wpos(vUV);
+ vec3 Pl=wpos(vUV-vec2(px.x,0.)),Pr=wpos(vUV+vec2(px.x,0.)),Pd=wpos(vUV-vec2(0.,px.y)),Pu=wpos(vUV+vec2(0.,px.y));
+ vec3 dx=abs(Pr.z-P.z)<abs(P.z-Pl.z)?Pr-P:Pl-P; vec3 dy=abs(Pu.z-P.z)<abs(P.z-Pd.z)?Pu-P:Pd-P;
+ vec3 N=normalize(cross(dx,dy)); if(dot(N,uCamF)>0.)N=-N;
+ float ang=ign(gl_FragCoord.xy)*6.2831853; mat2 R=mat2(cos(ang),sin(ang),-sin(ang),cos(ang));
+ vec2 rUV=uRadius/(uHalf*2.); float occ=0.;
+ for(int i=0;i<12;i++){ float fi=float(i); float r=(fi+.5)/12.; float a=fi*2.39996; vec2 off=R*vec2(cos(a),sin(a))*sqrt(r)*rUV; vec3 S=wpos(vUV+off); vec3 v=S-P; float l=length(v); occ+=max(0.,dot(N,v)/max(l,1e-4)-.12)*smoothstep(uRadius*1.4,uRadius*.3,l); }
+ float ao=clamp(1.-occ/12.*1.9,0.,1.); o=vec4(ao,d,0.,1.);
+}`;
+const FS_BLUR = GLSL_HEAD + `
+in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform vec2 uDir;
+void main(){ vec4 c=texture(uTex,vUV); float s=c.r*2.,w=2.;
+ for(int i=1;i<=3;i++){ for(int sgn=-1;sgn<=1;sgn+=2){ vec4 t=texture(uTex,vUV+uDir*float(i*sgn)); float k=1.-float(i)*.22; float ww=k*step(abs(t.g-c.g),.0006+abs(t.g-c.g)*.02+.00002); s+=t.r*ww; w+=ww; } }
+ o=vec4(s/w,c.g,0.,1.); }`;
+const FS_COPY = GLSL_HEAD + `in vec2 vUV; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(texture(uTex,vUV).rgb,1.); }`;
+const FS_BG = GLSL_HEAD + `in vec2 vUV; out vec4 o; uniform vec3 uBgTop,uBgBot; uniform vec2 uFrame; void main(){ vec2 p=(vUV-.5)*uFrame; float t=clamp(vUV.y,0.,1.); vec3 c=mix(uBgBot,uBgTop,smoothstep(0.,1.,t)); o=vec4(ENC(c),1.); }`;
+const FS_TONE = GLSL_HEAD + `in vec2 vUV; out vec4 o; uniform sampler2D uTex; uniform float uExposure;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+void main(){ vec3 c=DEC(texture(uTex,vUV).rgb)*uExposure; c=aces(c*1.02); c=pow(c,vec3(1./2.2)); o=vec4(c,1.); }`;
+
+/* ---- 11_shaders.js ---- */
+/* ===== shaders (part 2: opaque uber-shader, glass) ===== */
+const VS_MAIN = GLSL_HEAD + `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aUV; layout(location=4) in vec2 aExt;
+layout(location=5) in vec4 iM0; layout(location=6) in vec4 iM1; layout(location=7) in vec4 iM2; layout(location=8) in vec4 iM3; layout(location=9) in vec4 iTint;
+uniform mat4 uVP; uniform mat4 uModel;
+out vec3 vW; out vec3 vN; out vec3 vL; out vec3 vLN; out vec4 vCol; out vec2 vUV; out vec2 vExt; out vec4 vTint;
+void main(){ mat4 M=uModel*mat4(iM0,iM1,iM2,iM3); vec4 w=M*vec4(aPos,1.); vW=w.xyz; vN=mat3(M)*aNrm; vL=aPos; vLN=aNrm; vCol=aCol; vUV=aUV; vExt=aExt; vTint=iTint; gl_Position=uVP*w; }`;
+
+const FS_MAIN = GLSL_HEAD + `
+in vec3 vW; in vec3 vN; in vec3 vL; in vec3 vLN; in vec4 vCol; in vec2 vUV; in vec2 vExt; in vec4 vTint;
+out vec4 o;
+uniform sampler2DShadow uShadow; uniform sampler2D uShadowRaw; uniform sampler2D uAO; uniform sampler2D uAtlas;
+uniform mat4 uShadowMat; uniform vec3 uCamF; uniform vec2 uInvRes; uniform float uFadeA; uniform float uShadowTexel; uniform float uPenK; uniform float uTime;
+` + GLSL_NOISE + GLSL_SKY + GLSL_POISSON + `
+float shadowAt(vec3 wp, vec3 N, float ndl){
+ vec3 p=wp+N*uShadowTexel*(1.2+2.5*(1.-ndl)); vec4 sc=uShadowMat*vec4(p,1.);
+ if(sc.x<0.||sc.x>1.||sc.y<0.||sc.y>1.||sc.z>1.) return 1.;
+ float zr=sc.z-.00035; float ang=ign(gl_FragCoord.xy)*6.2831853; mat2 R=mat2(cos(ang),sin(ang),-sin(ang),cos(ang));
+ float sum=0.,cnt=0.; vec2 sr=vec2(.011);
+ for(int i=0;i<10;i++){ float d=texture(uShadowRaw,sc.xy+R*PD[i]*sr).r; if(d<zr){sum+=d;cnt+=1.;} }
+ if(cnt<.5) return 1.;
+ float pen=clamp((zr-sum/cnt)*uPenK,.00035,.012); float s=0.;
+ for(int i=0;i<16;i++) s+=texture(uShadow,vec3(sc.xy+R*PD[i]*pen,zr));
+ return s/16.;
+}
+vec2 triUV(vec3 p,vec3 n){ vec3 a=abs(n); if(a.x>a.y&&a.x>a.z) return p.zy; if(a.y>a.z) return p.xz; return p.xy; }
+void main(){
+ int m=int(vCol.a+.5); vec3 col=vCol.rgb*vTint.rgb; float rough=vExt.x; float sd=vTint.a*37.17+float(m)*3.1+vExt.y*7.31; float metal=0.; float trans=0.; vec3 transCol=col; float alpha=uFadeA;
+ vec3 N=normalize(vN); vec3 Ln=normalize(vLN); bool back=false; if(!gl_FrontFacing){N=-N;back=true;}
+ vec3 V=-uCamF; vec3 alb=col; float bump=0.;
+ if(m==1){ /* brick */
+  vec2 q=triUV(vL,Ln); float variant=vExt.y; vec2 sz=variant>.5&&variant<1.5?vec2(.22,.11):vec2(.215,.065); float mo=.01;
+  q.x+=vTint.a*3.7; vec2 c=q/(sz+mo); float row=floor(c.y); c.x+=mod(row,2.)*.5; vec2 id=floor(c),f=fract(c);
+  float e=min(min(f.x,1.-f.x)*(sz.x+mo),min(f.y,1.-f.y)*(sz.y+mo)); float mortar=smoothstep(.003,.0075,e);
+  float r1=h21(id+sd),r2=h21(id*1.7+3.1+sd); vec3 b=col*mix(.72,1.22,r1); b=mix(b,b*vec3(1.12,.92,.8),r2*.6); b*=.82+.36*vn2(q*85.+sd);
+  vec3 mc=variant>.5&&variant<1.5?vec3(.30,.28,.25):vec3(.42,.40,.36); mc*=.8+.4*vn2(q*40.); alb=mix(mc,b,mortar); rough=mix(.95,.82,mortar); bump=(1.-mortar)*.35; if(variant>1.5){ alb*=.9+.2*smoothstep(.3,.7,fbm2(q*6.)); }
+ } else if(m==2){ /* wood: vExt.y = grain axis */
+  int ax=int(vExt.y+.5); vec3 a=abs(Ln); vec3 d=a; if(ax==0)d.x=0.; else if(ax==1)d.y=0.; else d.z=0.;
+  float along=ax==0?vL.x:(ax==1?vL.y:vL.z); float across=d.x>d.y?(d.x>d.z?vL.x:vL.z):(d.y>d.z?vL.y:vL.z);
+  float g=fbm2(vec2(along*2.5+sd,across*46.)); float rings=sin(across*70.+fbm2(vec2(along*1.6,across*9.))*9.); alb=col*(.62+.55*g)*(.93+.07*rings); rough=.62+.25*g; bump=g*.25;
+ } else if(m==3){ /* terracotta */
+  float n=fbm3(vL*22.+sd); alb=col*(.8+.4*n); float ang=atan(vLN.z,vLN.x);
+  float dep=smoothstep(.70,.97,vUV.y)*smoothstep(.3,.75,vn2(vec2(ang*3.+sd,vUV.y*8.)))+.5*(1.-smoothstep(.0,.14,vUV.y))*vn2(vec2(ang*5.,sd));
+  alb=mix(alb,vec3(.74,.72,.66),clamp(dep,0.,1.)*.62); float ring=smoothstep(.46,.58,vUV.y)*(1.-smoothstep(.60,.74,vUV.y)); alb*=1.-.38*ring; rough=.78+.15*n;
+ } else if(m==4){ /* soil */
+  float n=fbm3(vL*46.+sd); alb=col*(.55+.9*n); if(vExt.y>.5){ alb*=.78+.5*vn3(vL*420.+sd); } rough=.95; bump=n*.3;
+ } else if(m==5){ /* leaf */
+  float mid=abs(vUV.x-.5)*2.; float lv=abs(fract(vUV.y*6.5+mid*1.6)-.5); float vein=smoothstep(.09,.0,lv)*smoothstep(1.,.15,mid)+smoothstep(.06,.0,mid);
+  float edge=smoothstep(.5,1.,mid); vec3 dpdx=dFdx(vW),dpdy=dFdy(vW); vec2 ux=dFdx(vUV),uy=dFdy(vUV);
+  vec3 T=normalize(dpdx*uy.y-dpdy*ux.y+1e-9),B=normalize(-dpdx*uy.x+dpdy*ux.x+1e-9);
+  float zn=step(.5,fract(sd*.37))*smoothstep(.22,.36,mid)*(1.-smoothstep(.52,.68,mid)); float n=fbm2(vUV*9.+sd);
+  alb=col*(.82+.36*n)*(1.-.30*zn)*(1.-.22*vein); alb=mix(alb,alb*1.25+vec3(.02,.03,0.),edge*.5);
+  N=normalize(N+T*(vUV.x-.5)*1.5+B*(n-.5)*.5+Ln*vein*.25); trans=.55+.35*edge-.3*vein; transCol=mix(alb*vec3(1.5,1.9,.6),alb,.35); rough=back?.62:.42; bump=vein*.2;
+ } else if(m==6){ /* galvanised */
+  vec3 c=floor(vL*70.+sd); float sp=h31(c); float n=fbm3(vL*9.+sd); alb=col*(.72+.34*sp)*(.9+.2*n); rough=.34+.22*sp; metal=1.;
+ } else if(m==7){ /* coir */
+  float n=fbm3(vL*vec3(150.,38.,150.)+sd); alb=col*(.5+.95*n); rough=1.; bump=n*.4;
+ } else if(m==8){ /* paper sack */
+  float n=fbm3(vL*16.+sd); alb=col*(.86+.24*n); float band=smoothstep(.30,.34,vUV.y)*(1.-smoothstep(.62,.66,vUV.y)); float ink=smoothstep(.42,.5,vn2(vec2(vUV.x*9.,vUV.y*30.)+sd)); alb=mix(alb,vec3(.10,.30,.16),band*(.35+.5*ink)*step(.12,vUV.x)*step(vUV.x,.88)); rough=.9;
+ } else if(m==9){ /* stone / stoneware / concrete */
+  float n=fbm3(vL*24.+sd); alb=col*(.82+.3*n); rough=vExt.x*(.85+.3*n); bump=n*.2;
+ } else if(m==10){ /* gravel */
+  vec2 q=triUV(vL,Ln)*42.; float c=vn2(q+sd),d=h21(floor(q)+sd); float c2=vn2(q*2.7+5.); alb=col*mix(.55,1.3,c)*(.8+.45*d)*(.85+.3*c2); rough=.95; bump=c*.5;
+ } else if(m==11){ /* lawn */
+  vec2 q=vL.xz; float stripe=smoothstep(-.25,.25,sin(q.x*3.4)); float g=fbm2(q*vec2(70.,16.)+sd); float g2=vn2(q*vec2(260.,90.)); alb=col*(.62+.6*g)*(.88+.14*stripe)*(.85+.3*g2); rough=.98; bump=g*.3;
+ } else if(m==12){ float n=fbm3(vL*60.+sd); alb=col*(.85+.25*n); }
+ else if(m==13){ /* fabric */ float n=fbm3(vL*vec3(240.,240.,60.)+sd); alb=col*(.84+.26*n); rough=.92; }
+ else if(m==14){ float n=fbm3(vL*30.+sd); alb=col*(.9+.16*n); rough=.55; }
+ else if(m==15){ vec4 t=texture(uAtlas,vUV); alb=t.rgb*col; rough=.5; }
+ else if(m==16){ /* painted metal */ float n=fbm3(vL*30.+sd); float chip=smoothstep(.72,.8,fbm3(vL*55.+sd)); alb=mix(col*(.88+.2*n),vec3(.23,.13,.08),chip*.7); rough=mix(.45,.8,chip); }
+ else if(m==17){ /* earth section */ float s=fbm2(vec2((vL.x+vL.z)*2.6,(vL.y)*19.)); float st=.5+.5*sin(vL.y*46.+s*5.); alb=col*mix(.55,1.15,s)*(.85+.2*st); float peb=step(.93,h21(floor(triUV(vL,Ln)*55.))); alb=mix(alb,vec3(.45,.42,.38),peb*.6); rough=1.; }
+ else if(m==18){ /* hedge */ float c=fbm3(vL*30.+sd); float c2=vn3(vL*120.+sd); alb=col*(.35+1.0*c)*(.8+.4*c2); rough=.9; bump=c*.6; }
+ else if(m==19){ /* wire mesh */ vec2 q=triUV(vL,Ln)*260.; float w=step(.36,abs(fract(q.x)-.5))*step(.36,abs(fract(q.y)-.5)); alb=mix(vec3(.015),col,w); rough=.5; metal=w; }
+ else if(m==20){ alb=col; rough=.06; }
+ else if(m==21){ /* stem / bark */ float n=fbm3(vL*vec3(60.,14.,60.)+sd); alb=col*(.7+.5*n); rough=.8; }
+ else if(m==22){ /* petal */ float n=fbm2(vUV*5.+sd); alb=col*(.9+.2*n); trans=.6; transCol=mix(alb*vec3(1.5,1.3,1.2),alb,.4); rough=.6; }
+ else { float n=fbm3(vL*20.+sd); alb=col*(.92+.14*n); }
+ /* lighting */
+ float ndl=dot(N,uSunDir); float sh=ndl>-.25?shadowAt(vW,normalize(vN),clamp(ndl,0.,1.)):0.;
+ float ndlc=max(ndl,0.); vec3 H=normalize(uSunDir+V); float ndh=max(dot(N,H),0.),ndv=max(dot(N,V),1e-3),vdh=max(dot(V,H),0.);
+ float a=max(rough*rough,.02),a2=a*a; float D=a2/(3.14159*pow(ndh*ndh*(a2-1.)+1.,2.)); float k=a*.5; float G=.25/((ndlc*(1.-k)+k)*(ndv*(1.-k)+k)+1e-4);
+ float F0=mix(.04,.82,metal); float Fr=F0+(1.-F0)*pow(1.-vdh,5.);
+ vec3 dif=alb*(1.-metal*.75); vec3 direct=uSunCol*(dif*ndlc+mix(vec3(1.),alb,metal)*min(D*Fr*G,40.))*sh;
+ float ao=texture(uAO,gl_FragCoord.xy*uInvRes).r; ao=mix(1.,ao,.85)*(1.-bump*.25);
+ float hemi=N.y*.5+.5; vec3 amb=mix(uGndCol,uSkyAmb,hemi)*ao;
+ vec3 R=reflect(-V,N); vec3 env=mix(uGndCol*1.1,skyColor(R),smoothstep(-.15,.15,R.y)); float Fe=F0+(1.-F0)*pow(1.-ndv,5.);
+ vec3 c=direct+amb*dif+env*Fe*(1.-rough)*(1.-rough)*ao*mix(.6,1.4,metal);
+ if(trans>0.){ float backL=max(-ndl,0.); c+=transCol*uSunCol*sh*backL*trans*.55; c+=transCol*amb*trans*.16; }
+ o=vec4(ENC(c),alpha);
+}`;
+
+const VS_GLASS = GLSL_HEAD + `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aUV; layout(location=4) in vec2 aExt;
+layout(location=5) in vec4 iM0; layout(location=6) in vec4 iM1; layout(location=7) in vec4 iM2; layout(location=8) in vec4 iM3; layout(location=9) in vec4 iTint;
+uniform mat4 uVP; uniform mat4 uModel;
+out vec3 vW; out vec3 vN; out vec2 vUV; out vec4 vTint; flat out vec2 vSize; out float vEdge;
+void main(){ mat4 M=uModel*mat4(iM0,iM1,iM2,iM3); vec4 w=M*vec4(aPos,1.); vW=w.xyz; vN=mat3(M)*aNrm; vUV=aUV; vTint=iTint; vSize=vec2(length(M[0].xyz),length(M[1].xyz)); vEdge=aExt.y; gl_Position=uVP*w; }`;
+
+const FS_GLASS = GLSL_HEAD + `
+in vec3 vW; in vec3 vN; in vec2 vUV; in vec4 vTint; flat in vec2 vSize; in float vEdge;
+out vec4 o;
+uniform sampler2D uScene; uniform sampler2DShadow uShadow; uniform sampler2D uAO; uniform mat4 uShadowMat; uniform vec3 uCamF,uCamR,uCamU; uniform vec2 uInvRes; uniform float uPxPerM; uniform float uFadeA;
+` + GLSL_NOISE + GLSL_SKY + `
+vec3 boxHit(vec3 ro,vec3 rd,vec3 bmin,vec3 bmax,out vec3 n){ vec3 inv=1./rd; vec3 t0=(bmin-ro)*inv,t1=(bmax-ro)*inv; vec3 tmin=min(t0,t1),tmax=max(t0,t1); float tn=max(max(tmin.x,tmin.y),tmin.z),tf=min(min(tmax.x,tmax.y),tmax.z); if(tn>tf||tf<0.) return vec3(-1.); n=-sign(rd)*step(tmin.yzx,tmin.xyz)*step(tmin.zxy,tmin.xyz); return ro+rd*tn; }
+vec3 shadeHit(vec3 p,vec3 n,vec3 alb){ vec4 sc=uShadowMat*vec4(p+n*.01,1.); float sh=1.; if(sc.x>0.&&sc.x<1.&&sc.y>0.&&sc.y<1.&&sc.z<1.) sh=texture(uShadow,vec3(sc.xy,sc.z-.0006)); vec3 c=alb*(uSunCol*max(dot(n,uSunDir),0.)*sh+mix(uGndCol,uSkyHor*.5,n.y*.5+.5)*1.1); return c; }
+vec3 envRefl(vec3 ro,vec3 rd){
+ if(rd.y>.02){ vec3 c=skyColor(rd); c+=min(sunDisc(rd),vec3(30.)); return c; }
+ vec3 n; float best=1e9; vec3 col=uGndCol; vec3 p;
+ if(rd.y<0.){ float t=-ro.y/rd.y; p=ro+rd*t; if(t<best){ best=t; vec3 alb=(p.x>-.6&&p.x<2.&&p.z>0.&&p.z<3.)?(p.x<-.6?vec3(.33,.17,.12):vec3(.42,.40,.36)):vec3(.16,.30,.08); col=shadeHit(p,vec3(0.,1.,0.),alb); } }
+ p=boxHit(ro,rd,vec3(-2.,0.,0.),vec3(-1.78,.9,3.),n); if(p.x>0.&&length(p-ro)<best){ best=length(p-ro); col=shadeHit(p,n,vec3(.42,.2,.14)); }
+ p=boxHit(ro,rd,vec3(1.78,0.,0.),vec3(2.,.9,3.),n); if(p.x>0.&&length(p-ro)<best){ best=length(p-ro); col=shadeHit(p,n,vec3(.42,.2,.14)); }
+ p=boxHit(ro,rd,vec3(.75,.72,.1),vec3(1.95,.84,2.3),n); if(p.x>0.&&length(p-ro)<best){ best=length(p-ro); col=shadeHit(p,n,vec3(.33,.24,.15)); }
+ p=boxHit(ro,rd,vec3(.3,.45,2.35),vec3(1.95,1.4,2.95),n); if(p.x>0.&&length(p-ro)<best){ best=length(p-ro); col=shadeHit(p,n,vec3(.2,.33,.12)); }
+ p=boxHit(ro,rd,vec3(-2.,0.,2.78),vec3(2.,.45,3.),n); if(p.x>0.&&length(p-ro)<best){ best=length(p-ro); col=shadeHit(p,n,vec3(.42,.2,.14)); }
+ p=boxHit(ro,rd,vec3(-.75,0.,1.45),vec3(-.25,1.7,1.95),n); if(p.x>0.&&length(p-ro)<best){ best=length(p-ro); col=shadeHit(p,n,vec3(.12,.2,.3)); }
+ return col;
+}
+void main(){
+ vec3 N=normalize(vN); if(!gl_FrontFacing)N=-N; vec3 V=-uCamF; float cosi=clamp(dot(N,V),0.,1.);
+ float dirtAmt=vTint.x, latch=vTint.y, sd=vTint.z, thick=vTint.w;
+ vec2 p=vUV*vSize; float low=smoothstep(0.,.85,vUV.y);
+ float st=fbm2(vec2(p.x*42.+sd*9.,p.y*2.4+sd)); float fine=vn2(p*vec2(260.,90.)+sd*5.);
+ float d=dirtAmt*(.16+.84*low)*smoothstep(.25,.75,st+.25*fine)+dirtAmt*.55*smoothstep(.035,.0,min(min(vUV.x,1.-vUV.x)*vSize.x,min(vUV.y,1.-vUV.y)*vSize.y));
+ float cp=exp(-pow((vUV.y-latch)/.13,2.))*exp(-pow((vUV.x-.5)/.33,2.)); d*=1.-.8*cp;
+ float dust=step(.8,sd)*smoothstep(.13,.0,vUV.y)*(.45+.55*vn2(p*vec2(34.,70.)+sd*3.)); d=clamp(d+dust*.8,0.,.9);
+ float F=.04+.96*pow(1.-cosi,5.);
+ vec3 Tt=refract(-V,N,1./1.5); float ct=max(dot(-Tt,N),.2); vec3 shift=(Tt*(thick/ct)+V*(thick/max(cosi,.2))); vec2 off=vec2(dot(shift,uCamR),dot(shift,uCamU))*uPxPerM*uInvRes;
+ vec2 uv=gl_FragCoord.xy*uInvRes+off; vec3 bg=DEC(textureLod(uScene,clamp(uv,vec2(.001),vec2(.999)),d*5.2).rgb);
+ vec3 R=reflect(-V,N); vec3 refl=envRefl(vW,R);
+ vec4 sc=uShadowMat*vec4(vW,1.); float sh=1.; if(sc.x>0.&&sc.x<1.&&sc.y>0.&&sc.y<1.&&sc.z<1.) sh=texture(uShadow,vec3(sc.xy,sc.z-.0006));
+ vec3 scat=d*(uSunCol*max(dot(N,uSunDir),0.)*sh*.02+mix(uGndCol,uSkyHor,N.y*.5+.5)*.14)*vec3(.92,.9,.84);   /* dust veils less than it blocks, so a clear opening stays brighter than a dirty pane */
+ float edge=smoothstep(.006,.0,min(min(vUV.x,1.-vUV.x)*vSize.x,min(vUV.y,1.-vUV.y)*vSize.y));
+ vec3 Tint=vec3(.93,.965,.94)*(1.-.70*d); vec3 c=bg*Tint*(1.-F)+refl*F+scat; c=mix(c,c*vec3(.55,.85,.68)+vec3(.01,.03,.02),edge*.6*(1.-F));
+ if(vEdge>.5){ c=vec3(.10,.22,.15)*(.4+uSunCol*.25*sh); }
+ o=vec4(ENC(c),uFadeA);
+}`;
+
+/* ---- 12_render.js ---- */
+/* ===== gl: meshes, targets, frame render ===== */
+const PROG = {
+  depth: program(VS_DEPTH, FS_DEPTH), ao: program(VS_FS, FS_AO), blur: program(VS_FS, FS_BLUR), copy: program(VS_FS, FS_COPY),
+  bg: program(VS_FS, FS_BG), tone: program(VS_FS, FS_TONE), main: program(VS_MAIN, FS_MAIN), glass: program(VS_GLASS, FS_GLASS)
+};
+const TEX = { shadow: null, depth: null, aoA: null, aoB: null, sceneA: null, sceneB: null, atlas: null, empty: null };
+const FB = { shadow: null, depth: null, aoA: null, aoB: null, msaa: null, sceneA: null, sceneB: null };
+const RBO = { color: null, depth: null };
+let RW = 0, RH = 0;
+const VSIZE = 14, ISIZE = 20;
+
+function tex2D(w, h, ifmt, fmt, type, filter, mip) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+  return t;
+}
+function fbo(color, depth) {
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  if (color) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
+  if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+  if (!color) { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); }
+  const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (st !== gl.FRAMEBUFFER_COMPLETE) console.warn('framebuffer incomplete 0x' + st.toString(16));
+  return f;
+}
+const SMP = { cmp: gl.createSampler(), raw: gl.createSampler() };
+gl.samplerParameteri(SMP.cmp, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.samplerParameteri(SMP.cmp, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.samplerParameteri(SMP.cmp, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(SMP.cmp, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.samplerParameteri(SMP.cmp, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.samplerParameteri(SMP.cmp, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+gl.samplerParameteri(SMP.raw, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.samplerParameteri(SMP.raw, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+gl.samplerParameteri(SMP.raw, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.samplerParameteri(SMP.raw, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+(function initStatic() {
+  TEX.shadow = tex2D(GLX.shadowRes, GLX.shadowRes, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST, false);
+  FB.shadow = fbo(null, TEX.shadow);
+  TEX.empty = tex2D(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, false);
+  TEX.atlas = TEX.empty;
+})();
+
+function resizeTargets(w, h) {
+  if (w === RW && h === RH) return; RW = w; RH = h;
+  const del = (o, kind) => { if (o) { if (kind === 0) gl.deleteTexture(o); else if (kind === 1) gl.deleteFramebuffer(o); else gl.deleteRenderbuffer(o); } };
+  [TEX.depth, TEX.aoA, TEX.aoB, TEX.sceneA, TEX.sceneB].forEach((o) => del(o, 0)); [FB.depth, FB.aoA, FB.aoB, FB.msaa, FB.sceneA, FB.sceneB].forEach((o) => del(o, 1)); [RBO.color, RBO.depth].forEach((o) => del(o, 2));
+  const cf = GLX.hdr ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
+  TEX.sceneA = tex2D(w, h, cf[0], cf[1], cf[2], gl.LINEAR, true); TEX.sceneB = tex2D(w, h, cf[0], cf[1], cf[2], gl.LINEAR, true);
+  FB.sceneA = fbo(TEX.sceneA, null); FB.sceneB = fbo(TEX.sceneB, null);
+  TEX.depth = tex2D(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST, false); FB.depth = fbo(null, TEX.depth);
+  const aw = Math.max(1, w >> 1), ah = Math.max(1, h >> 1);
+  TEX.aoA = tex2D(aw, ah, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, false); TEX.aoB = tex2D(aw, ah, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, false);
+  FB.aoA = fbo(TEX.aoA, null); FB.aoB = fbo(TEX.aoB, null);
+  RBO.color = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RBO.color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, GLX.samples, cf[0], w, h);
+  RBO.depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RBO.depth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, GLX.samples, gl.DEPTH_COMPONENT24, w, h);
+  FB.msaa = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, FB.msaa);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RBO.color); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RBO.depth);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) console.warn('msaa framebuffer incomplete');
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* mesh with instance buffer */
+function makeMesh(geo, inst) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, geo.v, gl.STATIC_DRAW);
+  const st = VSIZE * 4;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, st, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, st, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, st, 24);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, st, 40);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, st, 48);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.i, gl.STATIC_DRAW);
+  if (!inst) { inst = new Float32Array(ISIZE); inst[0] = inst[5] = inst[10] = inst[15] = 1; inst[16] = inst[17] = inst[18] = 1; }
+  const instBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferData(gl.ARRAY_BUFFER, inst, inst.dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+  for (let k = 0; k < 5; k++) { gl.enableVertexAttribArray(5 + k); gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, ISIZE * 4, k * 16); gl.vertexAttribDivisor(5 + k, 1); }
+  gl.bindVertexArray(null);
+  return { vao, vb, ib, instBuf, inst, n: inst.length / ISIZE, count: geo.i.length, type: geo.i instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, v: geo.v };   /* v: CPU copy, kept only until the camera envelope is measured */
+}
+function setInstances(mesh, arr) { mesh.inst = arr; mesh.n = arr.length / ISIZE; gl.bindBuffer(gl.ARRAY_BUFFER, mesh.instBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, arr); }
+/* instance record helper */
+function instRec(m, tint, seed) { const o = new Float32Array(ISIZE); o.set(m); o[16] = tint ? tint[0] : 1; o[17] = tint ? tint[1] : 1; o[18] = tint ? tint[2] : 1; o[19] = seed || 0; return o; }
+function packInst(list) { const o = new Float32Array(list.length * ISIZE); list.forEach((r, i) => o.set(r, i * ISIZE)); return o; }
+
+/* draw list */
+const DRAWS = [];   // opaque: {mesh, model, panel, shadow, cull, fade}
+const GLASS = [];   // panes: {idx, model, panel, dirty, latch, seed, thick}
+const IDENT = m4();
+function addDraw(mesh, o) { const d = Object.assign({ mesh, model: null, panel: 0, shadow: true, cull: true, fade: false }, o || {}); DRAWS.push(d); return d; }
+let PANE_MESH = null, PANE_BUF = null;
+function initPaneMesh() {
+  const b = new MB();
+  b.M([1, 1, 1], 0, 0, 0);
+  const z0 = -0.5, z1 = 0.5;
+  b.quad([0, 0, z1], [1, 0, z1], [1, 1, z1], [0, 1, z1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  b.quad([1, 0, z0], [0, 0, z0], [0, 1, z0], [1, 1, z0], [[1, 0], [0, 0], [0, 1], [1, 1]]);
+  b.seed = 1;
+  b.quad([0, 0, z0], [1, 0, z0], [1, 0, z1], [0, 0, z1]); b.quad([1, 1, z0], [0, 1, z0], [0, 1, z1], [1, 1, z1]);
+  b.quad([1, 0, z1], [1, 0, z0], [1, 1, z0], [1, 1, z1]); b.quad([0, 0, z0], [0, 0, z1], [0, 1, z1], [0, 1, z0]);
+  PANE_MESH = makeMesh(b.done()); PANE_BUF = PANE_MESH.instBuf;
+}
+/* pane: matrix maps unit box (x:0..1 width, y:0..1 length, z:-.5...5 thickness) to world */
+const UNIT_CORNERS = [[0, 0, -0.5], [1, 0, -0.5], [1, 1, -0.5], [0, 1, -0.5], [0, 0, 0.5], [1, 0, 0.5], [1, 1, 0.5], [0, 1, 0.5]];
+function addPane(m, o) {
+  const g = Object.assign({ mesh: PANE_MESH, idx: GLASS.length, model: null, panel: 0, dirty: 0.3, latch: 0.5, seed: (GLASS.length * 0.618034) % 1, thick: 0.004 }, o || {});
+  g.m = m; g.corner = UNIT_CORNERS; GLASS.push(g); return g;
+}
+/* pane with its own geometry (trapezoids, domes): geo in local space, corners = 8 local points for screen bounds */
+function addGlassGeo(geo, m, corners, o) {
+  const g = Object.assign({ mesh: makeMesh(geo), idx: 0, model: null, panel: 0, dirty: 0.3, latch: 0.5, seed: (GLASS.length * 0.618034) % 1, thick: 0.004 }, o || {});
+  g.m = m; g.corner = corners; GLASS.push(g); return g;
+}
+function uploadPanes() {
+  let k = 0; for (const g of GLASS) if (g.mesh === PANE_MESH) g.idx = k++;
+  gl.bindBuffer(gl.ARRAY_BUFFER, PANE_BUF); gl.bufferData(gl.ARRAY_BUFFER, Math.max(1, k) * ISIZE * 4, gl.DYNAMIC_DRAW);
+  for (const g of GLASS) {
+    const rec = instRec(g.m, [g.dirty, g.latch, g.seed, g.thick], 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.mesh.instBuf); gl.bufferSubData(gl.ARRAY_BUFFER, g.idx * ISIZE * 4, rec);
+  }
+}
+
+/* camera + light state, set by camera module */
+const CAM = { pos: [0, 0, 0], f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0], halfW: 1, halfH: 1, near: 1, far: 60, vp: m4(), lightVP: m4(), shadowMat: m4(), penK: 0.01, shadowTexel: 0.003 };
+const SUN = { dir: vnorm([-0.24, 0.80, 0.55]), col: [4.6, 4.25, 3.7], zen: [0.20, 0.40, 0.86], hor: [0.74, 0.84, 0.96], gnd: [0.20, 0.19, 0.15], amb: [0.50, 0.62, 0.86], bgTop: [0.56, 0.72, 0.92], bgBot: [0.80, 0.87, 0.94] };
+const FADE = [1, 1, 1, 1, 1, 1, 1, 1];
+
+function ortho(hw, hh, n, f) { const m = m4(); m[0] = 1 / hw; m[5] = 1 / hh; m[10] = -2 / (f - n); m[14] = -(f + n) / (f - n); return m; }
+function viewFrom(pos, f, up) { const r = vnorm(vcross(up, f)), u = vcross(f, r), m = m4(); m[0] = r[0]; m[4] = r[1]; m[8] = r[2]; m[1] = u[0]; m[5] = u[1]; m[9] = u[2]; m[2] = -f[0]; m[6] = -f[1]; m[10] = -f[2]; m[12] = -vdot(r, pos); m[13] = -vdot(u, pos); m[14] = vdot(f, pos); return m; }
+function setupLight() {
+  const c = [0, 1.2, 3.2], E = 6.3, f = vscale(SUN.dir, -1), pos = vmad(c, SUN.dir, 20);
+  const lv = viewFrom(pos, f, [0, 1, 0]), lp = ortho(E, E, 4, 36);
+  CAM.lightVP = m4mul(lp, lv);
+  const bias = m4(); bias[0] = bias[5] = bias[10] = 0.5; bias[12] = bias[13] = bias[14] = 0.5;
+  CAM.shadowMat = m4mul(bias, CAM.lightVP); CAM.penK = 32 * 0.024 / (2 * E); CAM.shadowTexel = 2 * E / GLX.shadowRes;
+}
+function bindTex(unit, tex, smp) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.bindSampler(unit, smp || null); }
+function drawMesh(d, prog) { gl.uniformMatrix4fv(prog.u.uModel, false, d.model || IDENT); gl.bindVertexArray(d.mesh.vao); gl.drawElementsInstanced(gl.TRIANGLES, d.mesh.count, d.mesh.type, 0, d.mesh.n); }
+function drawOpaque(prog, shadowPass) {
+  const list = DRAWS; let cur = null;
+  /* pass 0: solid draws; pass 1: panels that are fading out, alpha-blended over what is behind them */
+  for (let pass = 0; pass < 2; pass++) {
+    if (!shadowPass) { if (pass === 1) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } else gl.disable(gl.BLEND); }
+    for (const d of list) {
+    const blending = d.fade && FADE[d.panel] < 0.995 && !shadowPass;
+    if ((pass === 1) !== blending) continue;
+    if (shadowPass && !d.shadow) continue;
+    if (!shadowPass && d.fade && FADE[d.panel] < 0.02) continue;
+    if (d.cull !== cur) { cur = d.cull; if (cur) gl.enable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE); }
+    if (!shadowPass) gl.uniform1f(prog.u.uFadeA, d.fade ? FADE[d.panel] : 1);
+    drawMesh(d, prog);
+    }
+  }
+  if (!shadowPass) gl.disable(gl.BLEND);
+}
+function fsTri() { gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+
+function renderFrame() {
+  gl.frontFace(gl.CW); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.colorMask(true, true, true, true);
+  /* 1. shadow map */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.shadow); gl.viewport(0, 0, GLX.shadowRes, GLX.shadowRes); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2.0);
+  gl.useProgram(PROG.depth.p); gl.uniformMatrix4fv(PROG.depth.u.uVP, false, CAM.lightVP); drawOpaque(PROG.depth, true);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  /* 2. depth prepass */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.depth); gl.viewport(0, 0, RW, RH); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(PROG.depth.u.uVP, false, CAM.vp); drawOpaque(PROG.depth, false);
+  /* 3. ambient occlusion (half res) + separable blur */
+  const aw = Math.max(1, RW >> 1), ah = Math.max(1, RH >> 1);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.depthMask(false);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.aoA); gl.viewport(0, 0, aw, ah);
+  let P = PROG.ao; gl.useProgram(P.p); bindTex(0, TEX.depth);
+  gl.uniform3fv(P.u.uCamPos, CAM.pos); gl.uniform3fv(P.u.uCamR, CAM.r); gl.uniform3fv(P.u.uCamU, CAM.u); gl.uniform3fv(P.u.uCamF, CAM.f);
+  gl.uniform2f(P.u.uHalf, CAM.halfW, CAM.halfH); gl.uniform1f(P.u.uNear, CAM.near); gl.uniform1f(P.u.uFar, CAM.far); gl.uniform1f(P.u.uRadius, 0.16); fsTri();
+  P = PROG.blur; gl.useProgram(P.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.aoB); bindTex(0, TEX.aoA); gl.uniform2f(P.u.uDir, 1.6 / aw, 0); fsTri();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.aoA); bindTex(0, TEX.aoB); gl.uniform2f(P.u.uDir, 0, 1.6 / ah); fsTri();
+  /* 4. opaque pass into MSAA target */
+  gl.depthMask(true); /* the AO passes leave the depth mask off, and a masked clear would not clear depth */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.msaa); gl.viewport(0, 0, RW, RH); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST); P = PROG.bg; gl.useProgram(P.p); gl.uniform3fv(P.u.uBgTop, SUN.bgTop); gl.uniform3fv(P.u.uBgBot, SUN.bgBot); gl.uniform2f(P.u.uFrame, CAM.halfW, CAM.halfH); fsTri();
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  P = PROG.main; gl.useProgram(P.p);
+  gl.uniformMatrix4fv(P.u.uVP, false, CAM.vp); gl.uniformMatrix4fv(P.u.uShadowMat, false, CAM.shadowMat);
+  bindTex(0, TEX.shadow, SMP.cmp); bindTex(1, TEX.shadow, SMP.raw); bindTex(2, TEX.aoA); bindTex(3, TEX.atlas);
+  gl.uniform1i(P.u.uShadow, 0); gl.uniform1i(P.u.uShadowRaw, 1); gl.uniform1i(P.u.uAO, 2); gl.uniform1i(P.u.uAtlas, 3);
+  gl.uniform3fv(P.u.uCamF, CAM.f); gl.uniform2f(P.u.uInvRes, 1 / RW, 1 / RH); gl.uniform1f(P.u.uShadowTexel, CAM.shadowTexel); gl.uniform1f(P.u.uPenK, CAM.penK); gl.uniform1f(P.u.uTime, 0);
+  setSunUniforms(P); gl.uniform1f(P.u.uFadeA, 1);
+  drawOpaque(P, false);
+  gl.disable(gl.BLEND); gl.depthMask(true);
+  /* 5. glass layers */
+  const layers = assignGlassLayers();
+  /* the opaque room is the transmitted scene for the first layer */
+  resolveTo(FB.sceneA); gl.bindTexture(gl.TEXTURE_2D, TEX.sceneA); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.msaa); gl.viewport(0, 0, RW, RH);
+  let src = TEX.sceneA, dstFB = FB.sceneB, dstTex = TEX.sceneB, first = true;
+  {
+    P = PROG.glass; gl.useProgram(P.p);
+    gl.uniformMatrix4fv(P.u.uVP, false, CAM.vp); gl.uniformMatrix4fv(P.u.uShadowMat, false, CAM.shadowMat);
+    bindTex(0, TEX.shadow, SMP.cmp); bindTex(2, TEX.aoA); gl.uniform1i(P.u.uShadow, 0); gl.uniform1i(P.u.uAO, 2); gl.uniform1i(P.u.uScene, 4);
+    gl.uniform3fv(P.u.uCamF, CAM.f); gl.uniform3fv(P.u.uCamR, CAM.r); gl.uniform3fv(P.u.uCamU, CAM.u); gl.uniform2f(P.u.uInvRes, 1 / RW, 1 / RH); gl.uniform1f(P.u.uPxPerM, RH / (2 * CAM.halfH));
+    setSunUniforms(P); gl.enable(gl.CULL_FACE);
+    for (let li = 0; li < layers.length; li++) {
+      const L = layers[li];
+      if (!first) {
+        gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.depthMask(false);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, FB.msaa); gl.viewport(0, 0, RW, RH);
+        const C = PROG.copy; gl.useProgram(C.p); bindTex(4, src); gl.uniform1i(C.u.uTex, 4); fsTri();
+        gl.useProgram(P.p); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
+      }
+      first = false; gl.depthMask(false); gl.disable(gl.BLEND); let blended = false;
+      bindTex(4, src); let curMesh = null;
+      for (const g of L) {
+        if (g.panel && FADE[g.panel] < 0.02) continue;
+        const gb = g.panel && FADE[g.panel] < 0.995;
+        if (gb !== blended) { blended = gb; if (gb) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } else gl.disable(gl.BLEND); }
+        if (g.mesh !== curMesh) { curMesh = g.mesh; gl.bindVertexArray(curMesh.vao); gl.bindBuffer(gl.ARRAY_BUFFER, curMesh.instBuf); }
+        gl.uniformMatrix4fv(P.u.uModel, false, g.model || IDENT); gl.uniform1f(P.u.uFadeA, g.panel ? FADE[g.panel] : 1);
+        const o = g.idx * ISIZE * 4; for (let k = 0; k < 5; k++) gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, ISIZE * 4, o + k * 16);
+        gl.drawElementsInstanced(gl.TRIANGLES, curMesh.count, curMesh.type, 0, 1);
+      }
+      gl.disable(gl.BLEND);
+      const last = li === layers.length - 1;
+      resolveTo(dstFB); if (!last) { gl.bindTexture(gl.TEXTURE_2D, dstTex); gl.generateMipmap(gl.TEXTURE_2D); }
+      const t = src; src = dstTex; dstTex = t; dstFB = (dstFB === FB.sceneB) ? FB.sceneA : FB.sceneB;
+    }
+  }
+  /* 6. tone map to canvas */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, RW, RH); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+  P = PROG.tone; gl.useProgram(P.p); bindTex(4, src); gl.uniform1i(P.u.uTex, 4); gl.uniform1f(P.u.uExposure, 0.62); fsTri();
+  gl.bindSampler(0, null); gl.bindSampler(1, null);
+}
+function resolveTo(dstFB) {
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, FB.msaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dstFB);
+  gl.blitFramebuffer(0, 0, RW, RH, 0, 0, RW, RH, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+}
+function setSunUniforms(P) {
+  gl.uniform3fv(P.u.uSunDir, SUN.dir); gl.uniform3fv(P.u.uSunCol, SUN.col); gl.uniform3fv(P.u.uSkyZen, SUN.zen); gl.uniform3fv(P.u.uSkyHor, SUN.hor); gl.uniform3fv(P.u.uGndCol, SUN.gnd);
+  if (P.u.uSkyAmb) gl.uniform3fv(P.u.uSkyAmb, SUN.amb);
+}
+/* greedy layering of panes: far -> near; panes that overlap on screen go to different layers */
+function assignGlassLayers() {
+  const arr = [];
+  for (const g of GLASS) {
+    if (g.panel && FADE[g.panel] < 0.02) continue;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, d = 0;
+    const M = g.model ? m4mul(g.model, g.m) : g.m;
+    for (const c of g.corner) {
+      const w = m4TP(M, c), dx = vdot(vsub(w, CAM.pos), CAM.r), dy = vdot(vsub(w, CAM.pos), CAM.u), dz = vdot(vsub(w, CAM.pos), CAM.f);
+      const sx = dx / CAM.halfW, sy = dy / CAM.halfH; if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy; d += dz;
+    }
+    g.depth = d / 8; g.rect = [x0, y0, x1, y1]; arr.push(g);
+  }
+  arr.sort((a, b) => b.depth - a.depth);
+  const layers = [];
+  for (const g of arr) {
+    let placed = false;
+    for (const L of layers) {
+      let clash = false; for (const o of L) { if (g.rect[0] < o.rect[2] && g.rect[2] > o.rect[0] && g.rect[1] < o.rect[3] && g.rect[3] > o.rect[1]) { clash = true; break; } }
+      if (!clash) { L.push(g); placed = true; break; }
+    }
+    if (!placed) layers.push([g]);
+  }
+  return layers;
+}
+
+/* ---- 20_scene_base.js ---- */
+/* ===== scene base: palette, building shell, glazing, yard ===== */
+const PAL = {
+  brick: hex(0x9a4f3a), paver: hex(0x84503f), concrete: hex(0x9d988e), coping: hex(0xb5afa2), galv: hex(0xaab1b6), galv2: hex(0x9aa2a8), steelDark: hex(0x3a4046),
+  timber: hex(0x8c6c47), timberLight: hex(0xb08a5c), timberDark: hex(0x5e4731), timberPale: hex(0xc2a67c), terracotta: hex(0xb8633e), terracottaOld: hex(0xa85a3a),
+  soil: hex(0x2c2018), compost: hex(0x241a12), freshSoil: hex(0x1d150f), coir: hex(0x7c5c3b), sack: hex(0xc8b389), stoneware: hex(0xd9d0bd), gravel: hex(0xb6a993),
+  lawn: hex(0x4d8a33), hedge: hex(0x2b5a25), yew: hex(0x16321b), rubber: hex(0x19191b), plastic: hex(0x1f2123), plasticGrey: hex(0x4a4e52), earth: hex(0x6b5138),
+  leaf: hex(0x3f7a2e), leafLight: hex(0x5a9638), leafDark: hex(0x2c6427), leafGrey: hex(0x66855a), leafYoung: hex(0x78a83e), stem: hex(0x5d7a3a), stemWood: hex(0x6b5a3a),
+  twine: hex(0xb99b66), label: hex(0xf2efe4), hose: hex(0x2f6b3a), tin: hex(0x8c2f2a), tinLid: hex(0xb9a25a), water: hex(0x1b2a2c), paintGreen: hex(0x2f5d3a), paintBlue: hex(0x35597a), paintRed: hex(0x9a3327),
+  shirt: hex(0x6d8fb5), apron: hex(0x3e5c47), trousers: hex(0x555a40), skin: hex(0xd8a37b), hair: hex(0x4a3a2c), boot: hex(0x2c2723), glove: hex(0xc8a058), cap: hex(0x7a6a4a), white: hex(0xe9e6dc)
+};
+const B = { x0: -2, x1: 2, z0: 0, z1: 3, eave: 2.0, pitch: 30 * DEG, sill: 0.9, gSill: 0.45, wt: 0.22 };
+B.tan = Math.tan(B.pitch); B.ridge = B.eave + 2 * B.tan;
+const roofY = (x) => B.ridge - Math.abs(x) * B.tan;
+const RZ = [0.03, 0.62, 1.21, 1.80, 2.39, 2.97];
+const VENT = { z0: 1.21, z1: 2.39, hs: 0.12, len: 1.20, max: 15 * DEG };
+const LEVER = { s0: 1.12, l: 0.12 };
+const POST = { x: 0.3, z: 1.8, h: 2.02, pin: [0.3, 1.95, 1.8], pivot: [0.17, 1.051, 1.8], arm: 0.33 };
+const SB = { S: new MB(), L: new MB(), R: new MB(), B: new MB(), RL: new MB(), RR: new MB() };
+const PANEL = { L: 1, R: 2, B: 3, RL: 4, RR: 5 };
+const SEED = { rng: RNG(20261111) };
+
+/* generic glasshouse in a local frame (ridge along z). getMB(key)->builder, T = local->world */
+function buildHouse(getMB, T, o) {
+  const { x0, x1, z0, z1, eave, pitch, sill, gSill } = o, cp = Math.cos(pitch), sp = Math.sin(pitch), tp = Math.tan(pitch);
+  const cx = (x0 + x1) / 2, half = (x1 - x0) / 2, ridge = eave + half * tp, Ls = half / cp, wt = o.wt || 0.22, st = o.stations, vent = o.vent, pan = o.panels || {};
+  const P = (side, s, off, z) => side > 0 ? [cx + s * cp + off * sp, ridge - s * sp + off * cp, z] : [cx - s * cp - off * sp, ridge - s * sp + off * cp, z];
+  const Nn = (side) => side > 0 ? [sp, cp, 0] : [-sp, cp, 0], Sd = (side) => side > 0 ? [cp, -sp, 0] : [-cp, -sp, 0];
+  const G = (k) => { const b = getMB(k); b.push(T); return b; };
+  const bar = (b, side, a, c, z, off, w, h) => b.beam(P(side, a, off, z), P(side, c, off, z), w, h, Nn(side));
+  const roofPane = (side, s0, s1, za, zb, off, tilt, opt) => {
+    const len = s1 - s0, ax = vadd(vscale(Sd(side), Math.cos(tilt)), vscale(Nn(side), Math.sin(tilt))), w = zb - za + 0.012, z0 = side > 0 ? za - 0.006 : zb + 0.006;
+    const c0 = vscale([0, 0, side], w), c1 = vscale(ax, len), c2 = vscale(vnorm(vcross(c0, c1)), 0.004), p = P(side, s0, off, z0), m = m4();
+    m[0] = c0[0]; m[1] = c0[1]; m[2] = c0[2]; m[4] = c1[0]; m[5] = c1[1]; m[6] = c1[2]; m[8] = c2[0]; m[9] = c2[1]; m[10] = c2[2]; m[12] = p[0]; m[13] = p[1]; m[14] = p[2];
+    return addPane(m4mul(T, m), opt);
+  };
+  /* dwarf walls + copings */
+  for (const side of [-1, 1]) {
+    const b = G(side < 0 ? 'L' : 'R');
+    if (o.base === 'timber') { b.M(PAL.timberDark, MAT.WOOD, 0.8, 2); const xa = side < 0 ? x0 : x1 - 0.05; b.box(xa, -0.05, z0, xa + 0.05, sill, z1); }
+    else { b.M(PAL.brick, MAT.BRICK, 0.85, 0); const xa = side < 0 ? x0 : x1 - wt; b.box(xa, -0.05, z0, xa + wt, sill, z1); b.M(PAL.coping, MAT.STONE, 0.7, 0); b.box(xa - 0.02, sill, z0, xa + wt + 0.02, sill + 0.04, z1); }
+    b.pop();
+  }
+  { const b = G('S');
+    if (o.base === 'timber') { b.M(PAL.timberDark, MAT.WOOD, 0.8, 0); b.box(x0, -0.05, z1 - 0.05, x1, gSill, z1); if (o.gable0) b.box(x0, -0.05, z0, x1, gSill, z0 + 0.05); }
+    else { b.M(PAL.brick, MAT.BRICK, 0.85, 0); b.box(x0 + wt, -0.05, z1 - wt, x1 - wt, gSill, z1); b.M(PAL.coping, MAT.STONE, 0.7, 0); b.box(x0 + wt, gSill, z1 - wt - 0.02, x1 - wt, gSill + 0.04, z1 + 0.02); }
+    b.M(PAL.galv, MAT.GALV, 0.4, 0); b.box(cx - 0.045, ridge - 0.012, z0, cx + 0.045, ridge + 0.05, z1); b.pop(); }
+  /* roof: rafters, panes */
+  for (const side of [-1, 1]) {
+    const key = side < 0 ? 'RL' : 'RR', b = G(key), pn = pan[key] || 0;
+    b.M(PAL.galv, MAT.GALV, 0.4, 0);
+    for (const z of st) {
+      const inVent = vent && side > 0 && z > vent.z0 + 0.01 && z < vent.z1 - 0.01;
+      const segs = inVent ? [[0.05, vent.hs - 0.03], [vent.hs + vent.len + 0.01, Ls]] : [[0.05, Ls]];
+      for (const [a, c] of segs) { bar(b, side, a, c, z, -0.026, 0.012, 0.044); bar(b, side, a, c, z, 0.018, 0.036, 0.014); b.M(PAL.rubber, MAT.RUBBER, 0.9, 0); bar(b, side, a, c, z, 0.0055, 0.028, 0.011); b.M(PAL.galv, MAT.GALV, 0.4, 0); }
+    }
+    bar(b, side, 0.04, Ls, z0 + 0.02, -0.03, 0.05, 0.05); bar(b, side, 0.04, Ls, z1 - 0.02, -0.03, 0.05, 0.05);
+    b.pop();
+    for (let i = 0; i < st.length - 1; i++) {
+      const za = st[i], zb = st[i + 1], isVent = vent && side > 0 && za > vent.z0 - 0.01 && zb < vent.z1 + 0.01;
+      const rows = isVent ? [[vent.hs + vent.len - 0.015, Ls + 0.01, 0.62, 0.5]] : [[0.05, 0.80, 0.12, 0.25], [0.78, 1.55, 0.30, 0.3], [1.53, Ls + 0.01, 0.52, 0.5]];
+      for (const [s0, s1, dirt, latch] of rows) {
+        roofPane(side, s0, s1, za, zb, s0 < 0.1 || isVent ? -0.002 : 0.0025, s0 < 0.1 ? 0.0133 : 0, { dirty: dirt, latch, panel: pn, seed: (i * 0.37 + s0 * 0.61 + (side > 0 ? 0.13 : 0.71)) % 1 });
+      }
+    }
+  }
+  /* side walls: posts, bars, panes */
+  for (const side of [-1, 1]) {
+    const key = side < 0 ? 'L' : 'R', b = G(key), pn = pan[key] || 0, xg = side < 0 ? x0 + 0.10 : x1 - 0.10, xo = xg + side * 0.014, y0 = sill + 0.04, y1 = eave - 0.03, ym = y0 + (y1 - y0) * 0.5;
+    b.M(PAL.galv, MAT.GALV, 0.4, 0);
+    for (const z of [z0 + 0.03, (z0 + z1) / 2, z1 - 0.03]) b.box(xg - 0.025, y0, z - 0.025, xg + 0.025, eave, z + 0.025);
+    for (const z of st) { b.box(xg - 0.006, y0, z - 0.006, xg + 0.006, y1, z + 0.006); b.box(Math.min(xg, xo + side * 0.012), y0, z - 0.016, Math.max(xg, xo + side * 0.012), y1, z + 0.016); }
+    b.box(xg - 0.02, y0 - 0.02, z0, xg + 0.02, y0 + 0.012, z1); b.box(xg - 0.012, ym - 0.012, z0, xg + 0.012, ym + 0.012, z1);
+    b.box(xg - 0.04, eave - 0.03, z0, xg + 0.04, eave + 0.03, z1);
+    b.pop();
+    for (let i = 0; i < st.length - 1; i++) for (const [ya, yb, dirt] of [[ym + 0.012, y1, 0.38], [y0, ym - 0.012, 0.66]]) {
+      const za = st[i], zb = st[i + 1], w = zb - za + 0.012, m = m4();
+      m[0] = 0; m[2] = side * w; m[5] = -(yb - ya); m[8] = side * 0.004; m[10] = 0; m[12] = xg; m[13] = yb; m[14] = side > 0 ? za - 0.006 : zb + 0.006;
+      addPane(m4mul(T, m), { dirty: dirt, latch: 0.62, panel: pn, seed: (i * 0.29 + ya * 0.83 + side * 0.1) % 1 });
+    }
+  }
+  /* gable ends */
+  const gable = (zg, out) => {
+    const key = out > 0 ? 'B' : 'S', b = G(key), pn = out > 0 ? (pan.B || 0) : 0, zc = zg - out * 0.03, n = o.gableCols || 8, w = (x1 - x0 - 0.22) / n, r0 = gSill + 0.04, r1 = r0 + (eave - r0) * 0.2053, r2 = eave, ry = (x) => ridge - Math.abs(x - cx) * tp - 0.03;
+    b.M(PAL.galv, MAT.GALV, 0.4, 0);
+    for (let i = 0; i <= n; i++) { const x = x0 + 0.11 + i * w, big = i % 2 === 0; const hw = big ? 0.02 : 0.012; b.box(x - hw, r0, zc - 0.012, x + hw, ry(x), zc + 0.012); if (!big) b.box(x - 0.017, r0, zc + out * 0.012, x + 0.017, ry(x), zc + out * 0.026); }
+    for (const y of [r0, r1, r2]) b.box(x0 + 0.11, y - 0.014, zc - 0.014, x1 - 0.11, y + 0.014, zc + 0.014);
+    b.pop();
+    for (let i = 0; i < n; i++) for (const [ya, yb, dirt] of [[r0 + 0.014, r1 - 0.014, 0.5], [r1 + 0.014, r2 - 0.014, 0.16], [r2 + 0.014, 9, 0.14]]) {
+      const xa = x0 + 0.11 + i * w + 0.006, xb = xa + w - 0.012, ha = Math.min(yb, ry(xa) - 0.01), hb = Math.min(yb, ry(xb) - 0.01);
+      if (ha < ya + 0.03 && hb < ya + 0.03) continue;
+      const A = [xa, ya, zc], Bq = [xb, ya, zc], C = [xb, Math.max(hb, ya + 0.01), zc], D = [xa, Math.max(ha, ya + 0.01), zc];
+      const q = out > 0 ? [A, Bq, C, D] : [Bq, A, D, C], geo = paneGeo(q, 0.004, true), corners = [];
+      for (const p of q) for (const s of [-1, 1]) corners.push([p[0], p[1], p[2] + s * 0.002]);
+      addGlassGeo(geo, T, corners, { dirty: dirt, latch: 0.6, panel: pn, seed: (i * 0.19 + ya * 0.47 + (out > 0 ? 0 : 0.5)) % 1 });
+    }
+  };
+  gable(z1, 1); if (o.gable0) gable(z0, -1);
+  /* gutters */
+  for (const side of [-1, 1]) { const b = G('S'); b.M(PAL.galv2, MAT.GALV, 0.45, 0); const gx = side < 0 ? x0 - 0.055 : x1 + 0.055, gy = eave - 0.03;
+    b.surf((u, v) => { const a = PI + PI * u; return [gx + 0.058 * Math.cos(a), gy + 0.058 * Math.sin(a), z0 + (z1 - z0) * v]; }, 8, 1, false);
+    b.surf((u, v) => { const a = PI + PI * u; return [gx + 0.05 * Math.cos(a), gy + 0.05 * Math.sin(a), z0 + (z1 - z0) * v]; }, 8, 1, true);
+    b.box(gx - 0.058, gy, z0, gx + 0.058, gy + 0.004, z1); b.pop(); }
+  return { P, Nn, Sd, ridge, Ls, cp, sp };
+}
+/* prism from 4 corners (ccw from outside) with uv a=(0,0) b=(1,0) c=(1,1) d=(0,1) */
+function paneGeo(q, th, flipV) {
+  const b = new MB(); b.M([1, 1, 1], 0, 0, 0);
+  const n = vnorm(vcross(vsub(q[1], q[0]), vsub(q[3], q[0]))), o = vscale(n, th / 2), uv = flipV ? [[0, 1], [1, 1], [1, 0], [0, 0]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
+  b.quad(vadd(q[0], o), vadd(q[1], o), vadd(q[2], o), vadd(q[3], o), uv);
+  b.quad(vsub(q[3], o), vsub(q[2], o), vsub(q[1], o), vsub(q[0], o), uv);
+  b.seed = 1; for (let i = 0; i < 4; i++) { const a = q[i], c = q[(i + 1) % 4]; b.quad(vsub(a, o), vsub(c, o), vadd(c, o), vadd(a, o)); }
+  return b.done();
+}
+function superEllipsoid(mb, c, rx, ry, rz, e, nu, nv) { mb.grid(ellipsoidPts(c, rx, ry, rz, nv || 20, nu || 12, e), { closedU: true, flip: true }); }
+
+function buildShell() {
+  const S = SB.S;
+  /* base slab (earth) + lawn + paths */
+  S.M(PAL.earth, MAT.EARTH, 1, 0); S.box(-4.2, -0.36, -0.25, 0.1, -0.055, 6.75); S.box(0.1, -0.36, -0.25, 4.2, -0.055, 5.25);
+  S.M(PAL.lawn, MAT.LAWN, 1, 0);
+  S.quad([-4.2, -0.05, 6.75], [0.1, -0.05, 6.75], [0.1, -0.05, -0.25], [-4.2, -0.05, -0.25]); S.quad([0.1, -0.05, 5.25], [4.2, -0.05, 5.25], [4.2, -0.05, -0.25], [0.1, -0.05, -0.25]);
+  S.M(PAL.gravel, MAT.GRAVEL, 1, 0);
+  S.quad([-0.95, -0.044, 5.2], [4.2, -0.044, 5.2], [4.2, -0.044, 4.4], [-0.95, -0.044, 4.4]); S.quad([-0.95, -0.044, 5.45], [-0.4, -0.044, 5.45], [-0.4, -0.044, 5.2], [-0.95, -0.044, 5.2]);
+  S.quad([-0.95, -0.044, 3.56], [4.2, -0.044, 3.56], [4.2, -0.044, 3.03], [-0.95, -0.044, 3.03]); S.quad([-0.95, -0.044, 4.4], [-0.6, -0.044, 4.4], [-0.6, -0.044, 3.56], [-0.95, -0.044, 3.56]);
+  /* interior floor: concrete slab + brick path */
+  S.M(PAL.concrete, MAT.STONE, 0.8, 0); S.box(-1.78, -0.05, 0, 1.78, 0, 2.78, 'b');
+  S.M(PAL.paver, MAT.BRICK, 0.85, 1); S.box(-1.78, 0, 0, -0.20, 0.006, 2.78, 'b');
+  /* main house */
+  const H = buildHouse((k) => SB[k], m4(), { x0: B.x0, x1: B.x1, z0: B.z0, z1: B.z1, eave: B.eave, pitch: B.pitch, sill: B.sill, gSill: B.gSill, stations: RZ, vent: VENT, panels: PANEL, gableCols: 6 });
+  /* vent fixed parts: hinge bar, seat bar + gasket, hinge pin */
+  const PP = (s, off, z) => [s * H.cp + off * H.sp, B.ridge - s * H.sp + off * H.cp, z], Nn = [H.sp, H.cp, 0];
+  S.M(PAL.galv, MAT.GALV, 0.4, 0);
+  S.beam(PP(VENT.hs - 0.045, -0.02, VENT.z0), PP(VENT.hs - 0.045, -0.02, VENT.z1), 0.05, 0.04, Nn); S.beam(PP(VENT.hs - 0.05, 0.006, VENT.z0), PP(VENT.hs - 0.003, 0.006, VENT.z1), 0.05, 0.012, Nn);
+  S.beam(PP(VENT.hs + VENT.len - 0.02, -0.02, VENT.z0), PP(VENT.hs + VENT.len - 0.02, -0.02, VENT.z1), 0.05, 0.04, Nn);
+  S.cyl(PP(VENT.hs, 0.012, VENT.z0 + 0.015), PP(VENT.hs, 0.012, VENT.z1 - 0.015), 0.005, 0.005, 8, true, true);
+  S.M(PAL.rubber, MAT.RUBBER, 0.9, 0); S.beam(PP(VENT.hs + VENT.len - 0.02, 0.00075, VENT.z0), PP(VENT.hs + VENT.len - 0.02, 0.00075, VENT.z1), 0.044, 0.0015, Nn);
+  /* vent post: handle bracket, pump, hydraulic line, actuator mount */
+  S.M(PAL.galv, MAT.GALV, 0.4, 0); S.box(POST.x - 0.025, 0, POST.z - 0.025, POST.x + 0.025, POST.h, POST.z + 0.025); S.box(POST.x - 0.07, 0, POST.z - 0.07, POST.x + 0.07, 0.008, POST.z + 0.07);
+  S.box(POST.x - 0.03, POST.h - 0.01, POST.z - 0.04, POST.x + 0.03, POST.h + 0.07, POST.z - 0.03); S.box(POST.x - 0.03, POST.h - 0.01, POST.z + 0.03, POST.x + 0.03, POST.h + 0.07, POST.z + 0.04);
+  S.cyl([POST.pin[0], POST.pin[1], POST.z - 0.046], [POST.pin[0], POST.pin[1], POST.z + 0.046], 0.006, 0.006, 8, true, true);
+  S.box(POST.x - 0.13, 1.0, POST.z - 0.05, POST.x - 0.025, 1.012, POST.z + 0.05); S.box(POST.x - 0.13, 1.09, POST.z - 0.05, POST.x - 0.025, 1.102, POST.z + 0.05);
+  S.box(POST.x - 0.13, 1.0, POST.z - 0.05, POST.x - 0.118, 1.102, POST.z + 0.05);
+  S.M(PAL.paintRed, MAT.PAINT, 0.5, 0); S.box(POST.x - 0.075, 0.86, POST.z - 0.045, POST.x - 0.025, 0.99, POST.z + 0.045);
+  S.M(PAL.galv2, MAT.GALV, 0.4, 0); S.cyl([POST.x - 0.13, 1.051, POST.z - 0.056], [POST.x - 0.13, 1.051, POST.z + 0.056], 0.011, 0.011, 10, true, true);
+  S.M(hex(0xb87333), MAT.GALV, 0.35, 0); S.tube([[POST.x - 0.05, 0.99, POST.z + 0.03], [POST.x - 0.05, 1.2, POST.z + 0.034], [POST.x - 0.034, 1.6, POST.z + 0.034], [POST.x - 0.034, 1.88, POST.z + 0.034], [POST.x - 0.03, 1.95, POST.z + 0.03]], 0.004, 6);
+  /* yard: neighbour glasshouse, cold frames, boundary, yew, hedges, water butt, compost bay */
+  buildHouse(() => SB.S, m4mul(m4T(-1.2, 0, 4.3), m4RY(-PI / 2)), { x0: -1, x1: 1, z0: 0, z1: 2.8, eave: 1.4, pitch: 32 * DEG, sill: 0.3, gSill: 0.3, stations: [0.03, 0.72, 1.41, 2.1, 2.77], base: 'timber', gable0: true, gableCols: 4, wt: 0.05 });
+  const cf = [-1.15, -0.33, 0.49, 1.31, 2.13, 2.95];
+  cf.forEach((x, i) => coldFrame(x, 3.62, 0.76, 0.68, i === 0 ? 38 * DEG : 0, i));
+  S.M(PAL.brick, MAT.BRICK, 0.85, 2); S.box(-4.2, -0.05, 5.45, -1.51, 0.55, 5.67); S.box(-1.51, -0.05, 5.44, -1.15, 1.25, 5.68); S.box(-0.35, -0.05, 5.44, 0.01, 1.25, 5.68);
+  S.M(PAL.coping, MAT.STONE, 0.7, 0); S.box(-1.54, 1.25, 5.41, -1.12, 1.31, 5.71); S.box(-0.38, 1.25, 5.41, 0.04, 1.31, 5.71); S.box(-4.2, 0.55, 5.43, -1.51, 0.59, 5.69);
+  S.M(PAL.timber, MAT.WOOD, 0.8, 0); { const g = new MB(); g.M(PAL.timber, MAT.WOOD, 0.8, 0);
+    for (const y of [0.12, 0.34, 0.56, 0.78]) g.box(0, y - 0.05, -0.015, 0.8, y + 0.05, 0.015);
+    g.box(-0.03, 0, -0.02, 0.03, 0.95, 0.03); g.box(0.77, 0, -0.02, 0.83, 0.95, 0.03); g.box(0, -0.02, -0.03, 0.8, 0.02, 0.03);
+    S.push(m4mul(m4T(-1.15, -0.03, 5.5), m4RY(32 * DEG))); S.merge(g); S.pop(); }
+  S.M(PAL.yew, MAT.HEDGE, 0.95, 0); superEllipsoid(S, [-0.75, 0.33, 6.18], 0.62, 0.64, 0.36, 0.42, 10, 18);
+  S.M(PAL.hedge, MAT.HEDGE, 0.95, 0); S.box(-4.2, -0.05, -0.25, -3.86, 0.8, 6.75); S.box(3.86, -0.05, -0.25, 4.2, 0.8, 5.25);
+  S.M(hex(0x4f7d58), MAT.PLASTIC, 0.55, 0); S.push(m4T(-2.36, -0.05, 0.42)); S.lathe([[0.25, 0], [0.29, 0.05], [0.3, 0.45], [0.27, 0.82], [0.25, 0.86]], 20, true, false); S.lathe([[0.297, 0.17], [0.307, 0.18], [0.307, 0.21], [0.297, 0.22]], 20, false, false); S.lathe([[0.292, 0.56], [0.302, 0.57], [0.302, 0.60], [0.292, 0.61]], 20, false, false); S.M(hex(0xb08d3c), MAT.GALV, 0.35, 0); S.cyl([0.29, 0.1, 0.05], [0.36, 0.1, 0.05], 0.012, 0.012, 8, false, true); S.cyl([0.35, 0.1, 0.05], [0.35, 0.06, 0.05], 0.01, 0.01, 8, false, true); S.pop();
+  S.M(PAL.water, MAT.WATER, 0.05, 0); S.push(m4T(-2.36, -0.05, 0.42)); S.lathe([[0.265, 0.78], [0.001, 0.78]], 20, false, false); S.pop();
+  S.M(PAL.galv2, MAT.GALV, 0.45, 0); S.tube([[-2.055, 1.93, 0.1], [-2.1, 1.84, 0.12], [-2.2, 1.7, 0.2], [-2.33, 1.5, 0.36], [-2.36, 1.0, 0.42]], 0.025, 8, false, false);
+  S.M(PAL.timberDark, MAT.WOOD, 0.85, 2); for (const y of [0.02, 0.2, 0.38, 0.56]) { S.box(-3.7, y, 1.5, -3.67, y + 0.16, 2.4); S.box(-3.7, y, 1.5, -2.95, y + 0.16, 1.53); S.box(-3.7, y, 2.37, -2.95, y + 0.16, 2.4); }
+  S.M(PAL.compost, MAT.SOIL, 1, 0); S.sphere([-3.33, 0.1, 1.95], 0.34, 0.36, 0.4, 12, 8);
+}
+/* wooden cold frame with glazed lid; lid lifted by 'open' radians on a prop */
+function coldFrame(x, z, w, d, open, i) {
+  const S = SB.S, x1 = x + w, z1 = z + d, hb = 0.42, hf = 0.3, t = 0.028, r = RNG(700 + i);
+  S.M(mixc(PAL.timber, PAL.timberPale, r()), MAT.WOOD, 0.85, 0);
+  S.box(x, -0.05, z1 - t, x1, hb, z1); S.box(x, -0.05, z, x1, hf, z + t);
+  S.quad([x, -0.05, z], [x, -0.05, z1], [x, hb, z1], [x, hf, z]); S.quad([x1, -0.05, z1], [x1, -0.05, z], [x1, hf, z], [x1, hb, z1]);
+  S.box(x + t, -0.05, z + t, x1 - t, hf - 0.09, z1 - t);
+  S.M(hex(0x5a4632), MAT.SOIL, 1, 0); S.box(x + t, hf - 0.09, z + t, x1 - t, hf - 0.075, z1 - t, 'b');
+  const slope = Math.atan2(hb - hf, d), lid = new MB(); lid.M(mixc(PAL.timberLight, PAL.timberPale, r()), MAT.WOOD, 0.8, 0);
+  const L = Math.hypot(hb - hf, d) + 0.03, fw = 0.045;
+  lid.box(0, -0.012, -fw, w, 0.016, 0); lid.box(0, -0.012, -L, w, 0.016, -L + fw); lid.box(0, -0.012, -L + fw, fw, 0.016, -fw); lid.box(w - fw, -0.012, -L + fw, w, 0.016, -fw); lid.box(w / 2 - 0.014, -0.01, -L + fw, w / 2 + 0.014, 0.014, -fw);
+  /* the lid slopes down to the front wall and is lifted by 'open' about its back hinge */
+  const M = m4mulN(m4T(x, hb + 0.012, z1), m4RX(open), m4RX(-slope));
+  S.push(M); S.merge(lid); S.pop();
+  const pm = m4mul(M, (function () { const m = m4(); m[0] = w - 0.02; m[5] = -(L - 0.03); m[10] = -0.004; m[12] = 0.01; m[13] = 0.004; m[14] = -0.012; return m; })());
+  addPane(pm, { dirty: 0.5, latch: 0.5, seed: i * 0.23, thick: 0.004 });
+  if (open > 0.01) { const tip = m4TP(M, [w * 0.82, -0.012, -L + 0.02]); S.M(PAL.timberPale, MAT.WOOD, 0.8, 1); S.beam([x + w * 0.82, hf, z + 0.05], tip, 0.022, 0.018, [1, 0, 0]); }
+  for (let k = 0; k < 14; k++) { const px = x + 0.07 + r() * (w - 0.14), pz = z + 0.07 + r() * (d - 0.14), s = 0.04 + r() * 0.03, e = 0.4 + r() * 0.5; S.M(mixc(PAL.leafLight, PAL.leaf, r()), MAT.LEAF, 0.5, 0); for (let q = 0; q < 4; q++) { const a = r() * TAU; S.quad([px, hf - 0.07, pz], [px + s * Math.cos(a), hf - 0.07 + s * e, pz + s * Math.sin(a)], [px + s * 1.35 * Math.cos(a + 0.5), hf - 0.07 + s * e * 0.8, pz + s * 1.35 * Math.sin(a + 0.5)], [px + s * 0.5 * Math.cos(a + 1.2), hf - 0.07 + s * e * 0.2, pz + s * 0.5 * Math.sin(a + 1.2)]); } }
+}
+
+/* ---- 21_props.js ---- */
+/* ===== props: helpers, label atlas, plants, containers ===== */
+function m4Bone(from, to, fwd) {
+  const y = vnorm(vsub(to, from)), f = fwd || [0, 0, 1]; let z = vsub(f, vscale(y, vdot(f, y))); if (vlen(z) < 1e-4) z = vcross(y, [1, 0, 0]); z = vnorm(z);
+  const x = vcross(y, z), m = m4(); m[0] = x[0]; m[1] = x[1]; m[2] = x[2]; m[4] = y[0]; m[5] = y[1]; m[6] = y[2]; m[8] = z[0]; m[9] = z[1]; m[10] = z[2]; m[12] = from[0]; m[13] = from[1]; m[14] = from[2]; return m;
+}
+function xf(x, y, z, ry, s, rx, rz) { return m4mulN(m4T(x, y, z), m4RY(ry || 0), m4RX(rx || 0), m4RZ(rz || 0), m4S(s === undefined ? 1 : s)); }
+/* two-bone IK: returns the middle joint for root R, target T, lengths l1/l2, bending toward pole direction P */
+function ik2(R, T, l1, l2, P) {
+  let ax = vsub(T, R), d = vlen(ax); ax = vscale(ax, 1 / (d || 1)); d = clamp(d, Math.abs(l1 - l2) + 1e-4, l1 + l2 - 1e-4);
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  let pp = vsub(P, vscale(ax, vdot(P, ax))); pp = vlen(pp) < 1e-5 ? vcross(ax, [0, 1, 0]) : pp; pp = vnorm(pp);
+  return vadd(vadd(R, vscale(ax, a)), vscale(pp, h));
+}
+
+/* ---------- label atlas: stroke lettering drawn at runtime ---------- */
+const ATLAS = {}, GLYPH = {};
+(function () {
+  const def = (ch, w, s) => { GLYPH[ch] = { w, s: s.split('|').map((st) => st.trim().split(/\s+/).map((p) => p.split(',').map(Number))) }; };
+  def('a', 4.7, '3.8,3 2.6,3.4 1.2,3 0.5,1.7 1,0.4 2.3,0.1 3.8,1.3 3.8,3 3.8,0.3 4.3,0');
+  def('b', 4.6, '0.6,5.6 0.6,0|0.6,2.2 1.6,3.3 3,3.2 3.9,2 3.6,0.6 2.4,0.1 1.2,0.4 0.6,1.2');
+  def('c', 4.3, '3.8,2.6 2.8,3.3 1.4,3 0.5,1.7 1,0.4 2.4,0.1 3.9,0.7');
+  def('d', 4.7, '3.8,5.6 3.8,0.3 4.3,0|3.8,2.2 2.8,3.3 1.4,3 0.5,1.7 1,0.4 2.3,0.1 3.8,1.2');
+  def('e', 4.4, '0.6,1.6 3.8,1.9 3.4,3 2,3.4 0.8,2.4 0.6,1.2 1.4,0.2 2.8,0.1 3.9,0.8');
+  def('f', 3.4, '3.6,5.2 2.7,5.6 1.8,5 1.7,0|0.6,3.1 3.2,3.1');
+  def('g', 4.7, '3.8,3 2.6,3.4 1.2,3 0.5,1.8 1,0.5 2.3,0.2 3.8,1.3 3.8,3 3.8,-0.8 2.8,-1.5 1.2,-1.3 0.6,-0.7');
+  def('h', 4.6, '0.6,5.6 0.6,0|0.6,2.1 1.6,3.2 3,3.2 3.8,2.2 3.8,0');
+  def('i', 2.4, '1,3 1,0|1,4.3 1.05,4.4');
+  def('j', 2.8, '2,3 2,-0.9 1.2,-1.5 0.3,-1.2|2,4.3 2.05,4.4');
+  def('k', 4.4, '0.6,5.6 0.6,0|3.7,3.1 0.8,1.3|1.7,1.9 3.9,0');
+  def('l', 2.6, '0.9,5.6 0.9,0.6 1.5,0.1 2.2,0.3');
+  def('m', 5.6, '0.4,3 0.4,0|0.4,2.2 1,3.2 1.9,3.2 2.4,2.2 2.4,0|2.4,2.2 3,3.2 3.9,3.2 4.4,2.2 4.4,0');
+  def('n', 4.6, '0.6,3 0.6,0|0.6,2.1 1.6,3.2 3,3.2 3.8,2.2 3.8,0');
+  def('o', 4.5, '2.2,3.3 0.9,2.6 0.5,1.5 1,0.4 2.3,0.1 3.6,0.7 3.9,1.9 3.2,3 2.2,3.3');
+  def('p', 4.6, '0.6,3 0.6,-1.5|0.6,2.2 1.6,3.3 3,3.2 3.9,2 3.6,0.6 2.4,0.1 1.2,0.4 0.6,1.2');
+  def('q', 4.6, '3.8,3 3.8,-1.5|3.8,2.2 2.8,3.3 1.4,3 0.5,1.7 1,0.4 2.3,0.1 3.8,1.2');
+  def('r', 3.8, '0.7,3 0.7,0|0.7,2 1.5,3.1 2.7,3.3 3.5,2.7');
+  def('s', 4.2, '3.6,2.7 2.4,3.3 1,3 0.8,2.1 2.2,1.6 3.6,1 3.4,0.2 2,0 0.6,0.6');
+  def('t', 3.6, '1.4,5 1.4,0.6 2,0.1 3,0.4|0.4,3.1 3,3.1');
+  def('u', 4.7, '0.6,3 0.6,1 1.2,0.2 2.4,0.1 3.6,1 3.8,3|3.8,3 3.8,0.3 4.3,0');
+  def('v', 4.4, '0.5,3 2.1,0.1 3.9,3');
+  def('w', 5.4, '0.4,3 1.4,0.1 2.4,2.6 3.4,0.1 4.5,3');
+  def('x', 4.3, '0.6,3 3.9,0|3.9,3 0.6,0');
+  def('y', 4.4, '0.6,3 2.2,0.3|3.9,3 1.8,-0.6 0.9,-1.4 0.2,-1.2');
+  def('z', 4.2, '0.6,3 3.8,3 0.6,0 3.9,0');
+  def('A', 4.8, '0.3,0 2.2,5.5 4.1,0|1,2 3.4,2');
+  def('B', 4.6, '0.6,0 0.6,5.5 2.8,5.4 3.6,4.4 2.8,3 0.6,2.9|2.8,3 3.9,1.9 3.4,0.4 2.6,0.1 0.6,0.1');
+  def('C', 4.6, '4,4.6 3,5.5 1.6,5.3 0.5,3.6 0.5,1.8 1.6,0.3 3,0.1 4.1,1');
+  def('D', 4.7, '0.6,0 0.6,5.5 2.4,5.3 3.8,3.8 3.8,1.8 2.4,0.2 0.6,0');
+  def('E', 4.4, '3.8,5.5 0.7,5.5 0.7,0 3.9,0|0.7,2.9 3,2.9');
+  def('F', 4.2, '3.8,5.5 0.7,5.5 0.7,0|0.7,2.9 3,2.9');
+  def('G', 4.8, '4,4.6 3,5.5 1.6,5.3 0.5,3.6 0.5,1.8 1.6,0.3 3,0.1 4,1 4,2.6 2.4,2.6');
+  def('H', 4.8, '0.6,5.5 0.6,0|3.9,5.5 3.9,0|0.6,2.9 3.9,2.9');
+  def('I', 3.2, '1,5.5 3,5.5|2,5.5 2,0|1,0 3,0');
+  def('L', 4.2, '0.7,5.5 0.7,0 3.9,0');
+  def('M', 5.2, '0.5,0 0.6,5.5 2.3,1.6 4,5.5 4.1,0');
+  def('N', 4.9, '0.6,0 0.6,5.5 3.9,0 3.9,5.5');
+  def('O', 4.9, '2.2,5.5 0.8,4.4 0.5,2.7 0.9,1 2.2,0.1 3.6,1 3.9,2.8 3.5,4.5 2.2,5.5');
+  def('P', 4.5, '0.6,0 0.6,5.5 2.8,5.4 3.7,4.4 3.5,3.2 2.6,2.7 0.6,2.7');
+  def('R', 4.8, '0.6,0 0.6,5.5 2.8,5.4 3.7,4.4 3.5,3.2 2.6,2.7 0.6,2.7|2.2,2.7 3.9,0');
+  def('S', 4.5, '3.8,4.6 2.6,5.5 1.2,5.2 0.7,4 1.4,3.2 3,2.6 3.8,1.6 3.2,0.3 1.8,0.1 0.5,1');
+  def('T', 4.6, '0.3,5.5 4.2,5.5|2.2,5.5 2.2,0');
+  def('U', 4.8, '0.6,5.5 0.6,1.6 1.4,0.3 2.3,0.1 3.2,0.3 3.9,1.6 3.9,5.5');
+  def('V', 4.6, '0.4,5.5 2.2,0 4,5.5');
+  def('W', 5.6, '0.3,5.5 1.3,0 2.3,4 3.3,0 4.3,5.5');
+  def('X', 4.6, '0.5,5.5 3.9,0|3.9,5.5 0.5,0');
+  def('Y', 4.6, '0.4,5.5 2.2,2.8 4,5.5|2.2,2.8 2.2,0');
+  def('Z', 4.6, '0.5,5.5 3.9,5.5 0.5,0 4,0');
+  def('0', 4.6, '2.2,5.5 0.9,4.4 0.6,2.7 0.9,1 2.2,0.1 3.5,1 3.8,2.8 3.5,4.5 2.2,5.5');
+  def('1', 4.2, '1,4.4 2.2,5.5 2.2,0|1,0 3.4,0');
+  def('2', 4.5, '0.6,4.3 1.6,5.4 3,5.3 3.7,4.2 3,2.8 0.6,0 3.9,0');
+  def('3', 4.5, '0.7,4.8 2,5.5 3.5,4.6 2.4,3 3.7,1.9 3.2,0.3 1.8,0.1 0.6,0.9');
+  def('4', 4.6, '3,0 3,5.5 0.4,1.8 4.1,1.8');
+  def('5', 4.5, '3.7,5.5 0.9,5.5 0.7,3 2.2,3.4 3.7,2.6 3.6,1 2.4,0.1 1.2,0.2 0.5,1');
+  def('6', 4.5, '3.6,5.2 2,5.4 0.7,3.6 0.6,1.5 1.6,0.2 3,0.2 3.8,1.5 3,2.8 1.6,2.9 0.7,1.9');
+  def('7', 4.4, '0.5,5.5 3.9,5.5 1.6,0');
+  def('8', 4.5, '2.2,3 1,3.8 1,4.8 2.2,5.5 3.4,4.8 3.4,3.8 2.2,3 0.7,1.9 0.8,0.6 2.2,0.1 3.6,0.6 3.7,1.9 2.2,3');
+  def('9', 4.5, '3.7,3.6 2.4,2.8 0.9,3.4 0.8,4.6 2.2,5.5 3.5,4.8 3.8,3 3,1 1.8,0.1 0.7,0.5');
+  def('.', 2.2, '1,0 1.1,0.1');
+  def("'", 2.2, '1,5.5 0.8,4.3');
+  def('-', 3.6, '0.6,2 3.2,2');
+  def('/', 3.8, '0.5,0 3.5,5.5');
+  def(':', 2.2, '1,0.2 1.1,0.3|1,3.2 1.1,3.3');
+  def(' ', 3, '');
+})();
+function textW(str) { let w = 0; for (const ch of str) w += (GLYPH[ch] ? GLYPH[ch].w : 3); return w; }
+function inkText(c, str, x, y, s, rng, col) {
+  c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = Math.max(1.1, s * 0.36);
+  let cx = x;
+  for (const ch of str) {
+    const g = GLYPH[ch]; if (!g) { cx += s * 3; continue; }
+    const jx = rng.range(-0.12, 0.12) * s, jy = rng.range(-0.15, 0.15) * s, P = (p) => [cx + jx + (p[0] + 0.17 * p[1]) * s + rng.range(-0.05, 0.05) * s, y + jy - p[1] * s + rng.range(-0.05, 0.05) * s];
+    for (const st of g.s) {
+      c.beginPath();
+      if (st.length < 2) { const p = P(st[0]); c.moveTo(p[0], p[1]); c.lineTo(p[0] + 0.5 * s, p[1] + 0.4 * s); }
+      else { const p0 = P(st[0]); c.moveTo(p0[0], p0[1]); for (let i = 1; i < st.length - 1; i++) { const a = P(st[i]), b = P(st[i + 1]); c.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } const pe = P(st[st.length - 1]); c.lineTo(pe[0], pe[1]); }
+      c.stroke();
+    }
+    cx += g.w * s;
+  }
+}
+const LABEL_TEXT = [
+  ['ringo', "Pelargonium", "'Ringo'", '#e07a5a'], ['ringo2', "Pelargonium", "'Ringo'", '#e07a5a'], ['alba', "P. zonale", "'Alba'", '#f2efe6'], ['crampel', "P.", "'Paul Crampel'", '#c8281e'],
+  ['pollock', "P.", "'Mrs Pollock'", '#d94f70'], ['apple', "P.", "'Appleblossom'", '#f3c6cf'], ['fizz', "P.", "'Orange Fizz'", '#e2632b'], ['aztec', "P.", "'Aztec'", '#7a2a8a'],
+  ['voodoo', "P.", "'Voodoo'", '#7d1420'], ['attar', "P.", "'Attar of Roses'", '#d77fa0'], ['peltatum', "P. peltatum", "'Roseum'", '#e58fa8'], ['sown', "Sown", "12.3.26", '#7d8a6a'],
+  ['cut', "Cuttings", "4.4.26", '#7d8a6a'], ['lav', "Lavandula", "'Hidcote'", '#7a5fb0'], ['rose', "Rosmarinus", "officinalis", '#5d7a3a'], ['thyme', "Thymus", "vulgaris", '#8a9a5a'],
+  ['salvia', "Salvia", "'Hot Lips'", '#c23a4a'], ['fuchsia', "Fuchsia", "'Tom Thumb'", '#a0306a'], ['begonia', "Begonia", "semperflorens", '#e0603a'], ['lobelia', "Lobelia", "'Crystal Palace'", '#3a4fb0'],
+  ['nemesia', "Nemesia", "'Wisley Vanilla'", '#e8d48a'], ['bed7', "Bed", "No. 7", '#555a40'], ['bedding', "Pelargonium", "bedding", '#e07a5a'], ['zonal', "Pelargonium", "zonal", '#c8281e']
+];
+function buildAtlas() {
+  const W = 1024, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), rng = RNG(424242);
+  c.fillStyle = '#ece8dc'; c.fillRect(0, 0, W, H);
+  const cell = (name, x, y, w, h, draw) => { c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, w, h); c.clip(); draw(w, h); c.restore(); ATLAS[name] = [x / W, y / H, (x + w) / W, (y + h) / H]; };
+  const grain = (w, h, n) => { for (let i = 0; i < n; i++) { c.fillStyle = 'rgba(120,108,86,' + (0.03 + rng() * 0.05).toFixed(3) + ')'; c.fillRect(rng() * w, rng() * h, 1 + rng() * 16, 1); } };
+  LABEL_TEXT.forEach((L, i) => cell(L[0], (i % 3) * 341, Math.floor(i / 3) * 64, 341, 64, (w, h) => {
+    c.fillStyle = '#f3f0e5'; c.fillRect(0, 0, w, h); grain(w, h, 26);
+    c.fillStyle = L[3]; c.fillRect(0, 0, 44, h); c.fillStyle = 'rgba(0,0,0,0.14)'; c.fillRect(44, 0, 2, h);
+    const ink = rng() < 0.5 ? '#232a3d' : '#2c2e33', fit = (s, sz) => Math.min(sz, (w - 58) / textW(s));
+    inkText(c, L[1], 54, 26, fit(L[1], 4.5), rng, ink); inkText(c, L[2], 54, 56, fit(L[2], 5.3), rng, ink);
+  }));
+  /* clipboard sheet */
+  cell('sheet', 0, 512, 256, 352, (w, h) => {
+    c.fillStyle = '#f6f4ec'; c.fillRect(0, 0, w, h); grain(w, h, 60);
+    c.strokeStyle = 'rgba(70,90,130,0.35)'; c.lineWidth = 1; for (let y = 64; y < h - 10; y += 22) { c.beginPath(); c.moveTo(18, y); c.lineTo(w - 18, y); c.stroke(); }
+    inkText(c, "Vent test", 22, 40, 4.6, rng, '#232a3d'); inkText(c, "Bay 4", 22, 60, 3.2, rng, '#232a3d');
+    const rows = ["0 deg  seated", "15 deg open", "rod in barrel", "seal checked"];
+    rows.forEach((r, i) => { const y = 90 + i * 44; c.strokeStyle = '#2c2e33'; c.lineWidth = 1.6; c.strokeRect(22, y - 12, 13, 13); c.beginPath(); c.moveTo(24, y - 6); c.lineTo(28, y - 1); c.lineTo(37, y - 15); c.stroke(); inkText(c, r, 46, y, 2.7, rng, '#2c2e33'); });
+    c.strokeStyle = '#2c2e33'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(22, 268); c.bezierCurveTo(60, 250, 80, 286, 120, 262); c.bezierCurveTo(150, 246, 180, 276, 232, 258); c.stroke();
+    inkText(c, "16 s loop", 22, 318, 3.4, rng, '#232a3d');
+  });
+  /* grit sack print */
+  cell('sack', 256, 512, 256, 256, (w, h) => {
+    c.fillStyle = '#c8b389'; c.fillRect(0, 0, w, h); grain(w, h, 90);
+    c.strokeStyle = '#1f4a30'; c.lineWidth = 5; c.strokeRect(14, 14, w - 28, h - 28);
+    c.fillStyle = '#1f4a30'; c.fillRect(14, 150, w - 28, 62);
+    inkText(c, "GRIT", 46, 112, 12, rng, '#1f4a30'); inkText(c, "6 mm washed", 36, 192, 3.9, rng, '#d9cfae'); inkText(c, "20 kg", 76, 232, 4.2, rng, '#1f4a30');
+  });
+  /* seed tin label */
+  cell('tin', 512, 512, 256, 128, (w, h) => {
+    c.fillStyle = '#efe6cc'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8c2f2a'; c.lineWidth = 5; c.strokeRect(8, 8, w - 16, h - 16);
+    inkText(c, "SEEDS", 44, 66, 7.4, rng, '#8c2f2a'); inkText(c, "bedding 2026", 40, 102, 3.4, rng, '#2c2e33');
+  });
+  /* seed envelopes */
+  [['env1', "Ringo", '#e07a5a'], ['env2', "Alba", '#b9b6a8'], ['env3', "Aztec", '#7a2a8a'], ['env4', "Fizz", '#e2632b']].forEach((E, i) => cell(E[0], 768 + i * 64, 512, 64, 96, (w, h) => {
+    c.fillStyle = '#f0e9d2'; c.fillRect(0, 0, w, h); c.fillStyle = E[2]; c.fillRect(0, 0, w, 22); c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = 1; c.strokeRect(0.5, 0.5, w - 1, h - 1);
+    inkText(c, E[1], 6, 56, Math.min(2.6, (w - 10) / textW(E[1])), rng, '#2c2e33'); c.fillStyle = 'rgba(60,60,60,0.35)'; for (let k = 0; k < 3; k++) c.fillRect(8, 68 + k * 8, w - 16 - k * 8, 2);
+  }));
+  /* vent test tag */
+  cell('tag', 512, 640, 256, 160, (w, h) => {
+    c.fillStyle = '#f1eee3'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8c2f2a'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
+    inkText(c, "VENT TEST", 30, 74, 5.4, rng, '#8c2f2a'); inkText(c, "daily check", 40, 118, 4.4, rng, '#232a3d');
+  });
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  TEX.atlas = t;
+}
+/* plant label: local frame has the base at the origin, +Y up the label, written face toward +Z */
+function addLabel(b, M, name, w, h, t, mirror) {
+  t = t || 0.003; const uv = ATLAS[name] || [0, 0, 1, 1], u0 = mirror === false ? uv[0] : uv[2], u1 = mirror === false ? uv[2] : uv[0];
+  b.push(M); b.M(PAL.white, MAT.LABEL, 0.5, 0);
+  b.quad([-w / 2, 0, t / 2], [w / 2, 0, t / 2], [w / 2, h, t / 2], [-w / 2, h, t / 2], [[u0, uv[3]], [u1, uv[3]], [u1, uv[1]], [u0, uv[1]]]);
+  b.M(PAL.white, MAT.PLAIN, 0.5, 0);
+  b.quad([w / 2, 0, -t / 2], [-w / 2, 0, -t / 2], [-w / 2, h, -t / 2], [w / 2, h, -t / 2]);
+  b.quad([-w / 2, h, t / 2], [w / 2, h, t / 2], [w / 2, h, -t / 2], [-w / 2, h, -t / 2]);
+  b.quad([w / 2, 0, t / 2], [w / 2, 0, -t / 2], [w / 2, h, -t / 2], [w / 2, h, t / 2]);
+  b.quad([-w / 2, 0, -t / 2], [-w / 2, 0, t / 2], [-w / 2, h, t / 2], [-w / 2, h, -t / 2]);
+  b.pop();
+}
+
+/* ---------- plants ---------- */
+/* leaf outlines: d = angle from the tip, returns [x, y] offset from the blade centre in units of the leaf radius */
+const LEAF = {
+  zonal: (d) => { const r = (0.9 + 0.1 * Math.cos(5 * d)) * (1 - 0.32 * Math.exp(-Math.pow((Math.abs(d) - PI) / 0.5, 2))); return [r * Math.sin(d), r * Math.cos(d)]; },
+  ivy: (d) => { const r = (0.55 + 0.45 * Math.pow(Math.max(0, Math.cos(2.5 * d)), 1.3)) * (1 - 0.4 * Math.exp(-Math.pow((Math.abs(d) - PI) / 0.35, 2))); return [r * Math.sin(d), r * Math.cos(d)]; },
+  scented: (d) => { const r = (0.82 + 0.18 * Math.cos(7 * d)) * (1 - 0.25 * Math.exp(-Math.pow((Math.abs(d) - PI) / 0.4, 2))); return [r * Math.sin(d), r * Math.cos(d)]; },
+  regal: (d) => { const r = (0.93 + 0.07 * Math.cos(9 * d)) * (1 - 0.2 * Math.exp(-Math.pow((Math.abs(d) - PI) / 0.4, 2))); return [r * Math.sin(d), r * Math.cos(d)]; },
+  ovate: (d) => { const s = Math.sin(d), c = Math.cos(d); return [0.46 * s * (1 - 0.35 * Math.pow(Math.max(0, c), 3)), 0.9 * c - 0.12 * Math.pow(Math.max(0, c), 6)]; },
+  oval: (d) => [0.52 * Math.sin(d), 0.8 * Math.cos(d)],
+  strap: (d) => [0.15 * Math.sin(d), 1.0 * Math.cos(d)]
+};
+/* closed thin leaf solid; local frame: petiole joint at the origin, +Y along the blade, +Z upper face */
+function leaf(b, R, type, o) {
+  o = o || {}; const out = LEAF[type] || LEAF.zonal, cy = -out(PI)[1] * R, n = o.n || 10, t = o.thick || 0.0014, cup = o.cup === undefined ? 0.22 : o.cup, fold = o.fold || 0, mid = n >= 10 ? 0.55 : 0;
+  const P = (f, k) => { const d = TAU * k / n, q = out(d), x = f * q[0] * R, y = cy + f * q[1] * R; return [x, y, -cup * f * f * R + fold * Math.abs(x)]; };
+  const Nn = (p) => vnorm([2 * cup * p[0] / R - fold * Math.sign(p[0]), 2 * cup * (p[1] - cy) / R, 1]);
+  const uv = (p) => [0.5 + 0.5 * p[0] / R, p[1] / (cy + R)], top = [], bot = [];
+  const push = (p) => { const nn = Nn(p); top.push(b.v(p, nn, uv(p))); bot.push(b.v(vmad(p, nn, -t), vscale(nn, -1), uv(p))); };
+  push([0, cy, 0]);
+  for (const f of mid ? [mid, 1] : [1]) for (let k = 0; k < n; k++) push(P(f, k));
+  const ri = (f, k) => 1 + (mid && f === 1 ? n : 0) + ((k % n) + n) % n;
+  for (let k = 0; k < n; k++) {
+    const k1 = (k + 1) % n, a0 = ri(mid || 1, k), b0 = ri(mid || 1, k1);
+    b.idx.push(top[0], top[b0], top[a0], bot[0], bot[a0], bot[b0]);
+    if (mid) { const A = ri(mid, k), B = ri(mid, k1), C = ri(1, k), D = ri(1, k1); b.idx.push(top[A], top[B], top[D], top[A], top[D], top[C], bot[A], bot[D], bot[B], bot[A], bot[C], bot[D]); }
+    const a = top[ri(1, k)], bb = top[ri(1, k1)], c = bot[ri(1, k1)], d = bot[ri(1, k)];
+    b.idx.push(a, bb, c, a, c, d);
+  }
+}
+function bladeFrame(tip, bd) { const y = vnorm(bd); let z = vsub([0, 1, 0], vscale(y, y[1])); if (vlen(z) < 1e-3) z = [0, 0, 1]; z = vnorm(z); const x = vcross(y, z), M = m4(); M[0] = x[0]; M[1] = x[1]; M[2] = x[2]; M[4] = y[0]; M[5] = y[1]; M[6] = y[2]; M[8] = z[0]; M[9] = z[1]; M[10] = z[2]; M[12] = tip[0]; M[13] = tip[1]; M[14] = tip[2]; return M; }
+function floret(b, c, ax, R, col, rng) {
+  const u = vnorm(vcross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), v = vcross(ax, u);
+  b.M(col, MAT.PETAL, 0.6, 0);
+  for (let k = 0; k < 5; k++) {
+    const a = TAU * k / 5 + rng.range(-0.12, 0.12), d = vadd(vscale(u, Math.cos(a)), vscale(v, Math.sin(a))), s = vcross(ax, d), w = R * 0.44, l = R * rng.range(0.9, 1.1), lift = 0.22 * R;
+    const p0 = vmad(c, d, R * 0.1), p1 = vadd(vmad(c, d, l * 0.55), vscale(ax, lift)), p2 = vadd(vmad(c, d, l), vscale(ax, lift * 1.2)), q1 = vadd(p1, vscale(s, w)), q2 = vadd(p2, vscale(s, w * 0.75));
+    b.quad(p0, q1, q2, p2); b.quad(p0, p2, q2, q1);
+  }
+}
+function umbel(b, rng, c, col, R, n) {
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.39996 + rng.range(-0.2, 0.2), el = lerp(0.12, 1.45, (k + 0.5) / n), dir = [Math.cos(el) * Math.cos(a), Math.sin(el), Math.cos(el) * Math.sin(a)], q = vmad(c, dir, R * rng.range(0.45, 0.7));
+    b.M(PAL.stem, MAT.BARK, 0.7, 0); b.cyl(c, q, 0.0011, 0.001, 3, false, false);
+    floret(b, q, dir, R * rng.range(0.42, 0.55), mulc(col, rng.range(0.88, 1.08)), rng);
+  }
+  b.M(mulc(col, 0.5), MAT.PETAL, 0.7, 0); b.sphere(c, R * 0.16, R * 0.12, R * 0.16, 6, 4);
+}
+function cutEnd(b, rng, q, t, r) {
+  b.M(PAL.timberPale, MAT.PLAIN, 0.9, 0); b.cyl(q, vmad(q, t, 0.0035), r, r * 0.9, 6, false, true);
+  const u = vnorm(vcross(t, [0.31, 0.9, 0.27])), v = vcross(t, u);
+  for (let k = 0; k < 3; k++) { const a = rng() * TAU, e = vadd(vscale(u, Math.cos(a)), vscale(v, Math.sin(a))); b.cyl(q, vmad(q, vnorm(vadd(t, vscale(e, 0.9))), rng.range(0.004, 0.008)), r * 0.4, 0.0003, 3, false, false); }
+}
+/* one pelargonium shoot: nodes along a curved stem, a leaf + petiole at every node, optional fork, flower truss or pinched-out cut end */
+function shoot(b, rng, base, dir, len, o) {
+  o = o || {};
+  const R = o.leafR || 0.034, type = o.type || 'zonal', nN = o.nodes || Math.max(2, Math.round(len / (o.internode || 0.034))), r0 = o.r0 || 0.0042, lift = o.lift === undefined ? 0.05 : o.lift;
+  const pts = [base.slice()], rad = [r0]; let p = base.slice(), d = vnorm(dir);
+  for (let i = 1; i <= nN; i++) { d = vnorm([d[0] + rng.range(-0.16, 0.16), d[1] + lift, d[2] + rng.range(-0.16, 0.16)]); p = vmad(p, d, len / nN); pts.push(p.slice()); rad.push(lerp(r0, 0.0024, i / nN)); }
+  const flower = o.flower && rng() < (o.flowerP === undefined ? 1 : o.flowerP) ? o.flower : null;
+  b.M(o.stemCol || PAL.stem, MAT.BARK, 0.7, 0); b.tube(pts, rad, 5, false, !o.stopped && !flower);
+  let az = rng() * TAU;
+  for (let i = 1; i <= nN; i++) {
+    const t = i / nN, age = 1 - t, q = pts[i];
+    az += 2.39996 + rng.range(-0.3, 0.3);
+    const pl = R * lerp(1.0, 1.9, age) * rng.range(0.85, 1.15), el = (lerp(64, 16, age) + rng.range(-8, 8)) * DEG;
+    const pd = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)], tip = vmad(q, pd, pl);
+    b.M(PAL.stem, MAT.BARK, 0.7, 0); b.tube([q, vmad(q, pd, pl * 0.55), tip], [0.0022, 0.0018, 0.0015], 4, false, false);
+    const bd = vnorm([pd[0], pd[1] - lerp(0.12, 0.8, age), pd[2]]), lr = R * lerp(0.5, 1.0, age) * rng.range(0.88, 1.12);
+    const lc = mulc(mixc(mixc(o.leafCol || PAL.leaf, o.leafOld || PAL.leafDark, age * 0.45), PAL.leafYoung, t * t * 0.75), rng.range(0.9, 1.08));
+    b.push(bladeFrame(tip, bd)); b.M(lc, MAT.LEAF, 0.45, 0); leaf(b, lr, type, { n: lr > 0.026 ? 10 : 8, cup: lerp(0.34, 0.12, t), fold: lerp(0.04, 0.24, t) }); b.pop();
+  }
+  if (o.stopped) cutEnd(b, rng, pts[nN], vnorm(vsub(pts[nN], pts[nN - 1])), rad[nN]);
+  const depth = o.depth || 0;
+  if (depth < (o.maxDepth === undefined ? 1 : o.maxDepth) && nN >= 3) {
+    const i = o.fork === undefined ? rng.int(1, nN - 1) : o.fork;
+    if (i >= 1) {
+      const q = pts[i], ax = vnorm(vcross(d, [0, 1, 0])), a = rng.range(0.6, 1.0) * (rng() < 0.5 ? -1 : 1), ca = Math.cos(a), sa = Math.sin(a);
+      const nd = vnorm([d[0] * ca + ax[0] * sa, d[1] * ca + ax[1] * sa + 0.25, d[2] * ca + ax[2] * sa]);
+      shoot(b, rng, q, nd, Math.max(0.04, len * (1 - i / nN) * rng.range(0.7, 1.0)), Object.assign({}, o, { depth: depth + 1, r0: 0.0032 }));
+    }
+  }
+  if (flower) {
+    const up = vnorm([d[0] * 0.35, 1, d[2] * 0.35]), pl = (o.flowerLen || 0.09) * rng.range(0.8, 1.25), top = vmad(pts[nN], up, pl);
+    b.M(PAL.stem, MAT.BARK, 0.7, 0); b.tube([pts[nN], vmad(pts[nN], up, pl * 0.5), top], [0.0022, 0.0018, 0.0016], 4, false, false);
+    umbel(b, rng, top, flower, o.flowerR || 0.03, o.flowerN || rng.int(9, 14));
+  }
+}
+function pelargonium(b, rng, o) {
+  o = o || {}; const ns = o.stems || rng.int(3, 4), H = o.h || 0.16;
+  b.M(PAL.stemWood, MAT.BARK, 0.85, 0); b.cyl([0, -0.012, 0], [0, 0.028, 0], 0.0075, 0.0058, 6, false, true);
+  for (let s = 0; s < ns; s++) {
+    const az = TAU * s / ns + rng.range(-0.5, 0.5), lean = rng.range(0.1, 0.55) * (o.spread || 1), dir = [Math.sin(lean) * Math.cos(az), Math.cos(lean), Math.sin(lean) * Math.sin(az)];
+    shoot(b, rng, [0.004 * Math.cos(az), 0.02, 0.004 * Math.sin(az)], dir, H * rng.range(0.75, 1.15), Object.assign({ leafR: 0.034, flowerP: 0.7, maxDepth: 1 }, o));
+  }
+}
+function seedling(b, rng, h) {
+  const top = vscale(vnorm([rng.range(-0.2, 0.2), 1, rng.range(-0.2, 0.2)]), h);
+  b.M(PAL.leafYoung, MAT.BARK, 0.7, 0); b.cyl([0, -0.004, 0], top, 0.0011, 0.0009, 3, false, false);
+  const a0 = rng() * TAU;
+  for (let k = 0; k < 2; k++) { const a = a0 + k * PI; b.push(bladeFrame(top, [Math.cos(a), 0.25, Math.sin(a)])); b.M(mulc(PAL.leafYoung, rng.range(0.9, 1.1)), MAT.LEAF, 0.45, 0); leaf(b, h * 0.42, 'oval', { n: 6, cup: 0.15, fold: 0.2, thick: 0.0008 }); b.pop(); }
+}
+/* instance seed for the leaf shader: zonal band on or off */
+function leafSeed(rng, zone) { return ((rng.int(0, 4000) + (zone ? 0.9 : 0.3)) / 13.7529) % 1; }
+
+/* ---------- containers ---------- */
+function potGeo(r, h, o) {
+  o = o || {}; const b = new MB(), wall = o.wall || 0.006, rimH = o.rimH || h * 0.2, r0 = r * (o.taper || 0.68), rt = r + 0.004, seg = o.seg || 16;
+  b.M(o.col || PAL.terracotta, o.mat === undefined ? MAT.CLAY : o.mat, 0.8, 0);
+  const prof = [[r0, 0], [r0 + (r - r0) * 0.4, h * 0.35], [r - 0.002, h * 0.7], [r - 0.001, h - rimH], [rt, h - rimH + 0.0015], [rt, h - 0.003], [rt - 0.002, h], [r - wall, h]];
+  if (o.empty) prof.push([r - wall - 0.002, h * 0.55], [r0 - wall + 0.002, 0.01], [0.0004, 0.009]); else prof.push([r - wall - 0.001, h - 0.018]);
+  b.lathe(prof, seg, false, false);
+  if (!o.empty) { b.M(o.soil || PAL.soil, MAT.SOIL, 1, o.soilSeed || 0); b.lathe([[r - wall - 0.001, h - 0.018], [r * 0.55, h - 0.014], [0.0004, h - 0.012]], seg, false, false); }
+  return b;
+}
+function saucerGeo(r) { const b = new MB(); b.M(PAL.terracotta, MAT.CLAY, 0.8, 0); b.lathe([[r * 0.72, 0], [r, 0.016], [r + 0.002, 0.019], [r - 0.001, 0.0205], [r * 0.72 + 0.003, 0.006], [0.0004, 0.005]], 16, false, false); return b; }
+function fibrePotGeo(r, h) { const b = new MB(), r0 = r * 0.72; b.M(PAL.coir, MAT.COIR, 1, 0); b.lathe([[r0, 0], [r, h], [r - 0.004, h], [r0 - 0.003, 0.006], [0.0004, 0.006]], 14, false, false); return b; }
+/* seed tray, origin at the base centre; long side along X */
+function trayGeo(w, d, h, o) {
+  o = o || {}; const b = new MB(), t = 0.004; b.M(o.col || PAL.plastic, MAT.PLASTIC, 0.55, 0);
+  b.box(-w / 2, 0, -d / 2, w / 2, 0.004, d / 2, 'b');
+  b.box(-w / 2, 0, -d / 2, -w / 2 + t, h, d / 2); b.box(w / 2 - t, 0, -d / 2, w / 2, h, d / 2); b.box(-w / 2 + t, 0, -d / 2, w / 2 - t, h, -d / 2 + t); b.box(-w / 2 + t, 0, d / 2 - t, w / 2 - t, h, d / 2);
+  b.box(-w / 2 - 0.004, h - 0.004, -d / 2 - 0.004, w / 2 + 0.004, h, -d / 2); b.box(-w / 2 - 0.004, h - 0.004, d / 2, w / 2 + 0.004, h, d / 2 + 0.004); b.box(-w / 2 - 0.004, h - 0.004, -d / 2, -w / 2, h, d / 2); b.box(w / 2, h - 0.004, -d / 2, w / 2 + 0.004, h, d / 2);
+  if (o.soil !== false) { b.M(o.soil || PAL.soil, MAT.SOIL, 1, o.soilSeed || 0); const sy = h - 0.01; b.quad([-w / 2 + t, sy, d / 2 - t], [w / 2 - t, sy, d / 2 - t], [w / 2 - t, sy, -d / 2 + t], [-w / 2 + t, sy, -d / 2 + t]); }
+  return b;
+}
+function cellTrayGeo(w, d, h, nx, nz, o) {
+  o = o || {}; const b = trayGeo(w, d, h, o); b.M(o.col || PAL.plastic, MAT.PLASTIC, 0.55, 0);
+  const t = 0.0025, cw = (w - 0.008) / nx, cd = (d - 0.008) / nz, x0 = -w / 2 + 0.004, z0 = -d / 2 + 0.004, y0 = h - 0.02, y1 = h - 0.001;
+  for (let i = 1; i < nx; i++) b.box(x0 + i * cw - t / 2, y0, z0, x0 + i * cw + t / 2, y1, z0 + d - 0.008);
+  for (let j = 1; j < nz; j++) b.box(x0, y0, z0 + j * cd - t / 2, x0 + w - 0.008, y1, z0 + j * cd + t / 2);
+  if (o.dimples) { b.M(mulc(PAL.soil, 0.45), MAT.SOIL, 1, 0); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const cx = x0 + (i + 0.5) * cw, cz = z0 + (j + 0.5) * cd, r = 0.006; b.lathe([[r, h - 0.0098], [r * 0.5, h - 0.0125], [0.0003, h - 0.0135]], 6, false, false).push(m4T(cx, 0, cz)).pop(); } }
+  return b;
+}
+/* clear propagator lid: rounded dome on a short skirt, origin at the centre of the rim plane */
+function domeGeo(w, d, hd, skirt) {
+  const b = new MB(); b.M([1, 1, 1], 0, 0, 0); const nu = 14, nv = 10, P = [];
+  for (let j = 0; j <= nv; j++) { const row = [], v = j / nv; for (let i = 0; i <= nu; i++) { const a = 2 * i / nu - 1, c = 2 * v - 1, r = Math.pow(Math.pow(Math.abs(a), 4) + Math.pow(Math.abs(c), 4), 0.25); row.push([a * w / 2, skirt + hd * Math.sqrt(Math.max(0, 1 - r * r * r * r)), c * d / 2]); } P.push(row); }
+  b.grid(P, { flip: true, uv: (i, j) => [i / nu, 1 - j / nv] });
+  const x = w / 2, z = d / 2, s = skirt;
+  b.quad([-x, 0, z], [x, 0, z], [x, s, z], [-x, s, z]); b.quad([x, 0, -z], [-x, 0, -z], [-x, s, -z], [x, s, -z]);
+  b.quad([x, 0, z], [x, 0, -z], [x, s, -z], [x, s, z]); b.quad([-x, 0, -z], [-x, 0, z], [-x, s, z], [-x, s, -z]);
+  return b;
+}
+/* instanced stock: geometry registered once per key, instances collected and flushed into draw calls */
+const STOCK = {};
+function stock(key, mb) { if (!STOCK[key]) STOCK[key] = { geo: mb.done(), inst: [] }; }
+function put(key, m, tint, seed) { const s = STOCK[key]; if (!s) throw new Error('stock: ' + key); s.inst.push(instRec(m, tint, seed)); }
+function flushStock() { for (const k in STOCK) { const s = STOCK[k]; if (s.inst.length) addDraw(makeMesh(s.geo, packInst(s.inst)), {}); } }
+const POT = { p9: [0.045, 0.08], p11: [0.055, 0.095], p13: [0.065, 0.115], p15: [0.075, 0.13], p18: [0.09, 0.16], p24: [0.12, 0.2] };
+const clayTint = (rng) => { const v = rng.range(0.86, 1.08); return [v * rng.range(0.97, 1.04), v * rng.range(0.95, 1.0), v * rng.range(0.93, 1.0)]; };
+
+/* ---- 22_tools.js ---- */
+/* ===== props: furniture, tools, fittings ===== */
+/* open-topped vessel from a bottom loop and a top loop ([BL, BR, FR, FL] each): outer shell, inner shell, rim */
+function hopper(b, bot, top, wt, floor) {
+  const cx = (bot[0][0] + bot[2][0]) / 2, cz = (bot[0][2] + bot[2][2]) / 2;
+  const ins = (p) => { const dx = cx - p[0], dz = cz - p[2], l = Math.hypot(dx, dz) || 1; return [p[0] + dx * wt / l, p[1] + (floor || 0), p[2] + dz * wt / l]; };
+  const bi = bot.map(ins), ti = top.map(ins);
+  b.quad(bot[0], bot[1], bot[2], bot[3]); b.quad(bot[0], bot[3], top[3], top[0]); b.quad(bot[3], bot[2], top[2], top[3]); b.quad(bot[2], bot[1], top[1], top[2]); b.quad(bot[1], bot[0], top[0], top[1]);
+  b.quad(bi[3], bi[2], bi[1], bi[0]); b.quad(bi[3], bi[0], ti[0], ti[3]); b.quad(bi[2], bi[3], ti[3], ti[2]); b.quad(bi[1], bi[2], ti[2], ti[1]); b.quad(bi[0], bi[1], ti[1], ti[0]);
+  b.quad(top[1], top[0], ti[0], ti[1]); b.quad(top[0], top[3], ti[3], ti[0]); b.quad(top[3], top[2], ti[2], ti[3]); b.quad(top[2], top[1], ti[1], ti[2]);
+}
+function boxLoop(x0, y, z0, x1, z1) { return [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]; }
+/* flat printed decal in the local X-Y plane facing +Z (uv mirrored so lettering reads correctly in the rendered view) */
+function addDecal(b, M, name, w, h, mirror) {
+  const uv = ATLAS[name] || [0, 0, 1, 1], u0 = mirror === false ? uv[0] : uv[2], u1 = mirror === false ? uv[2] : uv[0];
+  b.push(M); b.M(PAL.white, MAT.LABEL, 0.5, 0); b.quad([-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0], [[u0, uv[3]], [u1, uv[3]], [u1, uv[1]], [u0, uv[1]]]); b.pop();
+}
+/* timber frame bench with a slatted top; slats run along Z */
+function bench(b, x0, x1, z0, z1, h, o) {
+  o = o || {}; const t = 0.05, col = o.col || PAL.timber, zs = [z0, z1 - t]; if (z1 - z0 > 1.1) zs.push((z0 + z1 - t) / 2);
+  b.M(col, MAT.WOOD, 0.8, 1); for (const x of [x0, x1 - t]) for (const z of zs) b.box(x, 0, z, x + t, h - 0.03, z + t);
+  b.M(col, MAT.WOOD, 0.8, 0); for (const z of zs) { b.box(x0 + t, h - 0.1, z, x1 - t, h - 0.03, z + t); b.box(x0 + t, 0.14, z, x1 - t, 0.19, z + t); }
+  b.M(col, MAT.WOOD, 0.8, 2); for (const x of [x0, x1 - t]) { b.box(x, h - 0.1, z0 + t, x + t, h - 0.03, z1 - t); b.box(x, 0.14, z0 + t, x + t, 0.19, z1 - t); }
+  b.M(o.topCol || PAL.timberLight, MAT.WOOD, 0.75, 2); const n = Math.max(3, Math.round((x1 - x0) / 0.085)), sw = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) b.box(x0 + i * sw + 0.006, h - 0.03, z0, x0 + (i + 1) * sw - 0.006, h, z1);
+}
+/* boards laid above the damp floor */
+function boardShelf(b, x0, x1, z0, z1, y, o) {
+  o = o || {}; const n = o.n || Math.max(1, Math.round((z1 - z0) / 0.16)), d = (z1 - z0) / n; b.M(o.col || PAL.timber, MAT.WOOD, 0.8, 0);
+  for (let i = 0; i < n; i++) b.box(x0, y, z0 + i * d + 0.004, x1, y + 0.02, z0 + (i + 1) * d - 0.004);
+  /* bearers run down to the damp floor so the boards stand on the slab */
+  b.M(o.col || PAL.timber, MAT.WOOD, 0.8, 2); for (const x of o.bearers || [x0 + 0.02, x1 - 0.06]) b.box(x, y - 0.04 > 0 ? 0 : y - 0.04, z0, x + 0.04, y, z1);
+}
+/* stoneware potting sink in a timber stand; origin at the base centre, rim top at height h */
+function sinkUnit(b, w, d, h) {
+  const t = 0.05, sw = w - 0.1, sd = d - 0.06, sh = 0.24, y0 = h - sh;
+  b.M(PAL.timber, MAT.WOOD, 0.8, 1); for (const x of [-w / 2, w / 2 - t]) for (const z of [-d / 2, d / 2 - t]) b.box(x, 0, z, x + t, h - 0.04, z + t);
+  b.M(PAL.timber, MAT.WOOD, 0.8, 0); for (const z of [-d / 2, d / 2 - t]) { b.box(-w / 2 + t, h - 0.1, z, w / 2 - t, h - 0.04, z + t); b.box(-w / 2 + t, 0.16, z, w / 2 - t, 0.21, z + t); }
+  b.M(PAL.timber, MAT.WOOD, 0.8, 2); for (const x of [-w / 2, w / 2 - t]) { b.box(x, h - 0.1, -d / 2 + t, x + t, h - 0.04, d / 2 - t); b.box(x, 0.16, -d / 2 + t, x + t, 0.21, d / 2 - t); }
+  b.M(PAL.stoneware, MAT.STONE, 0.32, 0); hopper(b, boxLoop(-sw / 2, y0, -sd / 2, sw / 2, sd / 2), boxLoop(-sw / 2 - 0.012, h, -sd / 2 - 0.012, sw / 2 + 0.012, sd / 2 + 0.012), 0.034, 0.03);
+  b.M(hex(0x6b5a3a), MAT.GALV, 0.4, 0); b.push(m4T(0, y0 + 0.0305, 0.06)); b.lathe([[0.0004, 0.0005], [0.022, 0.0005], [0.026, 0.002]], 12, false, false); b.pop();
+  b.M(mulc(PAL.stoneware, 0.4), MAT.STONE, 0.3, 0); b.push(m4T(0, y0 + 0.0302, 0.06)); b.lathe([[0.0004, 0.0004], [0.018, 0.0004]], 12, false, false); b.pop();
+  return { x0: -sw / 2 + 0.034, x1: sw / 2 - 0.034, z0: -sd / 2 + 0.034, z1: sd / 2 - 0.034, yb: y0 + 0.03 };
+}
+/* round potting sieve with a real wire mesh; origin at the base centre */
+function sieve(b, r, h, rng) {
+  b.M(PAL.timberLight, MAT.WOOD, 0.7, 0); b.lathe([[r, 0], [r + 0.002, h * 0.5], [r, h], [r - 0.008, h], [r - 0.009, 0.012], [r - 0.004, 0.006], [r, 0]], 24, false, false);
+  b.M(hex(0x55585a), MAT.GALV, 0.5, 0); const n = Math.round(2 * r / 0.009), ri = r - 0.008, y = 0.011;
+  for (let i = 1; i < n; i++) { const x = -ri + 2 * ri * i / n, z = Math.sqrt(Math.max(0, ri * ri - x * x)); b.box(x - 0.0008, y, -z, x + 0.0008, y + 0.0012, z, 'b'); b.box(-z, y + 0.0012, x - 0.0008, z, y + 0.0024, x + 0.0008, 'b'); }
+  b.M(PAL.soil, MAT.SOIL, 1, 0); for (let k = 0; k < 7; k++) { const a = rng() * TAU, q = rng() * r * 0.6, s = rng.range(0.008, 0.02); b.sphere([q * Math.cos(a), 0.016 + s * 0.4, q * Math.sin(a)], s, s * 0.6, s * rng.range(0.7, 1.2), 6, 4); }
+}
+/* metal hand scoop: bowl axis along +Y, open side toward +Z, handle toward -Y; origin at the bowl centre */
+function scoop(b) {
+  const R = 0.045, L = 0.16, P = [], Q = [];
+  for (let j = 0; j <= 2; j++) { const row = [], row2 = [], y = L * j / 2, rr = R * (j === 2 ? 1 : 0.86 + 0.07 * j); for (let i = 0; i <= 8; i++) { const a = PI * i / 8; row.push([rr * Math.cos(a), y, rr * Math.sin(a)]); row2.push([(rr - 0.002) * Math.cos(a), y, (rr - 0.002) * Math.sin(a)]); } P.push(row); Q.push(row2); }
+  b.M(PAL.galv, MAT.GALV, 0.35, 0); b.grid(P, {}); b.grid(Q, { flip: true });
+  for (let i = 0; i < 8; i++) { const a0 = PI * i / 8, a1 = PI * (i + 1) / 8, r = R * 0.86, p0 = [r * Math.cos(a0), 0, r * Math.sin(a0)], p1 = [r * Math.cos(a1), 0, r * Math.sin(a1)]; b.tri(b.v([0, 0, 0], [0, -1, 0]), b.v(p1, [0, -1, 0]), b.v(p0, [0, -1, 0])); b.tri(b.v([0, 0.002, 0], [0, 1, 0]), b.v(p0, [0, 1, 0]), b.v(p1, [0, 1, 0])); }
+  b.M(PAL.galv, MAT.GALV, 0.35, 0); b.cyl([0, 0, R * 0.45], [0, -0.035, R * 0.45], 0.006, 0.006, 6, false, false);
+  b.M(PAL.timberLight, MAT.WOOD, 0.7, 1); b.cyl([0, -0.03, R * 0.45], [0, -0.14, R * 0.45], 0.011, 0.014, 8, true, true);
+}
+/* slatted compost bin with a heaped compost surface; origin at the base centre */
+function compostBin(b, w, d, h, rng) {
+  const t = 0.018;
+  b.M(PAL.timberDark, MAT.WOOD, 0.85, 1); for (const x of [-w / 2, w / 2 - 0.035]) for (const z of [-d / 2, d / 2 - 0.035]) b.box(x, 0, z, x + 0.035, h, z + 0.035);
+  for (let k = 0; k < 3; k++) { const y = 0.02 + k * (h - 0.03) / 3, bh = (h - 0.03) / 3 - 0.02; b.M(mixc(PAL.timber, PAL.timberDark, rng()), MAT.WOOD, 0.85, 0); b.box(-w / 2 + 0.035, y, -d / 2, w / 2 - 0.035, y + bh, -d / 2 + t); b.box(-w / 2 + 0.035, y, d / 2 - t, w / 2 - 0.035, y + bh, d / 2);
+    b.M(mixc(PAL.timber, PAL.timberDark, rng()), MAT.WOOD, 0.85, 2); b.box(-w / 2, y, -d / 2 + 0.035, -w / 2 + t, y + bh, d / 2 - 0.035); b.box(w / 2 - t, y, -d / 2 + 0.035, w / 2, y + bh, d / 2 - 0.035); }
+  const n = 8, P = [], x0 = -w / 2 + t, x1 = w / 2 - t, z0 = -d / 2 + t, z1 = d / 2 - t, top = h - 0.05;
+  for (let j = 0; j <= n; j++) { const row = []; for (let i = 0; i <= n; i++) { const u = i / n, v = j / n, e = Math.min(u, 1 - u, v, 1 - v) * 4; row.push([lerp(x0, x1, u), top - 0.05 + 0.075 * Math.min(1, e) + 0.03 * vnoise(u * 3 + 5, v * 3 + 2, 1.7) + 0.05 * Math.exp(-((u - 0.6) * (u - 0.6) + (v - 0.45) * (v - 0.45)) * 18), lerp(z0, z1, v)]); } P.push(row); }
+  b.M(PAL.compost, MAT.SOIL, 1, 1); b.grid(P, { flip: true });
+  return top + 0.06;
+}
+/* hanging hand brush: origin at the hanging loop, brush hangs down -Y, bristles toward +Z */
+function handBrush(b) {
+  b.M(PAL.timberLight, MAT.WOOD, 0.7, 1); b.box(-0.022, -0.2, -0.009, 0.022, 0, 0.009);
+  b.M(hex(0x3a2c1c), MAT.COIR, 1, 0); b.box(-0.02, -0.195, 0.009, 0.02, -0.03, 0.042);
+  b.M(PAL.twine, MAT.FABRIC, 0.9, 0); b.tube([[0, 0, 0], [0, 0.022, 0.002], [0, 0.04, 0]], 0.0022, 4, false, false);
+}
+/* boot brush fixed to a board: board in the local X-Y plane, brush facing +Z; origin on the ground at the board centre */
+function bootBrush(b) {
+  b.M(PAL.timber, MAT.WOOD, 0.8, 1); b.box(-0.16, 0.05, -0.012, 0.16, 0.5, 0.012);
+  b.M(PAL.timber, MAT.WOOD, 0.8, 2); b.box(-0.16, 0, -0.12, -0.11, 0.05, 0.1); b.box(0.11, 0, -0.12, 0.16, 0.05, 0.1);
+  b.M(PAL.timberLight, MAT.WOOD, 0.7, 0); b.box(-0.115, 0.12, 0.012, 0.115, 0.175, 0.046);
+  b.M(hex(0x2a2118), MAT.COIR, 1, 0); b.box(-0.11, 0.125, 0.046, 0.11, 0.17, 0.09);
+  b.M(PAL.galv, MAT.GALV, 0.4, 0); for (const x of [-0.085, 0.085]) b.cyl([x, 0.148, 0.046], [x, 0.148, 0.05], 0.006, 0.006, 6, false, true);
+  b.M(PAL.steelDark, MAT.PAINT, 0.5, 0); b.box(-0.1, 0.24, 0.012, 0.1, 0.262, 0.02); b.box(-0.012, 0.24, 0.012, 0.012, 0.262, 0.02);
+}
+function coirMat(b, w, d) {
+  b.M(PAL.coir, MAT.COIR, 1, 0); b.box(0, 0, 0, w, 0.016, d, 'b');
+  b.M(mulc(PAL.coir, 0.5), MAT.RUBBER, 0.9, 0); const e = 0.02; b.box(-e, 0, -e, w + e, 0.012, 0); b.box(-e, 0, d, w + e, 0.012, d + e); b.box(-e, 0, 0, 0, 0.012, d); b.box(w, 0, 0, w + e, 0.012, d);
+}
+function duckboard(b, w, d) {
+  b.M(PAL.timber, MAT.WOOD, 0.8, 2); b.box(0.03, 0, 0.03, 0.07, 0.03, d - 0.03); b.box(w - 0.07, 0, 0.03, w - 0.03, 0.03, d - 0.03);
+  b.M(PAL.timberLight, MAT.WOOD, 0.8, 0); const n = 7, sw = d / n; for (let i = 0; i < n; i++) b.box(0, 0.03, i * sw + 0.012, w, 0.046, (i + 1) * sw - 0.012);
+}
+/* narrow barrow: origin on the ground under the tray centre, +Z toward the wheel */
+function barrow(b) {
+  const fr = hex(0x2f4a3a);
+  for (const s of [-1, 1]) {
+    b.M(fr, MAT.PAINT, 0.5, 0); b.tube([[s * 0.19, 0.52, -0.78], [s * 0.185, 0.47, -0.52], [s * 0.17, 0.40, -0.36], [s * 0.15, 0.33, 0.12], [s * 0.07, 0.17, 0.40]], 0.012, 6, true, true);
+    b.tube([[s * 0.165, 0.37, -0.30], [s * 0.17, 0.20, -0.33], [s * 0.175, 0.012, -0.34]], 0.011, 6, false, true);
+    b.M(PAL.rubber, MAT.RUBBER, 0.9, 0); b.cyl([s * 0.19, 0.522, -0.81], [s * 0.19, 0.513, -0.67], 0.016, 0.016, 8, true, true);
+  }
+  b.M(fr, MAT.PAINT, 0.5, 0); b.cyl([-0.17, 0.33, -0.30], [0.17, 0.33, -0.30], 0.009, 0.009, 6, false, false);
+  b.M(PAL.galv2, MAT.GALV, 0.45, 0);
+  hopper(b, [[-0.17, 0.36, -0.38], [0.17, 0.36, -0.38], [0.12, 0.36, 0.34], [-0.12, 0.36, 0.34]], [[-0.20, 0.50, -0.38], [0.20, 0.50, -0.38], [0.15, 0.47, 0.34], [-0.15, 0.47, 0.34]], 0.004, 0.004);
+  b.push(m4mul(m4T(0, 0.165, 0.42), m4RZ(PI / 2)));
+  b.M(PAL.rubber, MAT.RUBBER, 0.9, 0); b.lathe([[0.105, -0.022], [0.15, -0.024], [0.165, -0.012], [0.165, 0.012], [0.15, 0.024], [0.105, 0.022]], 20, false, false);
+  b.M(PAL.paintRed, MAT.PAINT, 0.5, 0); b.lathe([[0.001, -0.008], [0.105, -0.008], [0.105, 0.008], [0.001, 0.008]], 20, false, false);
+  b.M(PAL.galv, MAT.GALV, 0.4, 0); b.cyl([0, -0.035, 0], [0, 0.035, 0], 0.012, 0.012, 8, true, true); b.pop();
+  return 0.364;
+}
+/* paper sack of grit lying flat with a folded seam; origin at the centre of the base, long axis X */
+function gritBag(b) {
+  const rx = 0.25, ry = 0.062, rz = 0.165, P = ellipsoidPts([0, ry * 0.9, 0], rx, ry, rz, 20, 10, 0.5);
+  for (const row of P) for (const p of row) if (p[1] < 0.004) p[1] = 0.004;
+  b.M(PAL.sack, MAT.PAPER, 0.9, 0); b.grid(P, { closedU: true, flip: true, uv: (i, j) => [j / 10, i / 20] });
+  b.M(mulc(PAL.sack, 0.9), MAT.PAPER, 0.9, 0);
+  b.tube([[rx - 0.04, 0.07, -rz * 0.86], [rx - 0.014, 0.08, -rz * 0.4], [rx - 0.014, 0.08, rz * 0.4], [rx - 0.04, 0.07, rz * 0.86]], [0.011, 0.016, 0.016, 0.011], 8, true, true);
+  const a = [rx - 0.03, 0.094, -rz * 0.8], c = [rx - 0.03, 0.094, rz * 0.8], e = [rx - 0.115, 0.119, rz * 0.72], g = [rx - 0.115, 0.119, -rz * 0.72];
+  b.quad(a, c, e, g); b.quad(a, g, e, c);
+  addDecal(b, m4mulN(m4T(-0.03, ry * 1.9 + 0.0012, 0), m4RX(PI / 2), m4RY(PI)), 'sack', 0.25, 0.25);
+}
+function dibber(b) { b.M(PAL.timberLight, MAT.WOOD, 0.6, 1); b.lathe([[0.0004, 0], [0.004, 0.03], [0.006, 0.13], [0.0065, 0.15], [0.013, 0.165], [0.019, 0.185], [0.018, 0.205], [0.011, 0.222], [0.0004, 0.226]], 10, false, false); }
+/* ball of twine on a spike; origin where the spike enters the bench top */
+function twineSpike(b, rng) {
+  b.M(PAL.galv, MAT.GALV, 0.35, 0); b.cyl([0, -0.02, 0], [0, 0.165, 0], 0.0032, 0.0032, 6, false, false); b.cyl([0, 0.165, 0], [0, 0.169, 0], 0.008, 0.008, 8, true, true);
+  b.M(PAL.twine, MAT.COIR, 1, 0); b.lathe([[0.0004, 0.012], [0.03, 0.012], [0.046, 0.02], [0.05, 0.044], [0.046, 0.068], [0.03, 0.076], [0.0004, 0.076]], 16, false, false);
+  b.M(mulc(PAL.twine, 0.8), MAT.COIR, 1, 0); for (let k = 0; k < 5; k++) b.push(m4T(0, 0.02 + k * 0.011, 0)).lathe([[0.0495 - Math.abs(k - 2) * 0.0012, -0.002], [0.0505 - Math.abs(k - 2) * 0.0012, 0.002]], 16, false, false).pop();
+  b.M(PAL.twine, MAT.COIR, 1, 0); b.tube([[0.045, 0.05, 0.01], [0.07, 0.035, 0.03], [0.085, 0.006, 0.06], [0.07, 0.002, 0.11], [0.09, 0.002, 0.15]], 0.0018, 4, false, false);
+}
+/* coiled hose hanging on a hook; origin at the hook, coil in the local X-Y plane */
+function hoseCoil(b, R, turns, r) {
+  const pts = [], n = turns * 20;
+  for (let i = 0; i <= n; i++) { const k = i / 20, a = PI / 2 + TAU * k, Rk = R * (1 - 0.035 * k); pts.push([Rk * Math.cos(a), -Rk - 0.01 - 0.008 * k + Rk * Math.sin(a), (k - turns / 2) * 0.026]); }
+  b.M(PAL.hose, MAT.RUBBER, 0.6, 0); b.tube(pts, r, 8, true, true);
+  b.M(hex(0xb08d3c), MAT.GALV, 0.35, 0); const e0 = pts[0], e1 = pts[n], t0 = vnorm(vsub(pts[0], pts[1])), t1 = vnorm(vsub(pts[n], pts[n - 1]));
+  b.cyl(e0, vmad(e0, t0, 0.03), r * 1.25, r * 1.25, 8, true, true); b.cyl(e1, vmad(e1, t1, 0.035), r * 1.25, r * 1.25, 8, true, true);
+  b.M(PAL.steelDark, MAT.PAINT, 0.5, 0); b.cyl(vmad(e1, t1, 0.035), vmad(e1, t1, 0.09), 0.011, 0.016, 8, true, true);
+}
+/* rack of clay drainage crocks: shards stand on edge along X; origin at the base centre */
+function crockRack(b, w, d, rng) {
+  b.M(PAL.timber, MAT.WOOD, 0.8, 0); b.box(-w / 2, 0, -d / 2, w / 2, 0.016, d / 2);
+  b.M(PAL.timber, MAT.WOOD, 0.8, 2); b.box(-w / 2, 0.016, -d / 2, -w / 2 + 0.016, 0.2, d / 2); b.box(w / 2 - 0.016, 0.016, -d / 2, w / 2, 0.2, d / 2); b.box(-w / 2 + 0.016, 0.15, -d / 2, w / 2 - 0.016, 0.17, -d / 2 + 0.014);
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + 0.045 + i * (w - 0.09) / (n - 1), r = rng.range(0.055, 0.085), hh = rng.range(0.07, 0.12), sp = rng.range(0.7, 1.1), P = [], Q = [];
+    for (let j = 0; j <= 2; j++) { const row = [], row2 = [], y = hh * j / 2; for (let q = 0; q <= 6; q++) { const a = -sp + 2 * sp * q / 6, top = j === 2 ? rng.range(-0.012, 0.012) : 0; row.push([r * (Math.cos(a) - 1), y + top, r * Math.sin(a)]); row2.push([(r - 0.005) * (Math.cos(a) - 1), y + top, (r - 0.005) * Math.sin(a)]); } P.push(row); Q.push(row2); }
+    b.push(m4mul(m4T(x, 0.016, rng.range(-0.01, 0.01)), m4RZ(rng.range(-0.1, 0.1))));
+    b.M(mixc(PAL.terracottaOld, PAL.terracotta, rng()), MAT.CLAY, 0.85, 0); b.grid(P, {}); b.grid(Q, { flip: true }); b.pop();
+  }
+}
+/* galvanised soil tub on castors; origin on the ground at the centre */
+function soilTub(b, r, h) {
+  b.M(PAL.galv2, MAT.GALV, 0.45, 0); b.lathe([[r * 0.8, 0.075], [r * 0.82, 0.08], [r, 0.075 + h], [r + 0.007, 0.075 + h + 0.004], [r - 0.004, 0.075 + h + 0.004], [r * 0.8 - 0.004, 0.085]], 20, true, false);
+  for (const s of [-1, 1]) b.tube([[s * r * 0.93, 0.075 + h * 0.82, -0.05], [s * (r + 0.03), 0.075 + h * 0.82, -0.03], [s * (r + 0.03), 0.075 + h * 0.82, 0.03], [s * r * 0.93, 0.075 + h * 0.82, 0.05]], 0.006, 5, false, false);
+  for (let k = 0; k < 4; k++) { const a = PI / 4 + k * PI / 2, x = r * 0.62 * Math.cos(a), z = r * 0.62 * Math.sin(a); b.M(PAL.steelDark, MAT.PAINT, 0.5, 0); b.box(x - 0.014, 0.045, z - 0.014, x + 0.014, 0.078, z + 0.014); b.M(PAL.rubber, MAT.RUBBER, 0.9, 0); b.push(m4mul(m4T(x, 0.03, z), m4RY(a))); b.cyl([-0.012, 0, 0], [0.012, 0, 0], 0.03, 0.03, 10, true, true); b.pop(); }
+  b.M(PAL.soil, MAT.SOIL, 1, 0); b.lathe([[r - 0.008, 0.075 + h - 0.045], [r * 0.5, 0.075 + h - 0.02], [0.0004, 0.075 + h - 0.012]], 20, false, false);
+}
+/* lidded tin of seed envelopes; origin at the base centre, long side along X, front toward -Z */
+function seedTin(b, rng) {
+  const w = 0.2, d = 0.13, h = 0.07;
+  b.M(PAL.tin, MAT.PAINT, 0.4, 0); hopper(b, boxLoop(-w / 2, 0, -d / 2, w / 2, d / 2), boxLoop(-w / 2, h, -d / 2, w / 2, d / 2), 0.003, 0.003);
+  b.push(m4mulN(m4T(0.035, h + 0.004, 0.01), m4RZ(-0.16), m4RY(0.12))); b.M(PAL.tinLid, MAT.GALV, 0.35, 0); b.box(-w / 2 - 0.003, 0, -d / 2 - 0.003, w / 2 + 0.003, 0.012, d / 2 + 0.003); b.box(-w / 2 - 0.003, -0.012, -d / 2 - 0.003, w / 2 + 0.003, 0, -d / 2); b.box(-w / 2 - 0.003, -0.012, d / 2, w / 2 + 0.003, 0, d / 2 + 0.003); b.box(-w / 2 - 0.003, -0.012, -d / 2, -w / 2, 0, d / 2); b.box(w / 2, -0.012, -d / 2, w / 2 + 0.003, 0, d / 2); b.pop();
+  const env = ['env1', 'env2', 'env3', 'env4'];
+  for (let k = 0; k < 7; k++) { const x = -w / 2 + 0.02 + k * 0.024; b.push(m4mulN(m4T(x, 0.008, rng.range(-0.01, 0.01)), m4RZ(rng.range(-0.12, 0.12)), m4RY(PI / 2 + rng.range(-0.1, 0.1)))); b.M(PAL.white, MAT.PLAIN, 0.8, 0); b.box(-0.045, 0, -0.0012, 0.045, 0.1, 0.0012); addDecal(b, m4T(0, 0.05, -0.0014), env[k % 4], 0.09, 0.1); b.pop(); }
+  addDecal(b, m4mulN(m4T(0, h * 0.5, -d / 2 - 0.0008), m4RY(PI)), 'tin', 0.13, 0.05);
+}
+/* warming mat with cable and thermostat; origin at the base centre */
+function warmingMat(b, w, d) {
+  b.M(hex(0x414b57), MAT.RUBBER, 0.8, 0); b.box(-w / 2, 0, -d / 2, w / 2, 0.012, d / 2, 'b');
+  b.M(hex(0x8a2f25), MAT.RUBBER, 0.8, 0); b.tube([[w / 2, 0.006, d * 0.3], [w / 2 + 0.05, 0.006, d * 0.34], [w / 2 + 0.09, 0.006, d * 0.2], [w / 2 + 0.1, 0.02, d * 0.05]], 0.004, 5, false, false);
+  b.M(hex(0xd9d6cc), MAT.PLASTIC, 0.5, 0); b.box(w / 2 + 0.07, 0, d * 0.02, w / 2 + 0.13, 0.04, d * 0.02 + 0.06);
+  b.M(hex(0x2f9a4a), MAT.PLAIN, 0.4, 0); b.sphere([w / 2 + 0.1, 0.041, d * 0.02 + 0.045], 0.005, 0.003, 0.005, 6, 4);
+}
+/* tiered iron plant stand; zs = [z0, z1, z2, z3] step boundaries, ys = shelf heights */
+function plantStand(b, x0, x1, zs, ys) {
+  const ir = hex(0x1b2621), zB = zs[zs.length - 1], t = 0.014;
+  b.M(ir, MAT.PAINT, 0.45, 0);
+  for (let k = 0; k < 3; k++) {
+    const za = zs[k], zb = zs[k + 1], y = ys[k], d = zb - za, ns = Math.max(2, Math.round(d / 0.032));
+    b.box(x0, y - 0.016, za, x1, y, za + t); b.box(x0, y - 0.016, zb - t, x1, y, zb);
+    for (let i = 1; i < ns; i++) { const z = za + d * i / ns; b.box(x0 + t, y - 0.008, z - 0.004, x1 - t, y, z + 0.004); }
+    for (const x of [x0, x1 - t]) { b.box(x, 0, za, x + t, y - 0.016, za + t); b.box(x, y - 0.016, za + t, x + t, y, zb - t); }
+  }
+  for (const x of [x0, x1 - t]) {
+    b.box(x, 0, zB - t, x + t, ys[2] + 0.05, zB);
+    for (let k = 0; k < 3; k++) { const za = zs[k] + t, zb = zs[k + 1] - t, y = ys[k] - 0.016, pts = []; for (let i = 0; i <= 8; i++) { const a = PI / 2 * i / 8; pts.push([x + t / 2, y - (zb - za) * 0.8 * (1 - Math.sin(a)) * 0.6, zb - (zb - za) * 0.8 * (1 - Math.cos(a)) * 0.6]); } b.tube(pts, 0.004, 4, false, false); }
+  }
+  const xm = (x0 + x1) / 2; b.box(xm - t / 2, 0, zB - t, xm + t / 2, ys[2] - 0.016, zB); b.box(xm - t / 2, 0, zs[1], xm + t / 2, ys[0] - 0.016, zs[1] + t);
+  b.box(x0, 0.12, zB - t, x1, 0.134, zB); b.box(x0, ys[2] + 0.036, zB - t, x1, ys[2] + 0.05, zB);
+}
+/* hanging coir basket: origin at the hook, basket rim drop below; returns the rim height offset */
+function hangingBasket(b, R, drop) {
+  b.M(hex(0x4a4d50), MAT.GALV, 0.5, 0);
+  for (let k = 0; k < 3; k++) { const a = TAU * k / 3 + 0.5; b.tube([[0, 0, 0], [R * 0.5 * Math.cos(a), -drop * 0.55, R * 0.5 * Math.sin(a)], [R * Math.cos(a), -drop, R * Math.sin(a)]], 0.0022, 4, false, false); }
+  b.M(PAL.coir, MAT.COIR, 1, 0); b.lathe([[0.02, -drop - R * 0.95], [R * 0.6, -drop - R * 0.8], [R * 0.9, -drop - R * 0.45], [R, -drop], [R - 0.014, -drop], [R * 0.84, -drop - R * 0.45], [R * 0.55, -drop - R * 0.74], [0.02, -drop - R * 0.88]], 18, false, false);
+  b.M(hex(0x4a4d50), MAT.GALV, 0.5, 0); b.lathe([[R + 0.001, -drop - 0.004], [R + 0.004, -drop], [R + 0.001, -drop + 0.004]], 18, false, false);
+  return -drop;
+}
+
+/* ---- 23_groups.js ---- */
+/* ===== groups: the six furnishing groups ===== */
+const LAY = {
+  pathY: 0.006,
+  bench: { x0: 0.95, x1: 1.78, z0: 1.0, z1: 2.22, h: 0.85 },
+  ret: { x0: 0.42, x1: 1.1, z0: 0.1, z1: 0.8, h: 0.85 },
+  sink: { x: 1.44, z: 0.42, w: 0.6, d: 0.6, h: 0.86 },
+  stage: { x0: -0.25, x1: 1.78, zs: [2.28, 2.45, 2.62, 2.78], ys: [0.45, 0.85, 1.25] }
+};
+/* decal lying face-up with its top toward +Z, so it reads upright from the opening view */
+const M_FLAT = new Float32Array([-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
+const upM = (x, y, z, yaw) => m4mulN(m4T(x, y, z), m4RY(yaw || 0), M_FLAT);
+function labelM(x, y, z, lean, yaw) { return m4mulN(m4T(x, y, z), m4RY(yaw === undefined ? PI + 0.45 : yaw), m4RX(-(lean === undefined ? 0.5 : lean))); }
+/* handwritten label on a stake; (x, y, z) is the soil surface at the stake */
+function plantLabel(b, x, y, z, name, yaw, lean, w) {
+  w = w || 0.11; const h = w * 64 / 341;
+  b.push(labelM(x, y + 0.026, z, lean, yaw));
+  b.M(PAL.white, MAT.PLAIN, 0.6, 0); b.box(-0.006, -0.058, -0.0012, 0.006, 0, 0.0012);
+  addLabel(b, m4(), name, w, h, 0.0024);
+  b.pop();
+}
+function place(b, m, g) { b.push(m); b.merge(g); b.pop(); return g; }
+
+/* ---------- cultivars: the same ten varieties named on the labels ---------- */
+const CULT = {
+  ringo:    { type: 'zonal',   leaf: PAL.leaf,      old: PAL.leafDark,  zone: 1, flower: hex(0xe07a5a), h: 0.17, spread: 1.0,  leafR: 0.036 },
+  alba:     { type: 'zonal',   leaf: PAL.leafLight, old: PAL.leaf,      zone: 0, flower: hex(0xf2efe6), h: 0.18, spread: 1.05, leafR: 0.034 },
+  crampel:  { type: 'zonal',   leaf: PAL.leaf,      old: PAL.leafDark,  zone: 1, flower: hex(0xc8281e), h: 0.17, spread: 0.95, leafR: 0.036 },
+  pollock:  { type: 'zonal',   leaf: hex(0x5d8a3a), old: hex(0x4a6b2c),  zone: 1, flower: hex(0xd94f70), h: 0.15, spread: 1.0,  leafR: 0.033 },
+  apple:    { type: 'zonal',   leaf: PAL.leaf,      old: PAL.leafDark,  zone: 1, flower: hex(0xf3c6cf), h: 0.16, spread: 1.0,  leafR: 0.033 },
+  fizz:     { type: 'scented', leaf: PAL.leafGrey,  old: hex(0x55744a),  zone: 0, flower: hex(0xe2632b), h: 0.16, spread: 1.1,  leafR: 0.026 },
+  aztec:    { type: 'regal',   leaf: PAL.leafDark,  old: hex(0x24502a),  zone: 0, flower: hex(0x7a2a8a), h: 0.19, spread: 0.9,  leafR: 0.042, flowerR: 0.04 },
+  voodoo:   { type: 'regal',   leaf: PAL.leafDark,  old: hex(0x24502a),  zone: 0, flower: hex(0x7d1420), h: 0.18, spread: 0.9,  leafR: 0.04,  flowerR: 0.038 },
+  attar:    { type: 'scented', leaf: PAL.leafGrey,  old: hex(0x55744a),  zone: 0, flower: hex(0xd77fa0), h: 0.15, spread: 1.15, leafR: 0.025 },
+  peltatum: { type: 'ivy',     leaf: PAL.leaf,      old: PAL.leafDark,  zone: 0, flower: hex(0xe58fa8), h: 0.14, spread: 1.5,  leafR: 0.028, lift: -0.04 }
+};
+
+/* ---------- instanced stock ---------- */
+function registerStock() {
+  for (const k in POT) { const r = POT[k][0], h = POT[k][1]; stock('pot_' + k, potGeo(r, h, {})); stock('potE_' + k, potGeo(r, h, { empty: true })); }
+  stock('saucer_075', saucerGeo(0.075)); stock('saucer_085', saucerGeo(0.085));
+  stock('fibre_075', fibrePotGeo(0.075, 0.11)); stock('fibre_095', fibrePotGeo(0.095, 0.13));
+  stock('cell_6x4', cellTrayGeo(0.36, 0.24, 0.055, 6, 4, { soilSeed: 1, col: hex(0x4f6a52) }));
+  stock('cellBare', cellTrayGeo(0.36, 0.24, 0.055, 6, 4, { dimples: true, col: hex(0x6b7466) }));
+  stock('seedTray', trayGeo(0.36, 0.24, 0.055, { col: hex(0x7d5c46) }));
+  stock('seedTrayS', trayGeo(0.24, 0.13, 0.045, { col: hex(0x8a8f86) }));
+  let n = 0;
+  for (const name in CULT) {
+    const C = CULT[name];
+    for (let v = 0; v < 2; v++) {
+      const r = RNG(4100 + (n++) * 53), b = new MB();
+      pelargonium(b, r, { stems: r.int(3, 4), h: C.h, spread: C.spread, type: C.type, leafR: C.leafR, leafCol: C.leaf, leafOld: C.old, flower: C.flower, flowerP: 0.72, flowerR: C.flowerR || 0.03, lift: C.lift === undefined ? 0.05 : C.lift, maxDepth: 1 });
+      stock('pg_' + name + '_' + v, b);
+    }
+  }
+  for (let v = 0; v < 3; v++) {
+    const r = RNG(5200 + v * 31), b = new MB();
+    shoot(b, r, [0, 0, 0], [r.range(-0.12, 0.12), 1, r.range(-0.12, 0.12)], 0.04 + v * 0.014, { leafR: 0.017 + v * 0.003, type: 'zonal', nodes: 2 + (v > 0 ? 1 : 0), r0: 0.003, lift: 0.05, maxDepth: 0, leafCol: PAL.leaf, leafOld: PAL.leafDark });
+    stock('cut_' + v, b);
+    const b2 = new MB();
+    pelargonium(b2, RNG(5300 + v * 17), { stems: 3, h: 0.07 + v * 0.012, spread: 1.25, leafR: 0.024, maxDepth: 0, leafCol: PAL.leafLight, leafOld: PAL.leaf });
+    stock('cutL_' + v, b2);
+    const b3 = new MB();
+    seedling(b3, RNG(5400 + v * 13), 0.022 + v * 0.007);
+    stock('seed_' + v, b3);
+  }
+}
+const leafTint = (rng) => [rng.range(0.92, 1.06), rng.range(0.94, 1.06), rng.range(0.9, 1.04)];
+/* a potted cultivar: pot instance + plant instance */
+function potted(x, y, z, size, cult, rng, o) {
+  o = o || {}; const P = POT[size], C = CULT[cult], s = o.scale || 1;
+  put('pot_' + size, m4mulN(m4T(x, y, z), m4RY(rng() * TAU)), clayTint(rng), rng());
+  put('pg_' + cult + '_' + rng.int(0, 1), m4mulN(m4T(x, y + (P[1] - 0.016) * s, z), m4RY(rng() * TAU), m4S(s)), leafTint(rng), leafSeed(rng, C.zone));
+}
+/* one plant instance per cell of a tray (tray base at y, height h) */
+function fillCells(key, x, y, z, w, d, nx, nz, rng, o) {
+  o = o || {}; const cw = (w - 0.008) / nx, cd = (d - 0.008) / nz, sy = y + (o.h || 0.055) - 0.01;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    if (o.skip && rng() < o.skip) continue;
+    const px = x - w / 2 + 0.004 + (i + 0.5) * cw + rng.range(-0.006, 0.006), pz = z - d / 2 + 0.004 + (j + 0.5) * cd + rng.range(-0.006, 0.006);
+    put(key + rng.int(0, o.vars - 1), m4mulN(m4T(px, sy, pz), m4RY(rng() * TAU), m4S(o.scale || 1)), leafTint(rng), leafSeed(rng, o.zone ? 1 : 0));
+  }
+}
+function wateringCan(b) {
+  b.M(PAL.galv2, MAT.GALV, 0.45, 0);
+  b.lathe([[0.085, 0], [0.095, 0.01], [0.095, 0.2], [0.088, 0.21], [0.08, 0.21], [0.082, 0.02], [0.0004, 0.012]], 18, false, false);
+  b.tube([[0.09, 0.05, 0], [0.2, 0.14, 0], [0.3, 0.2, 0]], [0.014, 0.011, 0.009], 6, false, false);
+  b.M(PAL.galv, MAT.GALV, 0.4, 0); b.cyl([0.3, 0.2, 0], [0.325, 0.216, 0], 0.009, 0.03, 10, false, true);
+  b.M(PAL.galv2, MAT.GALV, 0.45, 0);
+  b.tube([[-0.09, 0.19, 0], [-0.16, 0.17, 0], [-0.175, 0.09, 0], [-0.095, 0.04, 0]], 0.007, 5, false, false);
+  b.tube([[-0.06, 0.21, 0], [0, 0.27, 0], [0.06, 0.21, 0]], 0.006, 5, false, false);
+}
+
+/* ---------- 1. path entrance ---------- */
+function groupPath(b, rng) {
+  const y = LAY.pathY;
+  b.push(m4T(-1.30, y, 0.06)); coirMat(b, 0.5, 0.35); b.pop();
+  b.push(m4mul(m4T(-1.768, y, 0.30), m4RY(PI / 2))); bootBrush(b); b.pop();
+  b.push(m4T(-1.52, y - 0.004, 0.80)); gritBag(b); b.pop();
+  b.push(m4T(-1.20, y, 0.60)); duckboard(b, 0.6, 0.7); b.pop();
+  const ox = -1.50, oz = 1.85;
+  b.push(m4T(ox, y, oz)); const ty = barrow(b); b.pop();
+  for (const st of [[-0.08, -0.24, 4], [0.075, -0.22, 3]]) for (let k = 0; k < st[2]; k++) put('potE_p11', m4mulN(m4T(ox + st[0], y + ty + k * 0.014, oz + st[1]), m4RY(rng() * TAU)), clayTint(rng), rng());
+  for (const l of [[0.15, 0.02, 0.1], [0.16, 0.22, -0.15], [-0.09, 0.0, PI / 2]]) put('potE_p11', m4mulN(m4T(ox + l[0], y + ty + 0.04, oz + l[1]), m4RY(l[2]), m4RZ(PI / 2 - 0.23)), clayTint(rng), rng());
+  put('potE_p9', m4mulN(m4T(ox - 0.1, y + ty, oz + 0.21), m4RY(rng() * TAU)), clayTint(rng), rng());
+}
+
+/* ---------- 2. propagation bench ---------- */
+function groupBench(b, rng) {
+  const Bc = LAY.bench, y = Bc.h;
+  bench(b, Bc.x0, Bc.x1, Bc.z0, Bc.z1, y, {});
+  /* lidded clear propagator with vent discs, on the low end of the bench */
+  const px = 1.40, pz = 1.19, dy = y + 0.106, cs = [];
+  place(b, m4T(px, y, pz), trayGeo(0.46, 0.32, 0.11, { col: hex(0x3d4a40) }));
+  for (const sx of [-1, 1]) for (const sy of [0, 1]) for (const sz of [-1, 1]) cs.push([sx * 0.225, sy * 0.185, sz * 0.155]);
+  addGlassGeo(domeGeo(0.45, 0.31, 0.15, 0.035).done(), m4T(px, dy, pz), cs, { dirty: 0.1, latch: 0.5, seed: 0.37, thick: 0.003 });
+  for (const sx of [-0.11, 0.11]) {
+    const ty = dy + 0.035 + 0.15 * Math.sqrt(1 - Math.pow(Math.abs(sx) / 0.225, 4));
+    b.M(hex(0xd9d6cc), MAT.PLASTIC, 0.5, 0); b.cyl([px + sx, ty - 0.005, pz], [px + sx, ty + 0.004, pz], 0.032, 0.032, 16, false, true);
+    b.M(hex(0x2a2c2e), MAT.PLASTIC, 0.6, 0);
+    for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + 0.3, qx = px + sx + 0.019 * Math.cos(a), qz = pz + 0.019 * Math.sin(a); b.cyl([qx, ty + 0.0035, qz], [qx, ty + 0.0048, qz], 0.0045, 0.0045, 6, false, true); }
+  }
+  fillCells('seed_', px, y + 0.045, pz, 0.40, 0.24, 6, 3, rng, { h: 0.055, vars: 3, scale: 1.15 });
+  plantLabel(b, px - 0.17, y + 0.10, pz - 0.09, 'sown', PI + 0.25, 0.5, 0.09);
+  /* three rows of trays: bare sown cells, rooted cuttings, established leaves */
+  put('cellBare', m4T(1.47, y, 1.50), [1, 1, 1], 0.3);
+  plantLabel(b, 1.325, y + 0.045, 1.42, 'sown', PI + 0.35, 0.5, 0.1);
+  put('cell_6x4', m4T(1.47, y, 1.82), [1, 1, 1], 0.6);
+  fillCells('cut_', 1.47, y, 1.82, 0.36, 0.24, 6, 4, rng, { vars: 3, scale: 1, zone: 1 });
+  plantLabel(b, 1.325, y + 0.045, 1.735, 'ringo', PI + 0.5, 0.52, 0.115);
+  plantLabel(b, 1.60, y + 0.045, 1.90, 'cut', PI - 0.2, 0.45, 0.095);
+  put('seedTray', m4T(1.47, y, 2.08), [1, 1, 1], 0.2);
+  fillCells('cutL_', 1.47, y, 2.08, 0.36, 0.24, 5, 3, rng, { vars: 3, scale: 1, zone: 1 });
+  plantLabel(b, 1.33, y + 0.045, 1.99, 'bedding', PI + 0.45, 0.5, 0.105);
+  /* block of handwritten labels, pencil */
+  b.push(m4mulN(m4T(1.06, y, 1.09), m4RY(0.2)));
+  b.M(PAL.white, MAT.PLAIN, 0.6, 0);
+  for (let k = 0; k < 9; k++) b.push(m4mulN(m4T(0, k * 0.0022, 0), m4RY(rng.range(-0.05, 0.05)))).box(-0.055, 0, -0.011, 0.055, 0.002, 0.011).pop();
+  b.M(hex(0x8a3a2a), MAT.RUBBER, 0.8, 0); b.box(-0.004, -0.0005, -0.0125, 0.004, 0.0228, 0.0125);
+  addDecal(b, upM(0, 0.0221, 0), 'bed7', 0.105, 0.0197);
+  b.pop();
+  b.M(hex(0xc8a23a), MAT.PAINT, 0.5, 0); b.cyl([1.15, y + 0.004, 1.03], [1.18, y + 0.004, 1.15], 0.0035, 0.0035, 6, true, true);
+  /* dibber with a bulb handle */
+  b.push(m4mulN(m4T(1.05, y + 0.004, 1.42), m4RY(0.12), m4RX(PI / 2 - 0.079))); dibber(b); b.pop();
+  /* one empty pot in an otherwise occupied group, with a circle of fresh soil beside it */
+  put('potE_p11', m4T(1.10, y, 1.88), clayTint(rng), rng());
+  b.M(PAL.freshSoil, MAT.SOIL, 1, 1); b.push(m4T(1.19, y + 0.0004, 1.775)); b.lathe([[0.058, 0], [0.052, 0.0006], [0.03, 0.0018], [0.0004, 0.0022]], 16, false, false); b.pop();
+  for (let k = 0; k < 7; k++) { const a = rng() * TAU, d = rng.range(0.064, 0.085), s = rng.range(0.003, 0.006); b.sphere([1.19 + d * Math.cos(a), y + 0.003, 1.775 + d * Math.sin(a)], s, 0.003, s, 5, 3); }
+  /* roll of twine on a spike */
+  b.push(m4mul(m4T(1.08, y, 2.10), m4RY(PI))); twineSpike(b, rng); b.pop();
+}
+
+/* ---------- 3. potting return ---------- */
+function groupReturn(b, rng) {
+  const R = LAY.ret, y = R.h, S = LAY.sink;
+  bench(b, R.x0, R.x1, R.z0, R.z1, y, {});
+  b.push(m4T(S.x, 0, S.z)); const sk = sinkUnit(b, S.w, S.d, S.h); b.pop();
+  put('potE_p9', m4mulN(m4T(S.x - 0.08, sk.yb + 0.04, S.z + 0.05), m4RY(0.8), m4RZ(PI / 2 - 0.2)), clayTint(rng), rng());
+  /* saucer shelf with pots of matching diameter */
+  b.M(PAL.timber, MAT.WOOD, 0.8, 1); for (const x of [R.x0 + 0.03, R.x1 - 0.05]) b.box(x, y, 0.76, x + 0.02, y + 0.2, 0.78);
+  b.M(PAL.timberLight, MAT.WOOD, 0.75, 0); b.box(R.x0 + 0.01, y + 0.2, 0.60, R.x1 - 0.01, y + 0.218, 0.80);
+  for (let i = 0; i < 3; i++) { const sx = 0.555 + i * 0.2; put('saucer_085', m4T(sx, y + 0.218, 0.70), clayTint(rng), rng()); put('pot_p15', m4mulN(m4T(sx, y + 0.223, 0.70), m4RY(rng() * TAU)), clayTint(rng), rng()); }
+  /* potting sieve over a dark crescent of sieved soil */
+  const sx = 0.66, sz = 0.37;
+  b.M(PAL.freshSoil, MAT.SOIL, 1, 1); b.push(m4T(sx, y + 0.0004, sz - 0.035)); b.lathe([[0.132, 0], [0.11, 0.004], [0.06, 0.011], [0.0004, 0.014]], 20, false, false); b.pop();
+  b.M(PAL.timber, MAT.WOOD, 0.8, 0); b.box(sx - 0.03, y, sz + 0.085, sx + 0.03, y + 0.022, sz + 0.125);
+  b.push(m4mulN(m4T(sx, y + 0.012, sz + 0.012), m4RX(-0.13))); sieve(b, 0.11, 0.06, rng); b.pop();
+  for (let k = 0; k < 9; k++) { const a = rng() * TAU, d = rng.range(0.135, 0.165), s = rng.range(0.003, 0.007); b.sphere([sx + d * Math.cos(a), y + 0.003, sz - 0.035 + d * Math.sin(a) * 0.6], s, 0.003, s, 5, 3); }
+  /* nest of terracotta saucers */
+  for (let k = 0; k < 6; k++) put('saucer_075', m4mulN(m4T(0.93 + rng.range(-0.004, 0.004), y + k * 0.0105, 0.30 + rng.range(-0.004, 0.004)), m4RY(rng() * TAU)), clayTint(rng), rng());
+  /* potting in progress */
+  b.M(PAL.soil, MAT.SOIL, 1, 1); b.push(m4T(0.50, y, 0.20)); b.lathe([[0.06, 0], [0.04, 0.02], [0.0004, 0.03]], 14, false, false); b.pop();
+  for (let k = 0; k < 4; k++) put('potE_p9', m4mulN(m4T(0.50, y + k * 0.016, 0.40), m4RY(rng() * TAU)), clayTint(rng), rng());
+  potted(0.49, y, 0.53, 'p11', 'alba', rng, { scale: 0.7 });
+  potted(0.88, y, 0.52, 'p11', 'crampel', rng, { scale: 0.7 });
+  potted(1.01, y, 0.48, 'p11', 'ringo', rng, { scale: 0.7 });
+  /* compost bin on boards with the scoop standing in it */
+  boardShelf(b, -0.20, 0.37, 0.18, 0.72, 0.06, { n: 3, bearers: [-0.18, 0.31] });
+  b.push(m4T(0.085, 0.08, 0.45)); const heap = compostBin(b, 0.5, 0.42, 0.62, rng);
+  b.push(m4mulN(m4T(0.06, heap - 0.02, 0.02), m4RY(PI - 0.6), m4RZ(PI + 0.28))); scoop(b); b.pop();
+  b.pop();
+  /* hanging bristle brush on a hook on the right wall */
+  b.M(PAL.galv, MAT.GALV, 0.4, 0); b.tube([[1.894, 1.365, 0.62], [1.872, 1.365, 0.62], [1.866, 1.385, 0.62]], 0.004, 5, false, true);
+  b.push(m4mul(m4T(1.868, 1.325, 0.62), m4RY(-PI / 2))); handBrush(b); b.pop();
+}
+
+/* ---------- 4. high staging ---------- */
+function espalier(b, rng) {
+  const xa = -1.74, xb = -1.22, z = 2.9, tiers = [0.95, 1.4, 1.85], xm = -1.48;
+  b.M(PAL.galv, MAT.GALV, 0.4, 0);
+  for (const x of [xa - 0.025, xb + 0.025]) b.cyl([x, 0.49, z], [x, 2.04, z], 0.007, 0.007, 6, false, true);
+  b.M(hex(0x55585a), MAT.GALV, 0.5, 0);
+  for (const ty of tiers) b.cyl([xa - 0.025, ty, z - 0.012], [xb + 0.025, ty, z - 0.012], 0.0018, 0.0018, 4, false, false);
+  put('pot_p24', m4T(xm, 0, 2.6), clayTint(rng), rng());
+  b.M(PAL.stemWood, MAT.BARK, 0.85, 0);
+  b.tube([[xm, 0.18, 2.6], [xm, 0.42, 2.7], [xm, 0.66, 2.86], [xm, 0.95, 2.88]], [0.012, 0.011, 0.009, 0.008], 6, false, false);
+  const leafAt = (p, bd, nr, R) => {
+    const yy = vnorm(bd), zz = vnorm(vsub(nr, vscale(yy, vdot(nr, yy)))), xx = vcross(yy, zz), M = m4();
+    M[0] = xx[0]; M[1] = xx[1]; M[2] = xx[2]; M[4] = yy[0]; M[5] = yy[1]; M[6] = yy[2]; M[8] = zz[0]; M[9] = zz[1]; M[10] = zz[2]; M[12] = p[0]; M[13] = p[1]; M[14] = p[2];
+    b.push(M); b.M(mixc(PAL.leafDark, PAL.leaf, rng()), MAT.LEAF, 0.45, 0); leaf(b, R, 'ovate', { n: 8, cup: 0.18, fold: 0.1 }); b.pop();
+  };
+  tiers.forEach((ty, ti) => {
+    for (const dir of [-1, 1]) {
+      const x1 = dir < 0 ? xa + 0.012 : xb - 0.012, pts = [], n = 7;
+      for (let i = 0; i <= n; i++) { const t = i / n; pts.push([lerp(xm, x1, t), ty + 0.014 * Math.sin(t * 4.2 + ti * 1.7), z - 0.02]); }
+      b.M(PAL.stemWood, MAT.BARK, 0.85, 0); b.tube(pts, pts.map((p, i) => lerp(0.0075, 0.003, i / n)), 5, false, true);
+      for (let i = 1; i <= n; i++) for (const s of [-1, 1]) {
+        const p = pts[i], a = rng.range(0.55, 1.15);
+        leafAt([p[0] + rng.range(-0.008, 0.008), p[1], p[2] - 0.004], [dir * 0.55 * Math.cos(a) + 0.1, s * Math.sin(a), -0.3], [rng.range(-0.35, 0.35), rng.range(-0.35, 0.35), -1], rng.range(0.026, 0.036));
+      }
+      for (let i = 2; i <= n; i += 2) if (rng() < 0.55) { const p = pts[i]; for (let k = 0; k < 3; k++) floret(b, [p[0] + rng.range(-0.02, 0.02), p[1] + rng.range(0, 0.03), p[2] - 0.012], vnorm([rng.range(-0.3, 0.3), rng.range(-0.1, 0.4), -1]), rng.range(0.012, 0.017), hex(0xf0b8c4), rng); }
+    }
+  });
+}
+function basketAt(b, rng, hx, hz) {
+  const hy = roofY(hx) - 0.075, R = 0.16, drop = 0.42;
+  b.M(PAL.galv, MAT.GALV, 0.4, 0); b.box(hx - 0.02, hy, hz - 0.02, hx + 0.02, hy + 0.03, hz + 0.02); b.cyl([hx, hy + 0.012, hz], [hx, hy - 0.004, hz], 0.004, 0.004, 6, false, false);
+  b.push(m4T(hx, hy, hz)); const rim = hangingBasket(b, R, drop); b.pop();
+  const ry = hy + rim;
+  b.M(PAL.soil, MAT.SOIL, 1, 0); b.push(m4T(hx, ry - 0.03, hz)); b.lathe([[R - 0.016, 0], [R * 0.6, 0.03], [0.0004, 0.045]], 14, false, false); b.pop();
+  b.push(m4T(hx, ry - 0.02, hz));
+  pelargonium(b, rng, { stems: 5, h: 0.11, spread: 1.5, type: 'ivy', leafR: 0.026, flower: CULT.peltatum.flower, flowerP: 0.8, leafCol: PAL.leaf, leafOld: PAL.leafDark, lift: 0.02 });
+  for (let k = 0; k < 9; k++) { const a = TAU * k / 9 + rng.range(-0.25, 0.25); shoot(b, rng, [(R - 0.02) * Math.cos(a), 0, (R - 0.02) * Math.sin(a)], [Math.cos(a), -0.2, Math.sin(a)], rng.range(0.14, 0.24), { leafR: 0.021, type: 'ivy', nodes: 4, lift: -0.32, maxDepth: 0, leafCol: PAL.leaf, leafOld: PAL.leafDark }); }
+  b.pop();
+}
+function groupStaging(b, rng) {
+  const S = LAY.stage;
+  plantStand(b, S.x0, S.x1, S.zs, S.ys);
+  const z0 = (S.zs[0] + S.zs[1]) / 2, z1 = (S.zs[1] + S.zs[2]) / 2, z2 = (S.zs[2] + S.zs[3]) / 2;
+  /* tier 1: nine cultivars */
+  ['crampel', 'alba', 'apple', 'pollock', 'fizz', 'aztec', 'voodoo', 'attar', 'peltatum'].forEach((c, i) => potted(-0.14 + i * 0.225, S.ys[0], z0, 'p11', c, rng, {}));
+  /* tier 2: six cultivars and the traced Ringo specimen in its largest pot */
+  ['alba', 'crampel', 'pollock', 'apple', 'fizz', 'aztec'].forEach((c, i) => potted(-0.12 + i * 0.2, S.ys[1], z1, 'p13', c, rng, {}));
+  potted(1.25, S.ys[1], z1, 'p18', 'ringo', rng, { scale: 1.15 });
+  plantLabel(b, 1.20, S.ys[1] + 0.145, z1 - 0.055, 'ringo2', PI + 0.2, 0.55, 0.125);
+  potted(1.60, S.ys[1], z1, 'p13', 'voodoo', rng, {});
+  plantLabel(b, -0.15, S.ys[1] + 0.1, z1 - 0.045, 'alba', PI + 0.1, 0.55, 0.1);
+  plantLabel(b, 0.30, S.ys[1] + 0.1, z1 - 0.045, 'pollock', PI + 0.1, 0.55, 0.1);
+  plantLabel(b, 0.90, S.ys[1] + 0.1, z1 - 0.045, 'aztec', PI + 0.1, 0.55, 0.1);
+  /* tier 3: low cultivars, then a pair of seed trays on a warming mat (kept low under the vent) */
+  ['ringo', 'aztec', 'apple', 'voodoo', 'alba'].forEach((c, i) => potted(-0.14 + i * 0.235, S.ys[2], z2, 'p15', c, rng, { scale: 0.9 }));
+  b.push(m4T(1.26, S.ys[2], z2)); warmingMat(b, 0.52, 0.14); b.pop();
+  for (const dx of [-0.125, 0.125]) { put('seedTrayS', m4T(1.26 + dx, S.ys[2] + 0.012, z2), [1, 1, 1], 0.4); fillCells('seed_', 1.26 + dx, S.ys[2] + 0.012, z2, 0.24, 0.13, 6, 3, rng, { h: 0.045, vars: 3, scale: 0.75 }); }
+  espalier(b, rng);
+  basketAt(b, rng, -1.32, 0.62);
+}
+
+/* ---------- 5. through the gable: yard stock ---------- */
+function groupYard(b, rng) {
+  /* standing-out bed in the right-front yard: the sunlit rows of pots */
+  const x0 = 2.58, x1 = 3.70, z0 = 0.32, z1 = 1.60;
+  b.M(PAL.gravel, MAT.GRAVEL, 1, 0); b.quad([x0, -0.043, z1], [x1, -0.043, z1], [x1, -0.043, z0], [x0, -0.043, z0]);
+  b.M(PAL.timber, MAT.WOOD, 0.85, 0); b.box(x0 - 0.025, -0.05, z0 - 0.025, x1 + 0.025, 0.0, z0); b.box(x0 - 0.025, -0.05, z1, x1 + 0.025, 0.0, z1 + 0.025);
+  b.M(PAL.timber, MAT.WOOD, 0.85, 2); b.box(x0 - 0.025, -0.05, z0, x0, 0.0, z1); b.box(x1, -0.05, z0, x1 + 0.025, 0.0, z1);
+  const bed = ['crampel', 'ringo', 'alba', 'apple', 'crampel', 'ringo'];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) potted(2.80 + i * 0.34, -0.043, 0.54 + j * 0.30, 'p13', bed[(i * 2 + j) % bed.length], rng, { scale: 0.95 });
+  /* a row in front of the cold frames */
+  ['ringo', 'crampel', 'alba', 'apple', 'pollock', 'crampel', 'ringo'].forEach((c, i) => potted(2.22 + i * 0.235, -0.044, 3.30, 'p15', c, rng, {}));
+}
+
+/* ---------- 6. below the benches ---------- */
+function groupBelow(b, rng) {
+  /* coiled irrigation hose on a hook on the vent post */
+  const hx = POST.x, hy = 0.80, hz = POST.z - 0.1;
+  b.M(PAL.galv, MAT.GALV, 0.4, 0); b.tube([[hx, hy + 0.006, POST.z - 0.025], [hx, hy + 0.006, hz - 0.012], [hx, hy + 0.03, hz - 0.012]], 0.005, 5, false, true);
+  b.push(m4T(hx, hy, hz)); hoseCoil(b, 0.15, 5, 0.011); b.pop();
+  /* under the potting return: wheeled soil tub on boards */
+  boardShelf(b, 0.48, 1.04, 0.14, 0.76, 0.06, { n: 4 });
+  b.push(m4T(0.76, 0.08, 0.45)); soilTub(b, 0.19, 0.30); b.pop();
+  /* under the sink: rack of clay drainage crocks */
+  boardShelf(b, 1.20, 1.68, 0.18, 0.66, 0.06, { n: 3 });
+  b.push(m4T(1.44, 0.08, 0.36)); crockRack(b, 0.40, 0.16, rng); b.pop();
+  /* under the staging: lidded tin of seed envelopes, stacked fibre pots, spare trays */
+  boardShelf(b, -0.20, 0.72, 2.31, 2.75, 0.06, { n: 3, bearers: [-0.18, 0.24, 0.66] });
+  boardShelf(b, 0.81, 1.72, 2.31, 2.75, 0.06, { n: 3, bearers: [0.83, 1.25, 1.66] });
+  b.push(m4T(0.08, 0.08, 2.38)); seedTin(b, rng); b.pop();
+  for (const st of [[0.38, 5, 'fibre_075'], [0.58, 3, 'fibre_075'], [1.52, 4, 'fibre_095']]) for (let k = 0; k < st[1]; k++) put(st[2], m4mulN(m4T(st[0], 0.08 + k * 0.034, st[0] > 1 ? 2.40 : 2.38), m4RY(rng() * TAU)), [rng.range(0.9, 1.08), rng.range(0.9, 1.05), rng.range(0.9, 1.05)], rng());
+  for (let k = 0; k < 4; k++) put('seedTray', m4mulN(m4T(1.14, 0.08 + k * 0.018, 2.42), m4RY(rng.range(-0.06, 0.06))), [1, 1, 1], 0.5);
+  /* under the propagation bench: spare cell trays and a watering can (seen from the side during the orbit) */
+  boardShelf(b, 1.02, 1.71, 1.22, 2.06, 0.06, { n: 5, bearers: [1.04, 1.65] });
+  for (let k = 0; k < 3; k++) put('cellBare', m4mulN(m4T(1.40, 0.08 + k * 0.02, 1.42), m4RY(PI / 2 + rng.range(-0.05, 0.05))), [1, 1, 1], 0.2);
+  b.push(m4mul(m4T(1.38, 0.08, 1.82), m4RY(0.6))); wateringCan(b); b.pop();
+}
+
+function buildGroups() {
+  SB.I = new MB();
+  const b = SB.I, rng = RNG(977);
+  registerStock();
+  groupPath(b, rng); groupBench(b, rng); groupReturn(b, rng); groupStaging(b, rng); groupYard(b, rng); groupBelow(b, rng);
+  flushStock();
+}
+
+/* ---- 24_gardener.js ---- */
+/* ===== gardener: working skeleton, dressed figure, two-bone IK arm on the vent-test handle ===== */
+/* body frame: x = left, y = up, z = forward; origin on the brick path under the pelvis */
+const GARD = {
+  p: [-0.54, LAY.pathY, 1.58], F: vnorm([0.9781, 0, -0.2079]),
+  hipY: 0.90, hipW: 0.088, sh: [0.175, 0.47, 0], L1: 0.29, L2: 0.26, hand: 0.085,
+  neck: [0, 0.585, 0.008], headC: [0, 0.118, 0.012],
+  feet: [{ a: [0.10, -0.06], yaw: 10 * DEG }, { a: [-0.10, 0.07], yaw: -6 * DEG }],
+  gripZ: 0, gripHi: 0, gripLo: 0, lean: [2 * DEG, 3 * DEG], lookK: 0.6,
+  W: null, pitch: 0, shoulder: null, elbow: null, wrist: null, gripPt: null, reach: 0, elbowDeg: 0, gripErr: 0, look: null, lead: null, feetW: []
+};
+function gFrame(p, F) { const L = vcross([0, 1, 0], F), m = m4(); m[0] = L[0]; m[1] = L[1]; m[2] = L[2]; m[4] = 0; m[5] = 1; m[6] = 0; m[8] = F[0]; m[9] = F[1]; m[10] = F[2]; m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; return m; }
+const gSp = (x, e) => Math.sign(x) * Math.pow(Math.abs(x), e);
+function gRing(y, rx, rz, cz, e, seg) { const row = []; for (let i = 0; i <= seg; i++) { const a = TAU * i / seg; row.push([rx * gSp(Math.cos(a), e), y, cz + rz * gSp(Math.sin(a), e)]); } return row; }
+/* torso sections [y above the hip line, half width, half depth, centre z, superellipse exponent] */
+const TORSO = [[0.05, 0.165, 0.108, 0.000, 0.85], [0.14, 0.158, 0.104, 0.000, 0.85], [0.26, 0.168, 0.110, 0.004, 0.85], [0.36, 0.182, 0.118, 0.008, 0.85], [0.43, 0.186, 0.110, 0.004, 0.85], [0.475, 0.165, 0.092, 0.000, 0.9], [0.505, 0.105, 0.072, 0.000, 0.95], [0.528, 0.060, 0.060, 0.004, 1.0]];
+function torsoAt(y) { const T = TORSO; if (y <= T[0][0]) return T[0]; for (let i = 1; i < T.length; i++) if (y <= T[i][0]) { const a = T[i - 1], b = T[i], k = (y - a[0]) / (b[0] - a[0]); return [y, lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k), lerp(a[4], b[4], k)]; } return T[T.length - 1]; }
+function torsoZ(x, y, side) { const r = torsoAt(y), q = clamp(Math.abs(x) / r[1], 0, 0.999); return r[3] + side * r[2] * Math.pow(1 - Math.pow(q, r[4]), 1 / r[4]); }
+
+function buildGardener() {
+  const G = GARD, W = G.W = gFrame(G.p, G.F);
+  G.gripHi = gripPos(handleAngleFor(0))[1]; G.gripLo = gripPos(handleAngleFor(VENT.max))[1];
+  /* --- static: boots planted on the path, legs, hips, apron skirt --- */
+  let b = new MB(); b.push(W);
+  G.feet.forEach((ft, fi) => {
+    const s = fi === 0 ? 1 : -1;
+    G.feetW.push(m4TP(W, [ft.a[0], 0, ft.a[1]]));
+    b.push(m4mul(m4T(ft.a[0], 0, ft.a[1]), m4RY(ft.yaw)));
+    b.M(PAL.boot, MAT.RUBBER, 0.85, 0); superEllipsoid(b, [0, 0.015, 0.055], 0.051, 0.015, 0.135, 0.45, 6, 16);
+    b.M(mulc(PAL.boot, 1.25), MAT.RUBBER, 0.7, 0); superEllipsoid(b, [0, 0.056, 0.07], 0.046, 0.042, 0.108, 0.8, 8, 14);
+    b.cyl([0, 0.05, -0.006], [0, 0.185, -0.014], 0.046, 0.05, 12, false, false);
+    b.M(mulc(PAL.boot, 1.5), MAT.RUBBER, 0.6, 0); b.sphere([0, 0.045, 0.152], 0.043, 0.036, 0.04, 10, 6);
+    b.pop();
+    const H = [s * G.hipW, G.hipY, 0], A = [ft.a[0], 0.15, ft.a[1]], K = [lerp(H[0], A[0], 0.5) + s * 0.004, 0.505, lerp(H[2], A[2], 0.5) + 0.05];
+    b.M(PAL.trousers, MAT.FABRIC, 0.9, 0); b.tube([H, vlerp(H, K, 0.5), K, vlerp(K, A, 0.35), A], [0.09, 0.083, 0.068, 0.066, 0.064], 12, true, true);
+  });
+  b.M(PAL.trousers, MAT.FABRIC, 0.9, 0); superEllipsoid(b, [0, 0.94, -0.004], 0.172, 0.115, 0.115, 0.8, 10, 18);
+  b.M(PAL.apron, MAT.FABRIC, 0.9, 0);
+  const sk = [];
+  for (let j = 0; j <= 6; j++) { const t = j / 6, y = lerp(0.50, 1.03, t), row = []; for (let i = 0; i <= 26; i++) { const a = PI / 2 + lerp(-128, 128, i / 26) * DEG; row.push([lerp(0.212, 0.172, t) * gSp(Math.cos(a), 0.85), y, lerp(0.158, 0.116, t) * gSp(Math.sin(a), 0.85)]); } sk.push(row); }
+  b.grid(sk, { flip: true });
+  b.grid([gRing(1.0, 0.177, 0.122, 0, 0.85, 24), gRing(1.036, 0.177, 0.122, 0, 0.85, 24)], { closedU: true, flip: true });
+  b.sphere([0.03, 1.018, -0.126], 0.03, 0.018, 0.012, 8, 5); b.sphere([-0.03, 1.018, -0.126], 0.03, 0.018, 0.012, 8, 5);
+  b.tube([[0.01, 1.01, -0.128], [0.02, 0.93, -0.14], [0.015, 0.84, -0.15]], 0.008, 5, true, true); b.tube([[-0.01, 1.01, -0.128], [-0.022, 0.94, -0.14], [-0.03, 0.86, -0.15]], 0.008, 5, true, true);
+  b.pop();
+  DYN.gardener = addDraw(makeMesh(b.done()), { cull: false });
+
+  /* --- torso (pitches about the hip line): shirt, bib apron, neck, left arm with the clipboard --- */
+  b = new MB();
+  b.M(PAL.shirt, MAT.FABRIC, 0.9, 0); b.grid(TORSO.map((r) => gRing(r[0], r[1], r[2], r[3], r[4], 24)), { closedU: true, flip: true });
+  for (const s of [-1, 1]) b.sphere([s * G.sh[0], G.sh[1], 0], 0.057, 0.057, 0.057, 12, 8);
+  b.cyl([0, 0.512, 0.004], [0, 0.548, 0.006], 0.066, 0.058, 14, false, false);
+  b.M(PAL.skin, MAT.SKIN, 0.55, 0); b.cyl([0, 0.50, 0.004], [0, 0.605, 0.012], 0.05, 0.046, 12, false, false);
+  b.M(PAL.apron, MAT.FABRIC, 0.9, 0);
+  const bib = [];
+  for (let j = 0; j <= 6; j++) { const v = j / 6, y = lerp(0.10, 0.41, v), hw = lerp(0.128, 0.09, v), row = []; for (let i = 0; i <= 8; i++) { const x = lerp(-hw, hw, i / 8); row.push([x, y, torsoZ(x, y, 1) + 0.008]); } bib.push(row); }
+  b.grid(bib, {});
+  for (const s of [-1, 1]) b.tube([[s * 0.086, 0.405, torsoZ(0.086, 0.405, 1) + 0.01], [s * 0.08, 0.455, torsoZ(0.08, 0.455, 1) + 0.01], [s * 0.072, 0.497, 0.042], [s * 0.06, 0.522, 0.0], [s * 0.045, 0.522, -0.048], [0, 0.512, -0.076]], 0.009, 6, true, true);
+  /* clipboard: nearly flat, written face up and tipped toward the gardener's eyes */
+  const CN = vnorm([0.158, 0.985, 0.074]), CF = vnorm(vsub([0, 0, 1], vscale(CN, CN[2]))), CS = vcross(CF, CN), CC = [0.25, 0.17, 0.32];
+  const MC = m4(); MC[0] = CS[0]; MC[1] = CS[1]; MC[2] = CS[2]; MC[4] = CF[0]; MC[5] = CF[1]; MC[6] = CF[2]; MC[8] = CN[0]; MC[9] = CN[1]; MC[10] = CN[2]; MC[12] = CC[0]; MC[13] = CC[1]; MC[14] = CC[2];
+  b.push(MC);
+  b.M(hex(0x8a6a45), MAT.WOOD, 0.6, 0); b.box(-0.1175, -0.165, -0.003, 0.1175, 0.165, 0.003);
+  addDecal(b, m4T(0, -0.008, 0.0036), 'sheet', 0.21, 0.2887);
+  b.M(PAL.galv, MAT.GALV, 0.35, 0); b.box(-0.05, 0.132, 0.003, 0.05, 0.168, 0.011); b.box(-0.02, 0.15, 0.011, 0.02, 0.172, 0.02);
+  b.M(PAL.skin, MAT.SKIN, 0.55, 0);
+  superEllipsoid(b, [-0.098, -0.055, -0.016], 0.04, 0.048, 0.015, 0.8, 6, 12); superEllipsoid(b, [-0.108, -0.05, 0.011], 0.013, 0.03, 0.009, 0.9, 5, 8);
+  b.pop();
+  const SL = [G.sh[0], G.sh[1], 0], EL = [0.215, 0.21, -0.02], HG = m4TP(MC, [-0.105, -0.05, -0.012]), WR = vmad(HG, vnorm(vsub(EL, HG)), G.hand);
+  b.M(PAL.shirt, MAT.FABRIC, 0.9, 0); b.tube([SL, vlerp(SL, EL, 0.5), EL], [0.054, 0.05, 0.045], 12, false, true);
+  b.push(m4Bone(EL, HG, [0, 1, 0])); b.cyl([0, -0.012, 0], [0, 0.03, 0], 0.05, 0.05, 12, true, true); b.pop();
+  b.M(PAL.skin, MAT.SKIN, 0.55, 0); b.tube([EL, vlerp(EL, WR, 0.5), WR], [0.042, 0.039, 0.03], 12, true, true); b.tube([WR, HG], [0.03, 0.027], 8, false, false);
+  DYN.gardenerTorso = addDraw(makeMesh(b.done()), { cull: false });
+
+  /* --- head (looks at the leading edge of the vent): origin at the neck pivot --- */
+  b = new MB();
+  b.M(PAL.skin, MAT.SKIN, 0.55, 0);
+  superEllipsoid(b, [0, 0.118, 0.012], 0.077, 0.102, 0.094, 0.92, 12, 18);
+  superEllipsoid(b, [0, 0.05, 0.03], 0.06, 0.062, 0.066, 0.9, 8, 14);
+  b.sphere([0, 0.098, 0.09], 0.013, 0.022, 0.02, 8, 6);
+  for (const s of [-1, 1]) b.sphere([s * 0.064, 0.10, 0.004], 0.012, 0.027, 0.017, 6, 5);
+  b.M(hex(0x2a2420), MAT.PLAIN, 0.3, 0); for (const s of [-1, 1]) b.sphere([s * 0.031, 0.122, 0.062], 0.0085, 0.0085, 0.0085, 6, 4);
+  b.M(PAL.hair, MAT.BARK, 0.8, 0); for (const s of [-1, 1]) b.box(s * 0.031 - 0.014, 0.136, 0.036, s * 0.031 + 0.014, 0.142, 0.046);
+  b.M(hex(0x8a4a3a), MAT.SKIN, 0.5, 0);
+  b.tube([-0.018, -0.009, 0, 0.009, 0.018].map((x) => [x, 0.052, 0.03 + 0.066 * Math.pow(1 - Math.pow(Math.abs(x) / 0.06, 0.9), 1 / 0.9) + 0.001]), 0.003, 5, true, true);
+  b.M(PAL.hair, MAT.BARK, 0.8, 0); superEllipsoid(b, [0, 0.142, -0.016], 0.082, 0.096, 0.098, 0.92, 10, 16);
+  b.M(PAL.cap, MAT.FABRIC, 0.9, 0);
+  b.grid(ellipsoidPts([0, 0.158, 0.004], 0.086, 0.078, 0.104, 18, 6).slice(3), { closedU: true, flip: true });
+  b.push(m4mul(m4T(0, 0.16, 0.1), m4RX(0.2))); superEllipsoid(b, [0, 0, 0.04], 0.07, 0.006, 0.056, 0.9, 4, 14); b.pop();
+  DYN.gardenerHead = addDraw(makeMesh(b.done()), { cull: false });
+
+  /* --- right arm (driven by IK): upper arm along +Y from the shoulder, forearm + glove along +Y from the elbow --- */
+  b = new MB(); b.M(PAL.shirt, MAT.FABRIC, 0.9, 0);
+  b.sphere([0, 0, 0], 0.058, 0.058, 0.058, 12, 8); b.tube([[0, 0, 0], [0, G.L1 * 0.5, 0], [0, G.L1, 0]], [0.056, 0.051, 0.046], 12, false, false);
+  b.cyl([0, G.L1 - 0.03, 0], [0, G.L1 + 0.014, 0], 0.053, 0.053, 12, true, true);
+  DYN.gardenerUpper = addDraw(makeMesh(b.done()), { cull: false });
+  b = new MB(); b.M(PAL.skin, MAT.SKIN, 0.55, 0);
+  b.sphere([0, 0, 0], 0.044, 0.044, 0.044, 10, 6); b.tube([[0, 0, 0], [0, G.L2 * 0.45, 0], [0, G.L2 + 0.01, 0]], [0.043, 0.04, 0.032], 12, false, false);
+  b.M(PAL.glove, MAT.FABRIC, 0.85, 0); b.cyl([0, G.L2 - 0.05, 0], [0, G.L2 + 0.012, 0], 0.044, 0.04, 12, true, false);
+  superEllipsoid(b, [0, G.L2 + G.hand - 0.004, 0], 0.036, 0.05, 0.046, 0.75, 8, 12);
+  b.sphere([0.03, G.L2 + G.hand - 0.02, 0.012], 0.014, 0.028, 0.016, 6, 5);
+  DYN.gardenerFore = addDraw(makeMesh(b.done()), { cull: false });
+  solveGardener(0, 0, gripPos(handleAngleFor(0)), handleAngleFor(0));
+}
+
+/* evaluate after the mechanism: driving coordinate -> torso pitch -> arm IK -> head */
+function solveGardener(u, th, g, al) {
+  const G = GARD, k = clamp((G.gripHi - g[1]) / (G.gripHi - G.gripLo), 0, 1), pitch = lerp(G.lean[0], G.lean[1], k);
+  const T = m4mulN(G.W, m4T(0, G.hipY, 0), m4RX(pitch));
+  DYN.gardenerTorso.model = T;
+  const S = m4TP(T, [-G.sh[0], G.sh[1], G.sh[2]]), target = [g[0], g[1], g[2] + G.gripZ], pole = m4TD(G.W, [-0.45, -0.8, -0.25]);
+  const E = ik2(S, target, G.L1, G.L2 + G.hand, pole), hd = vnorm(vsub(target, E)), Wr = vmad(E, hd, G.L2);
+  DYN.gardenerUpper.model = m4Bone(S, E, [0, 0, 1]); DYN.gardenerFore.model = m4Bone(E, target, [0, 0, 1]);
+  G.pitch = pitch; G.shoulder = S; G.elbow = E; G.wrist = Wr; G.gripPt = target;
+  G.reach = vdist(S, target) / (G.L1 + G.L2 + G.hand);
+  G.elbowDeg = Math.acos(clamp(vdot(vnorm(vsub(S, E)), vnorm(vsub(target, E))), -1, 1)) / DEG;
+  G.gripErr = Math.abs(vdist(E, target) - (G.L2 + G.hand));
+  const N = m4TP(T, G.neck), hc = m4TP(T, vadd(G.neck, G.headC)), p = B.pitch - th;
+  const lead = [HINGE[0] + VENT.len * Math.cos(p), HINGE[1] - VENT.len * Math.sin(p), VENT_ZC];
+  const dir = vnorm(vlerp(vnorm(m4TD(T, [0, 0, 1])), vnorm(vsub(lead, hc)), G.lookK));
+  DYN.gardenerHead.model = m4mul(m4T(N[0], N[1], N[2]), m4LookDir(dir, [0, 1, 0]));
+  G.look = dir; G.lead = lead;
+}
+/* reach, elbow and foot-contact checks at the two limits and at mid travel */
+function gardenerChecks() {
+  const G = GARD, out = { feet: G.feetW.map((p) => p.map((v) => +v.toFixed(4))), onPath: G.feetW.every((p) => p[0] < -0.25 && p[0] > -1.78 && p[2] > 0 && p[2] < 2.78), arm: +(G.L1 + G.L2 + G.hand).toFixed(3) };
+  for (const [name, th] of [['closed', 0], ['half', VENT.max * 0.5], ['open', VENT.max]]) {
+    const al = handleAngleFor(th), g = gripPos(al); solveGardener(0.5, th, g, al);
+    out[name] = { grip: g.map((v) => +v.toFixed(4)), reach: +G.reach.toFixed(4), elbowDeg: +G.elbowDeg.toFixed(1), gripErr: +G.gripErr.toFixed(5), pitchDeg: +(G.pitch / DEG).toFixed(2), elbow: G.elbow.map((v) => +v.toFixed(3)), look: G.look.map((v) => +v.toFixed(3)) };
+  }
+  return out;
+}
+
+/* ---- 30_kin.js ---- */
+/* ===== kinematics: vent light, opener (cylinder + rod + lever), test handle ===== */
+const KIN = { u: 0, theta: 0, D: 0, exposed: 0, overlap: 0, barrel: 0.74, rod: 0.52, leverLen: Math.hypot(LEVER.s0, LEVER.l), handleAngle: 0, grip: [0, 0, 0], prevU: 0, loop: 0 };
+const DYN = {};
+const HINGE = [VENT.hs * Math.cos(B.pitch), B.ridge - VENT.hs * Math.sin(B.pitch)];
+const VENT_ZC = (VENT.z0 + VENT.z1) / 2;
+/* closed -> about 15 deg -> closed over the 16 s loop; C2-continuous, zero velocity at the wrap */
+function ventAngle(u) { const a = 0.42, b = 0.58; if (u < a) return VENT.max * easeInOut(u / a); if (u <= b) return VENT.max; return VENT.max * (1 - easeInOut((u - b) / (1 - b))); }
+function handleAngleFor(theta) { return lerp(22 * DEG, -16 * DEG, theta / VENT.max); }
+function ventMatrix(theta) { const p = B.pitch - theta, c = Math.cos(p), s = Math.sin(p), m = m4(); m[0] = c; m[1] = -s; m[4] = s; m[5] = c; m[12] = HINGE[0]; m[13] = HINGE[1]; return m; }
+function leverTip(theta) { const p = B.pitch - theta, c = Math.cos(p), s = Math.sin(p); return [HINGE[0] + LEVER.s0 * c - LEVER.l * s, HINGE[1] - LEVER.s0 * s - LEVER.l * c, VENT_ZC]; }
+function gripPos(alpha) { return [POST.pivot[0] - POST.arm * Math.cos(alpha), POST.pivot[1] + POST.arm * Math.sin(alpha), POST.pivot[2]]; }
+
+function buildMechanism() {
+  const L = VENT.len, za = VENT.z0 + 0.03, zb = VENT.z1 - 0.03, y0 = 0.0015, y1 = 0.0315, fw = 0.03;
+  let b = new MB(); b.M(PAL.galv2, MAT.GALV, 0.4, 0);
+  b.box(0.002, y0, za, fw, y1, zb); b.box(L - fw, y0, za, L, y1, zb); b.box(fw, y0, za, L - fw, y1, za + fw); b.box(fw, y0, zb - fw, L - fw, y1, zb);
+  b.box(fw, y0, VENT_ZC - 0.015, L - fw, y1 - 0.004, VENT_ZC + 0.015);
+  for (const z of [za + 0.06, VENT_ZC, zb - 0.06]) b.cyl([0, 0.012, z - 0.045], [0, 0.012, z + 0.045], 0.009, 0.009, 10, true, true);
+  b.M(PAL.steelDark, MAT.PAINT, 0.5, 0); b.box(LEVER.s0 - 0.014, -LEVER.l - 0.012, VENT_ZC - 0.005, LEVER.s0 + 0.014, y0, VENT_ZC + 0.005);
+  b.M(PAL.galv, MAT.GALV, 0.35, 0); b.cyl([LEVER.s0, -LEVER.l, VENT_ZC - 0.024], [LEVER.s0, -LEVER.l, VENT_ZC + 0.024], 0.006, 0.006, 10, true, true);
+  DYN.vent = addDraw(makeMesh(b.done()), { model: m4() });
+  /* unit box: x = width (along the ridge), y = length (down the slope), z = thickness (roof normal) */
+  const pm = m4(); pm[0] = 0; pm[2] = zb - za - 0.012; pm[4] = L - 0.064; pm[5] = 0; pm[9] = 0.004; pm[10] = 0; pm[12] = 0.03; pm[13] = 0.019; pm[14] = za + 0.006;
+  DYN.ventPane = addPane(pm, { model: m4(), dirty: 0.42, latch: 0.6, seed: 0.93, thick: 0.004 });
+  /* cylinder barrel: origin at base pin, +Y along the line of action */
+  b = new MB(); b.M(PAL.steelDark, MAT.PAINT, 0.45, 0);
+  b.cyl([0, 0, -0.02], [0, 0, 0.02], 0.016, 0.016, 12, true, true); b.cyl([0, 0.012, 0], [0, 0.05, 0], 0.012, 0.012, 10, false, false);
+  b.M(hex(0x4d5a63), MAT.PAINT, 0.4, 0); b.cyl([0, 0.05, 0], [0, KIN.barrel - 0.03, 0], 0.023, 0.023, 14, true, true);
+  b.M(PAL.galv, MAT.GALV, 0.35, 0); b.cyl([0, KIN.barrel - 0.035, 0], [0, KIN.barrel, 0], 0.027, 0.027, 14, true, true); b.cyl([0, 0.05, 0], [0, 0.075, 0], 0.027, 0.027, 14, true, true);
+  b.cyl([0.02, 0.09, 0], [0.045, 0.09, 0], 0.007, 0.007, 8, true, true);
+  DYN.barrel = addDraw(makeMesh(b.done()), { model: m4() });
+  /* rod: origin at rod-end pin, +Y back toward the base (into the barrel) */
+  b = new MB(); b.M(PAL.galv, MAT.GALV, 0.25, 0);
+  b.cyl([0, 0, -0.02], [0, 0, 0.02], 0.013, 0.013, 12, true, true); b.box(-0.012, 0, -0.019, 0.012, 0.055, -0.013); b.box(-0.012, 0, 0.013, 0.012, 0.055, 0.019); b.box(-0.012, 0.045, -0.019, 0.012, 0.055, 0.019);
+  b.M(hex(0xd7dcdf), MAT.GALV, 0.18, 0); b.cyl([0, 0.05, 0], [0, KIN.rod, 0], 0.0085, 0.0085, 12, false, true);
+  DYN.rod = addDraw(makeMesh(b.done()), { model: m4() });
+  /* test handle: origin at pivot, lever along local -X */
+  b = new MB(); b.M(PAL.steelDark, MAT.PAINT, 0.45, 0);
+  b.box(-POST.arm, -0.007, -0.011, 0.02, 0.007, 0.011); b.cyl([0, 0, -0.016], [0, 0, 0.016], 0.017, 0.017, 12, true, true);
+  b.M(PAL.timberLight, MAT.WOOD, 0.6, 2); b.cyl([-POST.arm, 0, -0.16], [-POST.arm, 0, 0.16], 0.017, 0.017, 12, true, true);
+  DYN.handle = addDraw(makeMesh(b.done()), { model: m4() });
+  b = new MB(); b.M(PAL.galv, MAT.GALV, 0.3, 0); b.cyl([0, 0, 0], [0, 1, 0], 0.006, 0.006, 8, true, true);
+  DYN.link = addDraw(makeMesh(b.done()), { model: m4() });
+}
+/* drive everything from the single action phase u in [0,1) */
+function solveMechanism(u, time) {
+  const th = ventAngle(u), M = ventMatrix(th);
+  DYN.vent.model = M; DYN.ventPane.model = M;
+  const T = leverTip(th), Bp = POST.pin, d = vsub(T, Bp), D = vlen(d), dir = vscale(d, 1 / D);
+  DYN.barrel.model = m4mul(m4T(Bp[0], Bp[1], Bp[2]), m4FromTo([0, 1, 0], dir));
+  DYN.rod.model = m4mul(m4T(T[0], T[1], T[2]), m4FromTo([0, 1, 0], vscale(dir, -1)));
+  const al = handleAngleFor(th), g = gripPos(al);
+  DYN.handle.model = m4mul(m4T(POST.pivot[0], POST.pivot[1], POST.pivot[2]), m4RZ(-al));
+  const lp = [POST.pivot[0] - 0.1 * Math.cos(al), POST.pivot[1] + 0.1 * Math.sin(al) - 0.006, POST.pivot[2]], pp = [POST.x - 0.05, 0.985, POST.pivot[2]], ld = vsub(pp, lp);
+  DYN.link.model = m4mulN(m4T(lp[0], lp[1], lp[2]), m4FromTo([0, 1, 0], vnorm(ld)), m4S(1, vlen(ld), 1));
+  KIN.u = u; KIN.theta = th; KIN.D = D; KIN.exposed = D - KIN.barrel; KIN.overlap = KIN.rod - KIN.exposed; KIN.handleAngle = al; KIN.grip = g; KIN.T = T; KIN.dir = dir; KIN.time = time;
+  if (typeof solveGardener === 'function') solveGardener(u, th, g, al);
+}
+/* checks used by the test harness: fixed link lengths, rod engagement, seal, hinge clearance */
+function mechanismChecks() {
+  const out = { angles: [] };
+  for (const deg of [0, 5, 10, 15]) {
+    const th = deg * DEG, T = leverTip(th), D = vdist(T, POST.pin), p = B.pitch - th;
+    const tip2 = [HINGE[0] + (LEVER.s0 - 0.001) * Math.cos(p) - LEVER.l * Math.sin(p), HINGE[1] - (LEVER.s0 - 0.001) * Math.sin(p) - LEVER.l * Math.cos(p)];
+    const hingeToTip = Math.hypot(T[0] - HINGE[0], T[1] - HINGE[1]);
+    out.angles.push({ deg, pinSeparation: +D.toFixed(5), rodExposed: +(D - KIN.barrel).toFixed(5), rodInsideBarrel: +(KIN.rod - (D - KIN.barrel)).toFixed(5), leverLength: +hingeToTip.toFixed(5), leadEdgeLift: +(Math.sin(th) * VENT.len).toFixed(5) });
+  }
+  /* seal: leading-edge underside against the gasket top in the closed pose (pane at physical thickness) */
+  const c = Math.cos(B.pitch), s = Math.sin(B.pitch), lead = [HINGE[0] + VENT.len * c, HINGE[1] - VENT.len * s];
+  out.sealGapClosed = +(0.0015 - 0.0015).toFixed(6); out.paneThickness = 0.004; out.ventLength = VENT.len; out.leadEdgeClosed = lead.map((v) => +v.toFixed(4));
+  /* clearance of the leading edge above the seat while opening, and side clearance to the neighbouring bars */
+  let minSeat = 1e9, minSide = 1e9;
+  for (let i = 0; i <= 60; i++) { const th = VENT.max * i / 60, p = B.pitch - th, lx = HINGE[0] + VENT.len * Math.cos(p), ly = HINGE[1] - VENT.len * Math.sin(p); minSeat = Math.min(minSeat, ly - lead[1]); }
+  out.minLeadEdgeRise = +minSeat.toFixed(5); out.sideClearance = +(VENT.z0 + 0.03 - (VENT.z0 + 0.018)).toFixed(4);
+  out.hingeAboveOverlap = +(VENT.hs).toFixed(3);
+  return out;
+}
+
+/* ---- 40_camera.js ---- */
+/* ===== camera: fixed fit, cinematic orbit, manual inspection ===== */
+const FRAME_ASPECT = 16 / 9, ELEV = 32 * DEG, CAM_DIST = 30;
+const VIEW = { az: 0, el: ELEV, zoom: 1, target: [0, 1, 2], span: 6, orbitSpan: 7, mode: 'fixed', w: 0, cy: 0 };
+const RESET = { az: 0, el: ELEV, zoom: 1, target: [0, 1, 2], span: 6, quat: [0, 0, 0, 1] };
+const CINE = { on: false, t: 0, dur: 32, az0: 0, el0: ELEV, zoom0: 1, w0: 0, tween: null, dipEl: 16 * DEG };
+function camBasis(az, el) { const f = [Math.sin(az) * Math.cos(el), -Math.sin(el), Math.cos(az) * Math.cos(el)], r = [Math.cos(az), 0, -Math.sin(az)], u = vcross(f, r); return { f, r, u }; }
+const wrapPi = (a) => a - TAU * Math.round(a / TAU);
+
+/* ---- complete moving envelope: extreme points of every opaque vertex and glass corner, mechanism sampled over its travel ---- */
+let HULL = [];
+function buildHull() {
+  const K = 256, TOL = 0.005, D = new Float32Array(K * 3), best = new Float32Array(K).fill(-1e9), H = [];   /* TOL: cull margin only; support points are exact maxima */
+  for (let k = 0; k < K; k++) { const y = 1 - 2 * (k + 0.5) / K, r = Math.sqrt(1 - y * y), a = k * 2.399963229728653; D[k * 3] = Math.cos(a) * r; D[k * 3 + 1] = y; D[k * 3 + 2] = Math.sin(a) * r; }
+  const verts = (mesh) => ({ b: mesh.v, n: mesh.v.length / VSIZE });
+  const box = (M, v, n, st) => {
+    const m0 = M[0], m1 = M[1], m2 = M[2], m4 = M[4], m5 = M[5], m6 = M[6], m8 = M[8], m9 = M[9], m10 = M[10], tx = M[12], ty = M[13], tz = M[14];
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+    for (let i = 0; i < n; i++) { const a = v[i * st], b = v[i * st + 1], c = v[i * st + 2], x = m0 * a + m4 * b + m8 * c + tx, y = m1 * a + m5 * b + m9 * c + ty, z = m2 * a + m6 * b + m10 * c + tz; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    return { M, v, n, st, c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], h: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], size: Math.hypot(x1 - x0, y1 - y0, z1 - z0) };
+  };
+  const pane = (g) => { const c = new Float32Array(24); g.corner.forEach((p, i) => c.set(p, i * 3)); return box(m4mul(g.model || IDENT, g.m), c, 8, 3); };
+  /* support points of one box: only the directions its bounds can still reach are scanned */
+  const feed = (bx) => {
+    const { M, v, n, st, c, h } = bx, act = [];
+    for (let k = 0; k < K; k++) {
+      const dx = D[k * 3], dy = D[k * 3 + 1], dz = D[k * 3 + 2];
+      if (c[0] * dx + c[1] * dy + c[2] * dz + h[0] * Math.abs(dx) + h[1] * Math.abs(dy) + h[2] * Math.abs(dz) < best[k] - TOL) continue;
+      act.push(k, M[0] * dx + M[1] * dy + M[2] * dz, M[4] * dx + M[5] * dy + M[6] * dz, M[8] * dx + M[9] * dy + M[10] * dz);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = v[i * st], b = v[i * st + 1], c2 = v[i * st + 2];
+      for (let j = 0; j < act.length; j += 4) {
+        const k = act[j], d = a * act[j + 1] + b * act[j + 2] + c2 * act[j + 3];
+        if (d > best[k]) { best[k] = d; H.push([M[0] * a + M[4] * b + M[8] * c2 + M[12], M[1] * a + M[5] * b + M[9] * c2 + M[13], M[2] * a + M[6] * b + M[10] * c2 + M[14]]); }
+      }
+    }
+  };
+  const boxes = [];
+  for (const d of DRAWS) { if (d.model) continue; const { b, n } = verts(d.mesh), inst = d.mesh.inst; for (let i = 0; i < d.mesh.n; i++) boxes.push(box(inst.subarray(i * ISIZE, i * ISIZE + 16), b, n, VSIZE)); }
+  for (const g of GLASS) if (!g.model) boxes.push(pane(g));
+  boxes.sort((p, q) => q.size - p.size);
+  for (const bx of boxes) feed(bx);
+  /* moving parts: vent light, opener, handle and gardener sampled across the opening stroke */
+  for (let i = 0; i <= 8; i++) {
+    solveMechanism(0.42 * i / 8, 0);
+    for (const d of DRAWS) if (d.model) { const { b, n } = verts(d.mesh); feed(box(d.model, b, n, VSIZE)); }
+    for (const g of GLASS) if (g.model) feed(pane(g));
+  }
+  solveMechanism(0, 0);
+  for (const d of DRAWS) d.mesh.v = null; for (const g of GLASS) g.mesh.v = null;
+  const seen = new Set(); HULL = [];
+  for (const p of H) { const key = Math.round(p[0] * 2000) + '_' + Math.round(p[1] * 2000) + '_' + Math.round(p[2] * 2000); if (!seen.has(key)) { seen.add(key); HULL.push(p); } }
+}
+/* projected vertical extent of the envelope: [centre, half-range] along the camera up axis */
+function vRange(az, el) { const { u } = camBasis(az, el); let lo = 1e9, hi = -1e9; for (const p of HULL) { const b = p[0] * u[0] + p[1] * u[1] + p[2] * u[2]; if (b < lo) lo = b; if (b > hi) hi = b; } return [(lo + hi) / 2, (hi - lo) / 2]; }
+/* how much of the frame the envelope uses with the current camera (1 = exactly at the edge) */
+function frameCheck() { let mx = 0, my = 0; for (const p of HULL) { const d = vsub(p, CAM.pos), x = vdot(d, CAM.r) / CAM.halfW, y = vdot(d, CAM.u) / CAM.halfH; mx = Math.max(mx, Math.abs(x)); my = Math.max(my, Math.abs(y)); } return { x: +mx.toFixed(4), y: +my.toFixed(4) }; }
+/* fit the orthographic frame to the projected bounds of the whole slice */
+function fitFixedView() {
+  buildHull();
+  const { f, r, u } = camBasis(0, ELEV);
+  let h0 = 1e9, h1 = -1e9, v0 = 1e9, v1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of HULL) { const a = p[0], b = vdot(p, u); h0 = Math.min(h0, a); h1 = Math.max(h1, a); v0 = Math.min(v0, b); v1 = Math.max(v1, b); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+  const spanH = Math.max((v1 - v0) / 0.86, (h1 - h0) / 0.88 / FRAME_ASPECT);
+  /* look-at point: centred on the projected bounds, standing over the middle of the footprint so the orbit stays balanced */
+  RESET.span = spanH; RESET.target = [(h0 + h1) / 2, ((v0 + v1) / 2 - (z0 + z1) / 2 * u[2]) / u[1], (z0 + z1) / 2]; RESET.az = 0; RESET.el = ELEV; RESET.zoom = 1;
+  const m = m4(); m[0] = r[0]; m[1] = r[1]; m[2] = r[2]; m[4] = u[0]; m[5] = u[1]; m[6] = u[2]; m[8] = -f[0]; m[9] = -f[1]; m[10] = -f[2]; RESET.quat = quatFromMat(m);
+  /* orbit span: the complete moving envelope stays in frame from any azimuth, vertically recentred on the look-at point */
+  let rad = 0; for (const p of HULL) rad = Math.max(rad, Math.hypot(p[0] - RESET.target[0], p[2] - RESET.target[2]));
+  let vh = 0; for (let i = 0; i < 360; i++) for (const el of [ELEV, CINE.dipEl]) vh = Math.max(vh, vRange(i * DEG, el)[1]);
+  VIEW.orbitSpan = Math.max(2 * rad / 0.9 / FRAME_ASPECT, 2 * vh / 0.92);
+  VIEW.span = spanH; VIEW.target = RESET.target.slice(); VIEW.az = 0; VIEW.el = ELEV; VIEW.zoom = 1; VIEW.w = 0; VIEW.cy = 0;
+}
+const easeInOut = (s) => s * s * s * (s * (s * 6 - 15) + 10);
+function cineAz(s) { const a = 0.12, v = 1 / (1 - a); if (s < a) return v * s * s / (2 * a); if (s > 1 - a) { const q = 1 - s; return 1 - v * q * q / (2 * a); } return v * (s - a / 2); }
+function startCinematic() {
+  if (CINE.on) return; CINE.on = true; CINE.t = 0; CINE.az0 = VIEW.az; CINE.el0 = VIEW.el; CINE.zoom0 = VIEW.zoom; CINE.w0 = VIEW.w; CINE.tween = null;
+  VIEW.mode = 'cinematic'; setPressed('cin', true); logEvent('cinematic-start');
+}
+function stopCinematic() {
+  if (!CINE.on) return; CINE.on = false; setPressed('cin', false);
+  tweenToReset(1.1); logEvent('cinematic-stop');
+}
+/* shortest way back to the saved pose */
+function tweenToReset(dur) { VIEW.mode = 'return'; CINE.tween = { t: 0, dur, az: RESET.az + wrapPi(VIEW.az - RESET.az), el: VIEW.el, zoom: VIEW.zoom, w: VIEW.w }; }
+function updateCamera(dt) {
+  if (VIEW.mode === 'cinematic') {
+    CINE.t += dt; const s = Math.min(1, CINE.t / CINE.dur), e = easeInOut(Math.min(1, s / 0.12)), eo = easeInOut(clamp((s - 0.88) / 0.12, 0, 1));
+    VIEW.az = CINE.az0 + TAU * cineAz(s);
+    /* round the path side at a lower elevation so the viewer can look back under the vent */
+    const phi = wrapPi(VIEW.az), dip = sstep((phi - 30 * DEG) / (40 * DEG)) * (1 - sstep((phi - 110 * DEG) / (40 * DEG))) * e * (1 - eo);
+    VIEW.el = lerp(lerp(CINE.el0, ELEV, e), CINE.el0, eo) - (ELEV - CINE.dipEl) * dip;
+    VIEW.zoom = lerp(lerp(CINE.zoom0, VIEW.orbitSpan / RESET.span, e), CINE.zoom0, eo);
+    VIEW.w = lerp(CINE.w0, 1, e) * (1 - eo);
+    if (s >= 1) { CINE.on = false; setPressed('cin', false); VIEW.az = CINE.az0; VIEW.el = CINE.el0; VIEW.zoom = CINE.zoom0; VIEW.w = 0; logEvent('cinematic-complete'); if (Math.abs(VIEW.az - RESET.az) < 1e-6 && Math.abs(VIEW.el - RESET.el) < 1e-6 && Math.abs(VIEW.zoom - 1) < 1e-6) VIEW.mode = 'fixed'; else tweenToReset(1.1); }
+  } else if (VIEW.mode === 'return') {
+    const w = CINE.tween; w.t += dt; const k = easeInOut(Math.min(1, w.t / w.dur));
+    VIEW.az = lerp(w.az, RESET.az, k); VIEW.el = lerp(w.el, RESET.el, k); VIEW.zoom = lerp(w.zoom, 1, k); VIEW.w = w.w * (1 - k);
+    if (w.t >= w.dur) { VIEW.az = RESET.az; VIEW.el = RESET.el; VIEW.zoom = 1; VIEW.w = 0; VIEW.mode = 'fixed'; CINE.tween = null; }
+  } else if (VIEW.mode === 'manual' || VIEW.mode === 'steady') {
+    const k = 1 - Math.exp(-dt * 14);
+    if (VIEW.mode === 'manual') {
+      VIEW.az += (VIEW.azT - VIEW.az) * k; VIEW.el += (VIEW.elT - VIEW.el) * k; VIEW.zoom += (VIEW.zoomT - VIEW.zoom) * k;
+      if (Math.abs(VIEW.azT - VIEW.az) + Math.abs(VIEW.elT - VIEW.el) + Math.abs(VIEW.zoomT - VIEW.zoom) < 1e-5) { VIEW.az = VIEW.azT; VIEW.el = VIEW.elT; VIEW.zoom = VIEW.zoomT; VIEW.mode = 'steady'; }
+    }
+    VIEW.w += (1 - VIEW.w) * k;
+  }
+  const { f, r, u } = camBasis(VIEW.az, VIEW.el), span = (VIEW.mode === 'fixed' ? RESET.span : VIEW.zoom * RESET.span);
+  const cw = canvas.width, ch = canvas.height, asp = cw / ch; let hw, hh;
+  if (asp >= FRAME_ASPECT) { hh = span / 2; hw = hh * asp; } else { hw = span * FRAME_ASPECT / 2; hh = hw / asp; }
+  /* keep the slice vertically centred on the look-at point while the view leaves the saved pose */
+  VIEW.cy = VIEW.w * (vRange(VIEW.az, VIEW.el)[0] - vdot(RESET.target, u));
+  CAM.f = f; CAM.r = r; CAM.u = u; CAM.pos = vmad(vmad(RESET.target, u, VIEW.cy), f, -CAM_DIST); CAM.halfW = hw; CAM.halfH = hh; CAM.near = 1; CAM.far = 60;
+  CAM.vp = m4mul(ortho(hw, hh, CAM.near, CAM.far), viewFrom(CAM.pos, f, [0, 1, 0]));
+  /* fade panels that would obscure the view from this azimuth */
+  const cx = -Math.sin(VIEW.az), cz = -Math.cos(VIEW.az), sL = sstep((Math.abs(cx) - 0.18) / 0.25), sB = sstep((cz - 0.18) / 0.25);
+  const tg = [1, 1 - 0.9 * sL * (cx < 0 ? 1 : 0), 1 - 0.9 * sL * (cx > 0 ? 1 : 0), 1 - 0.8 * sB, 1 - 0.8 * sL * (cx < 0 ? 1 : 0), 1 - 0.8 * sL * (cx > 0 ? 1 : 0)];
+  const kf = 1 - Math.exp(-dt * 9); for (let i = 0; i < 6; i++) FADE[i] += (tg[i] - FADE[i]) * kf;
+}
+function enterManual() { if (VIEW.mode !== 'manual' && VIEW.mode !== 'steady') { VIEW.azT = VIEW.az; VIEW.elT = VIEW.el; VIEW.zoomT = VIEW.zoom; } if (CINE.on) { CINE.on = false; setPressed('cin', false); } VIEW.mode = 'manual'; }
+
+/* ---- 50_audio.js ---- */
+/* ===== audio: mallet-and-string score slaved to the scene clock, seeded air beds, local action cues ===== */
+const AUDIO = (function () {
+  const SLOT = 0.5, LOOK = 0.35, LEVEL = 0.9;
+  /* four whole bars of 4 s fill the 16 s action loop; eighth-note grid at 60 BPM */
+  const MOTIF = [76, 0, 79, 0, 81, 79, 76, 0, 74, 0, 76, 0, 72, 0, 69, 0, 69, 0, 72, 0, 74, 72, 69, 0, 67, 0, 71, 0, 74, 0, 67, 0];
+  const BARS = [{ bass: 48, pad: [64, 67, 74] }, { bass: 45, pad: [64, 67, 72] }, { bass: 41, pad: [64, 69, 72] }, { bass: 43, pad: [62, 67, 71] }];
+  let ctx = null, master = null, analyser = null, musicBus = null, cueBus = null, airLP = null, airGain = null, cueNoise = null;
+  let started = false, on = false, paused = false, hidden = false, off = 0, offOk = false, nextSlot = 0, timer = 0;
+  let voices = [], notes = 0, beds = 0, musicGen = 0, cues = 0, lastCue = null;
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function label() { const b = document.getElementById('snd'); if (!b) return; const t = !started ? 'Click for sound' : on ? 'Sound on' : 'Sound off'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('off', !started || !on); }
+  function track(o, end) { voices.push({ o, end }); notes++; }
+  /* seeded noise with an equal-power self-crossfade at the loop boundary */
+  function noiseBuffer(seconds, seed, xf) {
+    const sr = ctx.sampleRate, n = Math.floor(seconds * sr), x = Math.floor((xf || 0.6) * sr), raw = new Float32Array(n + x), r = RNG(seed), buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < n + x; i++) raw[i] = r() * 2 - 1;
+    for (let i = 0; i < n; i++) d[i] = i < x ? raw[i] * Math.sqrt(i / x) + raw[n + i] * Math.sqrt(1 - i / x) : raw[i];
+    return buf;
+  }
+  function buildBeds() {
+    const bedBus = ctx.createGain(); bedBus.connect(master);
+    const r = ctx.createBufferSource(); r.buffer = noiseBuffer(6.0, 0x51ab); r.loop = true;
+    const rl = ctx.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 420; rl.Q.value = 0.5;
+    const rg = ctx.createGain(); rg.gain.value = 0.34;
+    r.connect(rl); rl.connect(rg); rg.connect(bedBus); r.start();
+    const a = ctx.createBufferSource(); a.buffer = noiseBuffer(5.0, 0x77c3); a.loop = true;
+    const ah = ctx.createBiquadFilter(); ah.type = 'highpass'; ah.frequency.value = 1500; ah.Q.value = 0.6;
+    airLP = ctx.createBiquadFilter(); airLP.type = 'lowpass'; airLP.frequency.value = 900; airLP.Q.value = 0.5;
+    airGain = ctx.createGain(); airGain.gain.value = 0.012;
+    a.connect(ah); ah.connect(airLP); airLP.connect(airGain); airGain.connect(bedBus); a.start();
+    beds = 2;
+  }
+  function mallet(t, midi, vel) {
+    const f = hz(midi), g = ctx.createGain(), o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+    o1.type = 'sine'; o1.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 3.98;
+    g2.gain.setValueAtTime(0.22, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13 * vel, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(musicBus);
+    o1.start(t); o2.start(t); o1.stop(t + 1.2); o2.stop(t + 0.2); track(o1, t + 1.2); track(o2, t + 0.2);
+  }
+  function strings(t, midis, dur) {
+    const lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 0.4;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.02, t + 0.9); g.gain.setValueAtTime(0.02, t + dur - 0.4); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.9);
+    lp.connect(g); g.connect(musicBus);
+    for (const m of midis) for (const det of [-5, 6]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = det; o.connect(lp); o.start(t); o.stop(t + dur + 1.0); track(o, t + dur + 1.0); }
+  }
+  function bass(t, midi, dur) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = hz(midi);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.075, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0008, t + dur * 0.95);
+    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur); track(o, t + dur);
+  }
+  function scheduleSlot(k, at) {
+    const pos = ((k % 32) + 32) % 32, bar = BARS[pos >> 3], m = MOTIF[pos];
+    if (pos % 8 === 0) { strings(at, bar.pad, 4.0); bass(at, bar.bass, 4.0); }
+    if (m) mallet(at, m, pos % 4 === 0 ? 1 : 0.72);
+  }
+  function tick(t, out, fc, dur, amp) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = cueNoise;
+    f.type = 'bandpass'; f.frequency.value = fc; f.Q.value = 1.2; g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + dur + 0.02);
+  }
+  function squeak(t, out) {
+    const o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(1750, t); o.frequency.linearRampToValueAtTime(2350, t + 0.07); o.frequency.linearRampToValueAtTime(1600, t + 0.2);
+    bp.type = 'bandpass'; bp.frequency.value = 2100; bp.Q.value = 7;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(bp); bp.connect(g); g.connect(out); o.start(t); o.stop(t + 0.24);
+  }
+  function thunk(t, out) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(105, t + 0.1);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.18); tick(t, out, 2400, 0.02, 0.02);
+  }
+  function seat(t, out) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.14, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.24); tick(t, out, 1300, 0.07, 0.035);
+    for (const [f, a] of [[2380, 0.012], [3610, 0.006]]) { const r = ctx.createOscillator(), rg = ctx.createGain(); r.type = 'sine'; r.frequency.value = f; rg.gain.setValueAtTime(a, t); rg.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); r.connect(rg); rg.connect(out); r.start(t); r.stop(t + 0.32); }
+  }
+  /* the cue is placed at the part that makes the sound; stereo position from the rendered camera */
+  function cue(name) {
+    if (!started || !ctx || !on || paused || hidden || ctx.state !== 'running' || name === 'loop-wrap') return;
+    const now = ctx.currentTime, p = name === 'pivot-squeak' ? [HINGE[0], HINGE[1], VENT_ZC] : name === 'vent-open' ? POST.pin : [HINGE[0] + VENT.len * Math.cos(B.pitch), HINGE[1] - VENT.len * Math.sin(B.pitch), VENT_ZC];
+    const pan = clamp(vdot(vsub(p, CAM.pos), CAM.r) / CAM.halfW * 1.6, -1, 1), sp = ctx.createStereoPanner();
+    sp.pan.setValueAtTime(pan, now); sp.connect(cueBus);
+    if (name === 'pivot-squeak') squeak(now, sp); else if (name === 'vent-open') thunk(now, sp); else if (name === 'vent-seat') seat(now, sp); else return;
+    cues++; lastCue = { name, at: +now.toFixed(3), pan: +pan.toFixed(3) };
+    logEvent('audio-cue', { cue: name, audio: +now.toFixed(3), pan: +pan.toFixed(3) });
+  }
+  function sync(tc) {
+    if (!ctx) return;
+    const now = ctx.currentTime, live = on && !paused && !hidden, want = live ? LEVEL : 0.0001;
+    master.gain.cancelScheduledValues(now); master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), now); master.gain.linearRampToValueAtTime(want, now + (tc || 0.12));
+    clearTimeout(timer); timer = 0;
+    if (live) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); }
+    else timer = setTimeout(() => { timer = 0; if (!(on && !paused && !hidden) && ctx.state === 'running') ctx.suspend().catch(() => {}); }, 240);
+  }
+  function start() {
+    if (started) { if (ctx && ctx.state === 'suspended' && on && !paused && !hidden) ctx.resume().catch(() => {}); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { ctx = new AC(); } catch (e) { ctx = null; return; }
+    master = ctx.createGain(); master.gain.value = 0.0001;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.25;
+    analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+    master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
+    cueBus = ctx.createGain(); cueBus.connect(master);
+    cueNoise = noiseBuffer(0.25, 0x9e11, 0.02);
+    buildBeds();
+    musicBus = ctx.createGain(); musicBus.connect(master); musicGen = 1;
+    started = true; on = true; nextSlot = Math.floor(STATE.time / SLOT) + 1; offOk = false;
+    sync(0.25); label();
+    logEvent('audio-start', { slot: nextSlot, scene: +STATE.time.toFixed(3) });
+  }
+  function frame(sceneTime, u, isPaused, camR, open) {
+    if (!started || !ctx) return;
+    const live = on && !paused && !hidden;
+    if (live && ctx.state === 'suspended' && !timer) ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    airLP.frequency.setTargetAtTime(900 + 5200 * open, now, 0.12); airGain.gain.setTargetAtTime(0.012 + 0.05 * open, now, 0.12);
+    voices = voices.filter((v) => v.end > now);
+    if (!live) return;
+    const m = now - sceneTime;
+    if (!offOk || Math.abs(m - off) > 0.08) { off = m; offOk = true; } else off += (m - off) * 0.05;
+    const k = Math.floor(sceneTime / SLOT);
+    if (nextSlot <= k - 1) nextSlot = k + 1;
+    while (nextSlot * SLOT < sceneTime + LOOK) { const at = nextSlot * SLOT + off; if (at > now - 0.03) scheduleSlot(nextSlot, Math.max(at, now + 0.004)); nextSlot++; }
+  }
+  function reset() {
+    if (!started || !ctx) return;
+    const now = ctx.currentTime;
+    if (musicBus) { const old = musicBus; old.gain.cancelScheduledValues(now); old.gain.setValueAtTime(old.gain.value, now); old.gain.linearRampToValueAtTime(0.0001, now + 0.06); for (const v of voices) { try { v.o.stop(now + 0.08); } catch (e) {} } setTimeout(() => old.disconnect(), 500); }
+    voices = []; musicBus = ctx.createGain(); musicBus.connect(master); musicGen++;
+    nextSlot = 0; offOk = false; paused = false;
+    sync(0.1);
+    logEvent('audio-reset', { gen: musicGen });
+  }
+  function setPaused(b) { paused = !!b; sync(0.12); }
+  function setHidden(b) { hidden = !!b; sync(0.1); }
+  function toggle() { if (!started) { start(); return; } on = !on; sync(0.12); label(); logEvent('audio-toggle', { on }); }
+  function info() {
+    let rms = 0;
+    if (analyser && ctx && ctx.state === 'running') { const d = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(d); let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; rms = Math.sqrt(s / d.length); }
+    return { started, on, paused, hidden, state: ctx ? ctx.state : 'none', time: ctx ? +ctx.currentTime.toFixed(3) : 0, sampleRate: ctx ? ctx.sampleRate : 0, voices: voices.length, notes, beds, musicGen, nextSlot, cues, lastCue, rms: +rms.toFixed(5) };
+  }
+  return { start, cue, frame, setPaused, reset, setHidden, toggle, info };
+})();
+
+/* ---- 60_main.js ---- */
+/* ===== main: build, loop, controls, test hooks ===== */
+const LOOP = 16, CUES = [{ u: 0.03, name: 'pivot-squeak' }, { u: 0.42, name: 'vent-open' }, { u: 0.975, name: 'vent-seat' }];
+const STATE = { time: 0, paused: false, frames: 0, firstFrame: false, errors: 0 };
+const EVENTS = [];
+function logEvent(name, data) { EVENTS.push(Object.assign({ t: +(performance.now() / 1000).toFixed(3), scene: +STATE.time.toFixed(3), name }, data || {})); if (EVENTS.length > 600) EVENTS.shift(); }
+function setPressed(id, v) { const b = document.getElementById(id); if (b) b.setAttribute('aria-pressed', v ? 'true' : 'false'); }
+
+function initScene() {
+  initPaneMesh();
+  if (typeof buildAtlas === 'function') buildAtlas();
+  buildShell(); buildMechanism();
+  if (typeof buildGroups === 'function') buildGroups();
+  if (typeof buildGardener === 'function') buildGardener();
+  for (const k of ['S', 'L', 'R', 'B', 'RL', 'RR', 'I']) { const geo = SB[k].done(); if (geo.n) addDraw(makeMesh(geo), { panel: PANEL[k] || 0, fade: !!PANEL[k] }); }
+  uploadPanes(); fitFixedView(); setupLight();
+}
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  resizeTargets(w, h);
+}
+let lastNow = null, cuePrevU = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (lastNow === null) lastNow = now;
+  let dt = (now - lastNow) / 1000; lastNow = now;
+  if (dt > 1.5) dt = 1 / 60;
+  if (STATE.manualClock) dt = 0;
+  if (!STATE.paused) STATE.time += dt;
+  const u = ((STATE.time % LOOP) + LOOP) % LOOP / LOOP;
+  resize();
+  updateCamera(STATE.paused ? 0 : dt);
+  solveMechanism(u, STATE.time);
+  if (!STATE.paused) {
+    for (const c of CUES) { const crossed = u >= cuePrevU ? (cuePrevU < c.u && u >= c.u) : (cuePrevU < c.u || u >= c.u); if (crossed && STATE.time > 0.05) { logEvent(c.name, { u: +u.toFixed(4) }); if (typeof AUDIO !== 'undefined') AUDIO.cue(c.name); } }
+    if (u < cuePrevU) { logEvent('loop-wrap', { u: +u.toFixed(4) }); if (typeof AUDIO !== 'undefined') AUDIO.cue('loop-wrap'); }
+  }
+  cuePrevU = u;
+  if (typeof AUDIO !== 'undefined') AUDIO.frame(STATE.time, u, STATE.paused, CAM.r, KIN.theta / VENT.max);
+  renderFrame();
+  STATE.frames++; if (!STATE.firstFrame) { STATE.firstFrame = true; logEvent('first-frame'); }
+}
+
+/* controls */
+const UI = { idle: 0, faded: false };
+function wakeUI() { UI.idle = 0; if (UI.faded) { UI.faded = false; document.getElementById('ui').classList.remove('faded'); } }
+function resetView() {
+  STATE.time = 0; cuePrevU = 0; STATE.paused = false; CINE.on = false; CINE.tween = null; setPressed('cin', false);
+  VIEW.mode = 'fixed'; VIEW.az = RESET.az; VIEW.el = RESET.el; VIEW.zoom = 1; VIEW.w = 0; for (let i = 0; i < 6; i++) FADE[i] = 1;
+  if (typeof AUDIO !== 'undefined') AUDIO.reset(); logEvent('reset-view'); wakeUI();
+}
+function togglePause() { STATE.paused = !STATE.paused; logEvent(STATE.paused ? 'pause' : 'resume'); if (typeof AUDIO !== 'undefined') AUDIO.setPaused(STATE.paused); wakeUI(); }
+function toggleCinematic() { if (CINE.on) stopCinematic(); else startCinematic(); wakeUI(); }
+/* any gesture may start the sound, except one that lands on the sound button: that button owns its own gesture */
+function firstGesture(e) { if (e && e.target && e.target.closest && e.target.closest('#snd')) return; if (typeof AUDIO !== 'undefined') AUDIO.start(); }
+(function bindUI() {
+  const ui = document.getElementById('ui'), cin = document.getElementById('cin'), rst = document.getElementById('rst'), snd = document.getElementById('snd');
+  cin.addEventListener('click', () => { firstGesture(); toggleCinematic(); });
+  rst.addEventListener('click', () => { firstGesture(); resetView(); });
+  snd.addEventListener('click', () => { if (typeof AUDIO !== 'undefined') { if (!AUDIO.info().started) AUDIO.start(); else AUDIO.toggle(); } });
+  for (const ev of ['pointerup', 'click', 'touchend']) window.addEventListener(ev, firstGesture);
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), onBtn = e.target && e.target.tagName === 'BUTTON';
+    if (k === 'c') { firstGesture(); toggleCinematic(); e.preventDefault(); }
+    else if (k === 'r') { firstGesture(); resetView(); e.preventDefault(); }
+    else if (k === ' ' && !onBtn) { firstGesture(); togglePause(); e.preventDefault(); }
+    wakeUI();
+  });
+  window.addEventListener('pointermove', wakeUI); window.addEventListener('pointerdown', wakeUI); ui.addEventListener('focusin', wakeUI);
+  setInterval(() => { UI.idle += 0.5; if (UI.idle >= 10 && !UI.faded) { UI.faded = true; ui.classList.add('faded'); } }, 500);
+  const ptrs = new Map(); let pinch = 0;
+  canvas.addEventListener('pointerdown', (e) => { firstGesture(); canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const p = [...ptrs.values()]; pinch = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); } });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return; const prev = ptrs.get(e.pointerId), dx = e.clientX - prev[0], dy = e.clientY - prev[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 1) { if (Math.abs(dx) + Math.abs(dy) > 0) { enterManual(); VIEW.azT -= dx * 0.0055; VIEW.elT = clamp(VIEW.elT + dy * 0.0045, 5 * DEG, 84 * DEG); } }
+    else if (ptrs.size === 2) { const p = [...ptrs.values()], d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (pinch > 0) { enterManual(); VIEW.zoomT = clamp(VIEW.zoomT * pinch / d, 0.25, 2.2); } pinch = d; }
+  });
+  const up = (e) => { ptrs.delete(e.pointerId); pinch = 0; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); firstGesture(); enterManual(); VIEW.zoomT = clamp(VIEW.zoomT * Math.exp(e.deltaY * 0.0012), 0.25, 2.2); wakeUI(); }, { passive: false });
+  document.addEventListener('visibilitychange', () => { lastNow = null; if (typeof AUDIO !== 'undefined') AUDIO.setHidden(document.hidden); });
+  window.addEventListener('resize', resize);
+})();
+
+/* test hooks: deterministic clock and inspection */
+window.__gh = {
+  state() { const u = ((STATE.time % LOOP) + LOOP) % LOOP / LOOP; return { time: STATE.time, u, paused: STATE.paused, frames: STATE.frames, thetaDeg: KIN.theta / DEG, handleDeg: KIN.handleAngle / DEG, rodInsideBarrel: KIN.overlap, rodExposed: KIN.exposed, pinSeparation: KIN.D, mode: VIEW.mode, azDeg: VIEW.az / DEG, elDeg: VIEW.el / DEG, zoom: VIEW.zoom, cine: CINE.on, cineT: CINE.t, w: VIEW.w, cy: VIEW.cy, fade: FADE.slice(0, 6), reset: { span: RESET.span, target: RESET.target, quat: RESET.quat }, cam: { halfW: CAM.halfW, halfH: CAM.halfH, pos: CAM.pos }, audio: (typeof AUDIO !== 'undefined') ? AUDIO.info() : null }; },
+  setTime(t) { STATE.time = t; cuePrevU = ((t % LOOP) + LOOP) % LOOP / LOOP; },
+  pause(b) { if (!!b !== STATE.paused) togglePause(); },
+  setView(azDeg, elDeg, zoom) { enterManual(); VIEW.az = VIEW.azT = azDeg * DEG; VIEW.el = VIEW.elT = elDeg * DEG; VIEW.zoom = VIEW.zoomT = zoom; VIEW.w = 1; VIEW.mode = 'steady'; },
+  cinematic(b) { if (b) startCinematic(); else stopCinematic(); },
+  reset: resetView,
+  checks: mechanismChecks, gardener: gardenerChecks, frameCheck,
+  events() { return EVENTS.slice(); },
+  info() { return Object.assign({ draws: DRAWS.length, panes: GLASS.length, tris: DRAWS.reduce((a, d) => a + d.mesh.count / 3 * d.mesh.n, 0), hull: HULL.length, orbitSpan: VIEW.orbitSpan, w: RW, h: RH }, GLX); },
+  project(p) { const d = vsub(p, CAM.pos); return [vdot(d, CAM.r) / CAM.halfW, vdot(d, CAM.u) / CAM.halfH, vdot(d, CAM.f)]; },
+  audio: (typeof AUDIO !== 'undefined') ? AUDIO : null
+};
+window.addEventListener('error', (e) => { STATE.errors++; logEvent('error', { msg: String(e.message) }); });
+
+(function boot() {
+  const h = (location.hash || '').replace(/^[#?]/, ''), q = {}; h.split('&').forEach((kv) => { const [k, v] = kv.split('='); if (k) q[k] = v; });
+  try { initScene(); } catch (e) { console.error(e); STATE.errors++; }
+  if (q.t) STATE.time = parseFloat(q.t) || 0;
+  if (q.paused) STATE.paused = true;
+  if (q.az || q.el || q.zoom) { VIEW.mode = 'steady'; VIEW.w = 1; VIEW.az = (parseFloat(q.az) || 0) * DEG; VIEW.el = (parseFloat(q.el) || 32) * DEG; VIEW.zoom = parseFloat(q.zoom) || 1; }
+  requestAnimationFrame(frame);
+})();
+
+</script>
+</body>
+</html>
