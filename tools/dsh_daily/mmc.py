@@ -38,7 +38,8 @@ META_GOAL = re.compile(r"verifying a Goal|not working on it|Continue working tow
 MODEL_MAP = {
     "Muse 1.1": "Muse Ember 1.1",
     "Qwen4 35B A3B": "Qwen 4 35B A3B",
-    "DeepSeek V4.1 Flash 1017": "DeepSeek V4.1 Flash",
+    "DeepSeek V4.1 Flash 1017": "DeepSeek V4.1 Flash 1017",
+    "DeepSeek V4.1 Flash 1214": "DeepSeek V4.1 Flash 1214",
     "MiniMax M4": "MiniMax M4",
     "Astra 6.3": "Astra 6.3",
     "GLM-5.4": "GLM-5.4",
@@ -50,6 +51,7 @@ MODEL_HINT = {
     "Muse 1.1": "muse",
     "Qwen4 35B A3B": "qwen4-35b",
     "DeepSeek V4.1 Flash 1017": "deepseek",
+    "DeepSeek V4.1 Flash 1214": "deepseek",
     "MiniMax M4": "minimax-m4",
     "Astra 6.3": "astra",
     "GLM-5.4": "glm-5.4",
