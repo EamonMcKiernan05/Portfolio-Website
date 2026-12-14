@@ -185,6 +185,9 @@ def title_of(prompt: str, stem: str) -> str:
     m = re.match(r"^#\s*\d+\s*[—–-]+\s*(.+)$", first)
     if m:
         return m.group(1).strip()
+    m = re.match(r"^#\s+(.{3,80})$", first)          # "# Blacksmith Shop" — plain markdown h1
+    if m:
+        return m.group(1).strip()
     m = re.search(r"\bfor\s+([A-Z0-9][A-Z0-9 ,'’&.\-]{2,40})", prompt[:400])
     if m:
         return m.group(1).strip().rstrip(",.")
