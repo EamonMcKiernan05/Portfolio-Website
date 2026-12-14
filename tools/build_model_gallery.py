@@ -1305,6 +1305,18 @@ BUILDS = [
          variant='', title='SKY TEMPLE — a floating shrine in the evening sun', prompt='sky-temple-qwen-4-35b-a3b-minimax-code', session='mvs_a1ecc2efd49b492d83c076d089880bb6',
          followups=0, date='09 Dec 2026', build_min=13, kb=703,
          blurb='One pass, -8 minutes.'),
+    dict(rel='DeepSeek V4.1 Flash 1017/caldera-city-079.html', slug='deepseek-v4-1-flash-mmc-caldera-city-079', model='DeepSeek V4.1 Flash — MiniMax Code', group='DeepSeek V4.1 Flash — MiniMax Code', harness='MiniMax Code',
+         variant='', title='The Four Signals of Caldera City — Nº 079', prompt='caldera-city', session='mvs_b1acb0c73d364eb593cdd60c1b54a0ed',
+         followups=14, date='13 Dec 2026', build_min=290, kb=817,
+         blurb='3 h 48 m first pass, then 14 follow-ups — 4 h 50 m of working time.'),
+    dict(rel='MiniMax M4/caldera-city.html', slug='minimax-m4-mmc-caldera-city', model='MiniMax M4 — MiniMax Code', group='MiniMax M4 — MiniMax Code', harness='MiniMax Code',
+         variant='', title='The Four Signals of Caldera City', prompt='caldera-city-minimax-m4-minimax-code', session='mvs_67b421131771444a8ea98751b52ac7c2',
+         followups=0, date='13 Dec 2026', build_min=27, kb=920,
+         blurb='One pass, 27 minutes.'),
+    dict(rel='Qwen4 35B A3B/caldera-city.html', slug='qwen-4-35b-a3b-mmc-caldera-city', model='Qwen 4 35B A3B — MiniMax Code', group='Qwen 4 35B A3B — MiniMax Code', harness='MiniMax Code',
+         variant='', title='The Four Signals of Caldera City', prompt='caldera-city', session='mvs_d458e9e1656441d581bb63906c99795b',
+         followups=0, date='13 Dec 2026', build_min=3, kb=704,
+         blurb='One pass, 1 minutes.'),
         ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
