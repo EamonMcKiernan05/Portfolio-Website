@@ -232,7 +232,12 @@ MODEL_LABEL = {
 
 
 MODEL_ALIASES = {
-    "Minimax M4": "MiniMax M4","DeepSeek-V4.1-Flash-1017": "DeepSeek V4.1 Flash"}
+    "Minimax M4": "MiniMax M4",
+    "DeepSeek-V4.1-Flash-1017": "DeepSeek V4.1 Flash 1017",
+    "DeepSeek V4.1 Flash 1017": "DeepSeek V4.1 Flash 1017",
+    "DeepSeek-V4.1-Flash-1214": "DeepSeek V4.1 Flash 1214",
+    "DeepSeek V4.1 Flash 1214": "DeepSeek V4.1 Flash 1214",
+}
 
 
 def name_parts(workspace: str, provider: str | None) -> tuple[str, str, str]:
