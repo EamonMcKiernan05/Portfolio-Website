@@ -1317,11 +1317,7 @@ BUILDS = [
          variant='', title='The Four Signals of Caldera City', prompt='caldera-city', session='mvs_d458e9e1656441d581bb63906c99795b',
          followups=0, date='13 Dec 2026', build_min=3, kb=704,
          blurb='The session store holds only the last 3 minutes of this build — a continuation run, so the earlier work is not recorded.'),
-    dict(rel='M4 + DSeek/caldera-city.html', slug='m4-dseek-caldera-city', model='M4 + DSeek', group='M4 + DSeek', harness='DeepSeek Harness',
-         variant='', title='The Four Signals of Caldera City', prompt='caldera-city', session='',
-         followups=None, date='13 Dec 2026', build_min=None, kb=798,
-         blurb='Session log for this build is not in the harness store, so its timings, step counts and follow-ups are not recorded.'),
-        ]
+            ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
 # so a new model still appears without editing this list.
@@ -1342,7 +1338,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash', 'DeepSeek V4.1 Flash — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code', 'M4 + DSeek']
+GROUP_ORDER = ['DeepSeek V4.1 Flash', 'DeepSeek V4.1 Flash — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
