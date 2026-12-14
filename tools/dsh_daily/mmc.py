@@ -31,6 +31,9 @@ CACHE = pathlib.Path.home() / ".hermes/profiles/dev/cache/mmc"
 SCAN_MAX_AGE_H = 6
 HARNESS = "MiniMax Code"
 
+# harness meta-turns that name the goal instead of being the brief
+META_GOAL = re.compile(r"verifying a Goal|not working on it|Continue working toward", re.I)
+
 # workspace folder -> gallery model name
 MODEL_MAP = {
     "Muse 1.1": "Muse Ember 1.1",
@@ -173,7 +176,10 @@ def resolve_goal(build: dict, s: dict, prompts: dict) -> tuple[str | None, str]:
     objective never reaches messages.jsonl; fall back to the one known brief whose title is
     this build's own <title>."""
     g = (s.get("goal") or "").strip()
-    if g and not g.startswith("<system-reminder>") and "Continue working toward the active thread goal" not in g:
+    # a goal-check or host-verification turn is not a brief: it minted
+    # 'caldera-city-minimax-m4-minimax-code' once and put that text on a card
+    if g and not META_GOAL.search(g) and not g.startswith("<system-reminder>") \
+            and "Continue working toward the active thread goal" not in g:
         return g, "session"
     want = _core_title(clean_title(build.get("title") or ""))
     if not want:
