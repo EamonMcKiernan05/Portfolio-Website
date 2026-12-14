@@ -87,21 +87,24 @@ def serve_repo(port: int = 8099):
 
 def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
     out = []
-    # the box keeps scratch copies under build-<x>/ beside the real file; publishing one gives the
-    # same build a second, differently-named page (a re-ingested copy of the canoe brief), so drop a
-    # subdir file when the workspace root already holds the same name at the same size
-    root_sizes = {}
+    # the box keeps scratch copies in a subfolder beside the real file (build-<x>/, pagoda/,
+    # acorn-harbour/, parthenon-acropolis/, ...-src/); publishing one gives the same build a second
+    # page, so drop a nested file when the workspace root already holds a file of the same size
+    # (same content — the build copies are byte copies) or the folder is a source working dir.
+    root_sizes: dict[str, set[int]] = {}
     for b in inv["builds"]:
         parts = b["rel"].replace("\\", "/").split("/")
         if len(parts) == 2:
-            root_sizes[(parts[0], parts[1].lower())] = b["bytes"]
+            root_sizes.setdefault(parts[0], set()).add(b["bytes"])
     for b in inv["builds"]:
         rel = b["rel"].replace("\\", "/")
         if rel in published:
             continue
         parts = rel.split("/")
-        if len(parts) == 3 and parts[1].lower().startswith("build-"):
-            if root_sizes.get((parts[0], parts[2].lower())) == b["bytes"]:
+        if len(parts) == 3:
+            if parts[1].lower().endswith(("-src", "_src")):
+                continue
+            if b["bytes"] in root_sizes.get(parts[0], ()):
                 continue
         if not b.get("doctype") or b["bytes"] < MIN_BYTES:
             continue
