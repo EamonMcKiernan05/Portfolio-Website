@@ -101,8 +101,8 @@ def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
         if rel in published:
             continue
         parts = rel.split("/")
-        if len(parts) == 3:
-            if parts[1].lower().endswith(("-src", "_src")):
+        if len(parts) > 2:
+            if any(p.lower().endswith(("-src", "_src")) for p in parts[1:-1]):
                 continue
             if b["bytes"] in root_sizes.get(parts[0], ()):
                 continue
