@@ -1086,6 +1086,115 @@ function buildTextures() {
       ctx.restore();
     }
   }, { clamp: true });
+
+  /* ---- two full spruce silhouettes in a 512 atlas for the outlying forest billboards ---- */
+  TEX.treeCard = canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const palettes = [
+      [
+        ['#162f1f', '#1e3b27', '#27462e', '#304f34'],
+        ['#1b3725', '#25432d', '#2e4e34', '#38583b'],
+        ['#233f2c', '#2e4c36', '#385a3f', '#426347'],
+        ['#2e4b35', '#395940', '#45664a', '#507052']
+      ],
+      [
+        ['#183022', '#213c2a', '#2a4632', '#334f38'],
+        ['#1e3728', '#284330', '#324d38', '#3c573f'],
+        ['#27402f', '#324c39', '#3d5942', '#48634b'],
+        ['#324a38', '#3e5843', '#4a6450', '#566f59']
+      ]
+    ];
+    function paintSpruce(ox, seed, variant) {
+      ctx.save();
+      ctx.translate(ox, 0); ctx.scale(2, 2); // paint in a 128 x 256 design space at 2x resolution
+      let rnd = mulberry32(seed);
+      const R = (a, b) => a + (b - a) * rnd();
+      const pal = palettes[variant];
+      const lean = variant === 0 ? 0.8 : 3.2;
+      const layers = variant === 0 ? 22 : 18;
+      const botY = variant === 0 ? 241 : 243;
+      const topY = variant === 0 ? 42 : 33;
+      const halfMax = variant === 0 ? 52 : 43;
+      const crownPow = variant === 0 ? 0.82 : 0.68;
+      const cxAt = (t) => 64 + lean * t * t;
+      // trunk
+      const txTop = cxAt(1), tTopY = 25;
+      const trunkGrad = ctx.createLinearGradient(57, 0, 71, 0);
+      trunkGrad.addColorStop(0, '#1c1510'); trunkGrad.addColorStop(0.55, '#3a2c20'); trunkGrad.addColorStop(1, '#241b13');
+      ctx.fillStyle = trunkGrad;
+      ctx.beginPath(); ctx.moveTo(58.5, 255); ctx.lineTo(txTop - 1.6, tTopY); ctx.lineTo(txTop + 1.6, tTopY); ctx.lineTo(69.5, 255); ctx.closePath(); ctx.fill();
+      function bough(side, cx, y, len, droop, p) {
+        const tx = cx + side * len, ty = y + droop;
+        ctx.beginPath();
+        ctx.moveTo(cx, y - 13);
+        ctx.lineTo(cx + side * len * 0.28, y - 9 + R(-2.5, 2));
+        ctx.lineTo(cx + side * len * 0.38, y - 2 + R(-2.5, 2));
+        ctx.lineTo(cx + side * len * 0.64, y + 1 + R(-2.5, 2));
+        ctx.lineTo(cx + side * len * 0.72, y + droop * 0.55);
+        ctx.lineTo(tx, ty);
+        ctx.quadraticCurveTo(cx + side * len * 0.64, ty - 1, cx + side * len * 0.52, y + droop * 0.68 + 5);
+        ctx.quadraticCurveTo(cx + side * len * 0.36, y + 12, cx + side * len * 0.22, y + 11);
+        ctx.lineTo(cx, y + 14);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(cx, y - 13, tx, ty + 9);
+        g.addColorStop(0, p[0]); g.addColorStop(0.45, p[1]); g.addColorStop(0.8, p[2]); g.addColorStop(1, p[3]);
+        ctx.fillStyle = g; ctx.fill();
+        // dark underside and a few needle sprigs beyond the tip
+        ctx.strokeStyle = 'rgba(9,22,15,0.55)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(cx + side * len * 0.16, y + 10); ctx.lineTo(cx + side * len * 0.62, ty - 1); ctx.stroke();
+        ctx.strokeStyle = 'rgba(20,46,31,0.75)'; ctx.lineWidth = 1.1;
+        for (let k = 0; k < 6; k++) {
+          const f = 0.25 + k * 0.14;
+          const sx = cx + side * len * f, sy = y - 2 + droop * f * f + R(0, 2);
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + side * R(3.5, 8), sy + R(4, 9)); ctx.stroke();
+        }
+      }
+      for (let i = 0; i < layers; i++) {
+        const t = i / (layers - 1);
+        const y = botY - Math.pow(t, 0.92) * (botY - topY);
+        const half = (1 - Math.pow(t, crownPow)) * halfMax + 3;
+        const cx = cxAt(t);
+        const p = pal[Math.min(3, Math.floor(t * 4 + (rnd() < 0.28 ? 1 : 0)))];
+        for (const side of [-1, 1]) {
+          bough(side, cx, y + R(-2, 2), half * R(0.86, side > 0 ? 1.12 : 1.0), R(8, 14) * (1 - t * 0.35), p);
+        }
+      }
+      // slim leader
+      for (let k = 0; k < 7; k++) {
+        const y = 58 - k * 7.0;
+        const cx = cxAt(0.92);
+        bough(-1, cx, y, 5.2 + k * 0.9, 3.2, pal[3]);
+        bough(1, cx, y, 5.4 + k * 0.9, 3.2, pal[3]);
+      }
+      // canopy flecks: sunlit sprays on the right, cooler shadow on the left, clipped to the tree
+      ctx.globalCompositeOperation = 'source-atop';
+      for (let i = 0; i < 250; i++) {
+        const x = R(4, 124), y = R(1, 247), sun = (x - 64) / 60;
+        if (rnd() < 0.5 + sun * 0.3) {
+          ctx.strokeStyle = `rgba(${Math.round(R(138, 172))},${Math.round(R(150, 180))},${Math.round(R(92, 122))},${R(0.08, 0.24)})`;
+        } else {
+          ctx.strokeStyle = `rgba(${Math.round(R(4, 18))},${Math.round(R(16, 34))},${Math.round(R(10, 24))},${R(0.12, 0.32)})`;
+        }
+        ctx.lineWidth = R(0.8, 2.2);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + R(-9, 9), y + R(3.5, 10)); ctx.stroke();
+      }
+      // erase a few thin gaps so the silhouette is feathery rather than a solid wedge
+      ctx.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 36; i++) {
+        const t = rnd();
+        const y = topY + 8 + t * (botY - topY - 8), side = rnd() < 0.5 ? -1 : 1;
+        const cx = cxAt(t);
+        const x0 = cx + side * R(4, 14), x1 = cx + side * R(22, 50 + (1 - t) * 14);
+        ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = R(0.9, 2.0);
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y + R(5, 14)); ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.restore();
+    }
+    paintSpruce(0, 0x7EE5A11, 0);
+    paintSpruce(256, 0xC0D5EC0, 1);
+  }, { clamp: true });
+  TEX.treeCard.anisotropy = 4;
 }
 
 function makeSignTexture(lines, opts = {}) {
@@ -1238,6 +1347,21 @@ vec3 terrainColor(vec3 P, vec3 N) {
   // dark, wet rock at the tidal edge
   float shoreRock = smoothstep(1.45, 0.15, h) * (0.35 + 0.45 * n2);
   col = mix(col, vec3(0.044, 0.046, 0.041), clamp(shoreRock, 0.0, 0.70));
+  // dense outlying spruce forest floor / canopy shading; the settlement core is left untouched
+  float coreX = smoothstep(-52.0, -44.0, P.x) * (1.0 - smoothstep(64.0, 72.0, P.x));
+  float coreZ = smoothstep(-92.0, -84.0, P.z) * (1.0 - smoothstep(156.0, 166.0, P.z));
+  float outsideCore = 1.0 - coreX * coreZ;
+  float forestFloor = smoothstep(1.7, 4.2, h) * (1.0 - smoothstep(82.0, 98.0, h)) * smoothstep(0.36, 0.56, slope);
+  float canopyNoise = fbm2(P.xz * 0.052 + 13.0);
+  float canopyFine = fbm2(P.xz * 0.24 + 31.0);
+  vec3 canopyDark = vec3(0.018, 0.036, 0.019);
+  vec3 canopyMid = vec3(0.045, 0.078, 0.034);
+  vec3 canopyLight = vec3(0.070, 0.100, 0.043);
+  vec3 canopy = mix(canopyDark, canopyMid, smoothstep(0.25, 0.72, canopyNoise));
+  canopy = mix(canopy, canopyLight, smoothstep(0.52, 0.86, canopyFine) * 0.55);
+  canopy *= 0.80 + 0.42 * fbm2(P.xz * 0.72 + 7.0);
+  float forestMix = outsideCore * forestFloor;
+  col = mix(col, canopy, clamp(forestMix * 0.82, 0.0, 0.86));
   // high summer snow, stretched into fall-line streaks down gullies and ledges
   float alt = smoothstep(58.0, 165.0, h);
   float sx1 = fbm2(vec2(P.x * 0.0045 + 3.0, P.z * 0.032 + 1.0));
@@ -1316,7 +1440,7 @@ function buildTerrain() {
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = terrainColor(vTerrPos, normalize(vTerrNormal));')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(normal + (viewMatrix * vec4(terrainBump(vTerrPos, normalize(vTerrNormal), vTerrPos.y), 0.0)).xyz);');
   };
-  mat.customProgramCacheKey = () => 'cod-terrain-v2';
+  mat.customProgramCacheKey = () => 'cod-terrain-v3-forest';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terrain-fjord-and-mountains';
   mesh.receiveShadow = true; mesh.castShadow = false;
@@ -2498,7 +2622,7 @@ function buildProps(scene) {
   addBasket(6.62, terrainHeight(6.62, 14.1) + 0.04, 14.1, 0.24, 0.32);
   addCrate(-6.6, terrainHeight(-6.6, 30.0) + 0.04, 30.0, 0.84, 0.58, 0.64, 0.08);
   addBasket(-6.4, terrainHeight(-6.4, 31.0) + 0.04, 31.0, 0.26, 0.34);
-  addBarrel(6.5, terrainHeight(6.5, 39.5) + 0.04, 39.5, 0.33, 0.82);
+  addBarrel(6.5, 39.5, terrainHeight(6.5, 39.5) + 0.04, 0.33, 0.82);
   addCrate(-6.4, terrainHeight(-6.4, -11.0) + 0.04, -11.0, 0.78, 0.52, 0.6, -0.1);
   // fish bench at the west row end
   {
@@ -2554,7 +2678,7 @@ function buildProps(scene) {
   addCrate(38.6, QT, 65.6, 0.86, 0.6, 0.66, 0.10);
   addCrate(38.9, QT, 81.5, 0.8, 0.55, 0.62, -0.15);
   addRopeCoil(36.2, QT, 92.0, 0.30, 4);
-  addBarrel(35.2, QT, 104.5, 0.33, 0.84);
+  addBarrel(35.2, 104.5, QT, 0.33, 0.84);
   addNetFrame(scene, 35.4, 111.5, QT, 0.10, 4.6, 1.95);
 
   /* barrels and gear beside the red gable at the head of the street */
@@ -2990,6 +3114,25 @@ function buildForest(scene) {
     addSite(x, z, 0.58, 0.98);
     if (sites.length >= groveStart + 68) break;
   }
+  // thicker old-growth detail in the strips immediately outside the clearing: these full
+  // branch-card spruces stand in front of the billboard forest wherever it is closest.
+  const fringeStart = sites.length;
+  let fringeGuard = 0;
+  while (sites.length < fringeStart + 360 && fringeGuard++ < 12000) {
+    const r = rng();
+    let x, z;
+    if (r < 0.40) { x = rr(-110, -46); z = rr(-120, 150); } // west shoulder, beside the low return
+    else if (r < 0.64) { x = rr(-62, 44); z = rr(158, 230); } // north shoulder
+    else if (r < 0.84) { x = rr(-92, 36); z = rr(-175, -87); } // south shoulder
+    else { z = rr(-200, 430); x = shoreE(z) + rr(7, 74); } // east wall across the water
+    if (x > -48 && x < 68 && z > -88 && z < 158) continue;
+    const h = terrainHeight(x, z);
+    if (h < 1.8 || h > 78) continue;
+    if (terrainNormalY(x, z) < 0.56) continue;
+    if (corridorDist(x, z) < 14.5) continue;
+    if (insideFootprint(x, z, 2.8)) continue;
+    addSite(x, z, 0.68, 1.16);
+  }
   const foliageGeo = makeConiferGeometry();
   const foliageMat = MAT.needles;
   const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, sites.length);
@@ -3151,6 +3294,165 @@ function buildRocks(scene) {
   mesh.name = 'shore-and-hillside-boulders-instanced';
   scene.add(mesh);
   NATURE.rocks = mesh; NATURE.rockCount = list.length;
+}
+
+/* ---------------------------------------------------------------------------
+   The outlying forest: tens of thousands of camera-facing spruce billboards
+   packed from the edge of the settlement core all the way to the shoreline
+   and the fogged mountain flanks on both sides of the fjord.
+   ------------------------------------------------------------------------- */
+const FOREST_CORE = { x0: -48, x1: 68, z0: -88, z1: 158 };
+function buildBillboardForest(scene) {
+  const rnd = mulberry32(0x5B1EEC0DE);
+  const R = (a, b) => a + (b - a) * rnd();
+  const sites = [];
+  function siteValid(x, z, opts) {
+    if (!(x > -2150 && x < 3100 && z > -3100 && z < 3100)) return null;
+    // The settlement clearing keeps its current layout; only its outermost 12 m is feathered with a few marginal trees.
+    if (x > FOREST_CORE.x0 && x < FOREST_CORE.x1 && z > FOREST_CORE.z0 && z < FOREST_CORE.z1) {
+      const depth = Math.min(x - FOREST_CORE.x0, FOREST_CORE.x1 - x, z - FOREST_CORE.z0, FOREST_CORE.z1 - z);
+      if (depth > 12) return null;
+      if (rnd() > 0.62 * (1 - depth / 12)) return null;
+    }
+    // the sheltered flight corridor and every building/yard keep their original clearance
+    if (x > -78 && x < 92 && z > -112 && z < 222) {
+      if (corridorDist(x, z) < 17) return null;
+      if (insideFootprint(x, z, 2.8)) return null;
+    }
+    const xs = shoreW(z), xe = shoreE(z);
+    const west = x < xs - 1.6, east = x > xe + 1.8;
+    if (!west && !east) return null;
+    const h = terrainHeight(x, z);
+    if (h < 1.35 || h > 96) return null;
+    if (h > 82 && rnd() < (h - 82) / 14) return null; // feather the tree line
+    if (opts.slope) {
+      const ny = terrainNormalY(x, z);
+      if (ny < (opts.minNy || 0.40)) return null;
+    }
+    return { x, z, h, west, east };
+  }
+  function addZone(quota, attempts, gen, opts = {}) {
+    let n = 0, tries = 0;
+    while (n < quota && tries < attempts) {
+      tries++;
+      const p = gen();
+      const s = siteValid(p[0], p[1], opts);
+      if (!s) continue;
+      let height = R(8.2, 14.2);
+      if (s.h > 60) height *= 1 - 0.30 * smoothstep(60, 94, s.h);
+      if (rnd() < 0.10) height *= 0.76;
+      // four tree tints: deep green, sunlit olive, blue-green shade, occasional straw-green
+      let tr = R(0.87, 1.07), tg = R(0.92, 1.08), tb = R(0.74, 0.90);
+      const mood = rnd();
+      if (mood < 0.22) { tr *= 0.86; tg *= 0.97; tb *= 1.02; }
+      else if (mood < 0.42) { tr *= 1.09; tg *= 1.03; tb *= 0.82; }
+      if (s.h > 55) { tr *= 0.92; tg *= 0.97; tb *= 0.92; }
+      sites.push({ x: s.x, z: s.z, y: s.h - 0.22, scale: height, width: R(0.51, 0.69), tr, tg, tb });
+      n++;
+    }
+  }
+  // --- local forest pressing right up to the settlement core ---
+  addZone(3200, 6000, () => [R(-245, -28), R(-250, 272)]);
+  addZone(3000, 6400, () => { const z = R(142, 610); return [shoreW(z) - R(2.4, 370), z]; });
+  addZone(2500, 5600, () => { const z = R(-670, -72); return [shoreW(z) - R(2.4, 390), z]; });
+  addZone(4400, 10000, () => { const z = R(-610, 610); return [shoreE(z) + R(2.1, 170), z]; }, { slope: true, minNy: 0.36 });
+  // --- far western hills and the horizon forest ---
+  addZone(3400, 5200, () => [R(-1220, -210), R(-1020, 1120)]);
+  addZone(1800, 3300, () => { const z = R(-1800, -660); return [shoreW(z) - R(2.4, 580), z]; });
+  addZone(1800, 3300, () => { const z = R(610, 1800); return [shoreW(z) - R(2.4, 580), z]; });
+  addZone(1900, 4200, () => [R(-2080, -1030), R(-1550, 1650)]);
+  // --- both banks of the fjord continuing to the far seam and horizon ---
+  addZone(1800, 4200, () => { const z = R(-1800, -610); return [shoreE(z) + R(2.1, 380), z]; }, { slope: true, minNy: 0.34 });
+  addZone(1800, 4200, () => { const z = R(610, 1800); return [shoreE(z) + R(2.1, 380), z]; }, { slope: true, minNy: 0.34 });
+  // --- scattered high-valley outliers on the eastern mountain flanks ---
+  addZone(700, 4200, () => { const z = R(-1400, 1400); return [shoreE(z) + R(180, 760), z]; }, { slope: true, minNy: 0.30 });
+
+  // unit, foot-anchored billboard quad (the vertex shader faces it at the camera and scales it by instance height)
+  const geo = new THREE.PlaneGeometry(1, 1, 1, 1);
+  geo.translate(0, 0.5, 0);
+  const count = sites.length;
+  const tints = new Float32Array(count * 3);
+  const options = new Float32Array(count * 2); // variant, horizontal flip
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: TEX.treeCard },
+      uFogColor: { value: new THREE.Color(0xbdd0de) },
+      uFogDensity: { value: 0.00034 }
+    },
+    vertexShader: /* glsl */`
+      attribute vec3 aTint;
+      attribute vec2 aOpt;
+      varying vec2 vUv;
+      varying vec3 vTint;
+      varying vec2 vOpt;
+      varying float vFogDist;
+      varying float vUp;
+      void main() {
+        vec3 basePos = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float treeH = length(instanceMatrix[1].xyz);
+        float treeW = length(instanceMatrix[0].xyz);
+        vec3 toCam = cameraPosition - basePos; toCam.y = 0.0;
+        float tl = length(toCam);
+        vec3 fwd = tl > 0.0001 ? toCam / tl : vec3(0.0, 0.0, 1.0);
+        vec3 right = vec3(fwd.z, 0.0, -fwd.x);
+        vec3 wp = basePos + right * (position.x * treeW) + vec3(0.0, position.y * treeH, 0.0);
+        vUv = uv; vTint = aTint; vOpt = aOpt; vUp = position.y;
+        vFogDist = length(cameraPosition - wp);
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      precision highp float;
+      uniform sampler2D uMap;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      varying vec2 vUv;
+      varying vec3 vTint;
+      varying vec2 vOpt;
+      varying float vFogDist;
+      varying float vUp;
+      void main() {
+        vec2 uv = vUv;
+        if (vOpt.y > 0.5) uv.x = 1.0 - uv.x;
+        uv.x = uv.x * 0.5 + step(0.5, vOpt.x) * 0.5;
+        vec4 tex = texture2D(uMap, uv);
+        if (tex.a < 0.30) discard;
+        vec3 col = tex.rgb * vTint;
+        // lower boughs sit in shade; the crown catches more sky
+        col *= 0.76 + 0.25 * smoothstep(0.0, 0.78, vUp);
+        // soft sky light on the upper, camera-right sprays
+        col += vec3(0.022, 0.029, 0.018) * smoothstep(0.48, 0.94, vUv.x) * smoothstep(0.35, 0.95, vUp);
+        float fogF = 1.0 - exp(-pow(uFogDensity * vFogDist, 2.0));
+        col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.DoubleSide, transparent: false, depthWrite: true, depthTest: true, fog: false, toneMapped: true
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  const tintAttr = new THREE.InstancedBufferAttribute(tints, 3);
+  const optAttr = new THREE.InstancedBufferAttribute(options, 2);
+  geo.setAttribute('aTint', tintAttr);
+  geo.setAttribute('aOpt', optAttr);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  sites.forEach((t, i) => {
+    q.setFromAxisAngle(UP, rnd() * TAU);
+    m.compose(p.set(t.x, t.y, t.z), q, s.set(t.scale * t.width, t.scale, t.scale));
+    mesh.setMatrixAt(i, m);
+    tints[i * 3] = t.tr; tints[i * 3 + 1] = t.tg; tints[i * 3 + 2] = t.tb;
+    options[i * 2] = rnd() < 0.5 ? 0 : 1;
+    options[i * 2 + 1] = rnd() < 0.5 ? 0 : 1;
+  });
+  tintAttr.needsUpdate = true;
+  optAttr.needsUpdate = true;
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false;
+  mesh.name = 'outlying-spruce-forest-billboards';
+  mesh.renderOrder = 1;
+  scene.add(mesh);
+  NATURE.farConifers = mesh; NATURE.farConiferMaterial = mat; NATURE.farConiferCount = count;
+  NATURE.farConiferSites = sites;
+  return mesh;
 }
 
 
@@ -5107,23 +5409,25 @@ function applyWorld(t, dtReal) {
   updateHud(RENDER.simTime);
   updateSound(RENDER.simTime);
 }
-function renderPasses(updateShadow = true) {
+function renderPasses(updateShadow = true, updateReflection = true) {
   const r = RENDER.renderer, scene = RENDER.scene, camera = RENDER.camera;
   rendererInfoReset();
   // --- mirrored pass for the water reflection ---
-  updateReflectionCamera(camera);
-  REFLECT.plane.constant = -0.035;               // keep everything above the water plane
-  WATER.mesh.visible = false;
-  const hidden = [NATURE.grass, NATURE.flowers, RACKS.fishMesh, RACKS.ropesMesh, RACKS.knotsMesh, NATURE.conifers, NATURE.coniferTrunks,
-    ...NATURE.birches];
-  for (const m of hidden) if (m) { m.userData._preRefl = m.visible; m.visible = false; }
-  SKY.mesh.position.copy(REFLECT.cam.position); SKY.mesh.updateMatrixWorld();
-  r.shadowMap.needsUpdate = false;
-  r.setRenderTarget(REFLECT.rt);
-  r.render(scene, REFLECT.cam);
+  if (updateReflection) {
+    updateReflectionCamera(camera);
+    REFLECT.plane.constant = -0.035;               // keep everything above the water plane
+    WATER.mesh.visible = false;
+    const hidden = [NATURE.grass, NATURE.flowers, RACKS.fishMesh, RACKS.ropesMesh, RACKS.knotsMesh, NATURE.conifers, NATURE.coniferTrunks,
+      ...NATURE.birches];
+    for (const m of hidden) if (m) { m.userData._preRefl = m.visible; m.visible = false; }
+    SKY.mesh.position.copy(REFLECT.cam.position); SKY.mesh.updateMatrixWorld();
+    r.shadowMap.needsUpdate = false;
+    r.setRenderTarget(REFLECT.rt);
+    r.render(scene, REFLECT.cam);
+    for (const m of hidden) if (m) m.visible = m.userData._preRefl !== false;
+  }
   // --- the authored view ---
   WATER.mesh.visible = true;
-  for (const m of hidden) if (m) m.visible = m.userData._preRefl !== false;
   SKY.mesh.position.copy(camera.position); SKY.mesh.updateMatrixWorld();
   REFLECT.plane.constant = 10000.0;
   r.setRenderTarget(null);
@@ -5193,7 +5497,7 @@ async function boot() {
     flushBatches(scene);
     await _nextFrame();
     setLoader('Sowing wind-combed grass, spruce and wildflowers…');
-    buildGrass(scene); buildFlowers(scene); buildForest(scene); buildRocks(scene);
+    buildGrass(scene); buildFlowers(scene); buildForest(scene); buildBillboardForest(scene); buildRocks(scene);
     await _nextFrame();
     setLoader('Filling the fjord, one single water mesh…');
     buildWater(scene);
@@ -5233,10 +5537,11 @@ async function boot() {
         RENDER.simTime = mod(RENDER.simTime + dt, LOOP);
       }
       applyWorld(RENDER.simTime, dt);
-      renderPasses((RENDER.frame & 1) === 0);
+      const updatePass = FLIGHT.paused || (RENDER.frame & 1) === 0;
+      renderPasses(updatePass, updatePass);
       RENDER.frame++;
       // gentle adaptive resolution if the GPU is struggling
-      if (QUALITY.adaptive && document.visibilityState === 'visible' && RENDER.frame > 90) {
+      if (QUALITY.adaptive && !FLIGHT.paused && document.visibilityState === 'visible' && RENDER.frame > 90) {
         perfAcc += dt; perfN++;
         if (perfN >= 90) {
           const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
@@ -5245,6 +5550,9 @@ async function boot() {
             resizeAll();
           }
         }
+      } else {
+        // never change resolution while the take is held for inspection
+        perfAcc = 0; perfN = 0;
       }
     }
     requestAnimationFrame(loop);
@@ -5357,6 +5665,27 @@ window.__COD_SOUND__ = {
     RENDER.simTime = oldT; applyWorld(oldT, 0.016); renderPasses();
     return out;
   },
+  pick(ndcX, ndcY) {
+    const rc = new THREE.Raycaster();
+    rc.params.Sprite = { threshold: 0 };
+    rc.setFromCamera(new THREE.Vector2(ndcX, ndcY), RENDER.camera);
+    const hits = rc.intersectObjects(RENDER.scene.children, true);
+    return hits.slice(0, 10).map((h) => ({
+      name: h.object.name || h.object.type, type: h.object.type,
+      dist: +h.distance.toFixed(2), instanceId: h.instanceId === undefined ? null : h.instanceId,
+      pos: h.point ? [+h.point.x.toFixed(2), +h.point.y.toFixed(2), +h.point.z.toFixed(2)] : null
+    }));
+  },
+  inspectBatch(key, yMin = 25) {
+    const b = BATCH[key]; if (!b) return null;
+    const p = b.pos; let high = 0, maxY = -1e9, minY = 1e9; const samples = [];
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2];
+      if (y > maxY) maxY = y; if (y < minY) minY = y;
+      if (y > yMin) { high++; if (samples.length < 24) samples.push([+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)]); }
+    }
+    return { vertices: p.length / 3, highVertices: high, minY: +minY.toFixed(2), maxY: +maxY.toFixed(2), samples };
+  },
   info() {
     const r = RENDER.renderer;
     return {
@@ -5372,7 +5701,8 @@ window.__COD_SOUND__ = {
       },
       counts: {
         fishPairs: RACKS.pairs.length, fish: RACKS.pairs.length * 2, grassTufts: NATURE.tuftCount, flowers: NATURE.flowerCount,
-        conifers: NATURE.coniferCount, birches: NATURE.birchCount, rocks: NATURE.rockCount, piles: PILE_POSITIONS.length,
+        conifers: NATURE.coniferCount, farConifers: NATURE.farConiferCount, totalTrees: NATURE.coniferCount + NATURE.farConiferCount + NATURE.birchCount,
+        birches: NATURE.birchCount, rocks: NATURE.rockCount, piles: PILE_POSITIONS.length,
         colliders: { boxes: COLLIDERS.boxes.length, spheres: COLLIDERS.spheres.length, cylinders: COLLIDERS.cylinders.length },
         gulls: ACTORS.gulls.length, smokeSprites: ACTORS.smoke.length
       },

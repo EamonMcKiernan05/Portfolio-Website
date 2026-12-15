@@ -420,7 +420,9 @@ function taperedTube(points, radiusFn, tubularSegs = 28, radialSegs = 8, closed 
     for (let j = 0; j < radialSegs; j++) {
       const a = i * (radialSegs + 1) + j;
       const b = a + radialSegs + 1;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
+      // Frenet frame: +normal is radially outward, so wind AC×AB (not AB×AC);
+      // otherwise tubes are inside-out and vanish under back-face culling.
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -954,6 +956,7 @@ function buildMaterials(renderer) {
   MAT.barkRoot = MAT.bark.clone();
   MAT.barkRoot.color.setHex(0xe7d5c1);
   MAT.barkRoot.normalScale.set(1.6, 1.6);
+  MAT.barkRoot.side = THREE.DoubleSide;
 
   MAT.ground = new THREE.MeshStandardMaterial({
     map: TEX.ground.map, normalMap: TEX.ground.normalMap, normalScale: new THREE.Vector2(1.25, 1.25),
@@ -1518,10 +1521,10 @@ function addContactShadow(scene, x, z, sx, sz, opacity = 0.5, yOff = 0.045, rot 
 /* ============================================================
    Acorn Harbour — the great oak stump, hollow, roots & root stair
    ============================================================ */
-const STUMP_HOLE = { theta: 1.58, halfAngle: 0.40, centerY: 1.30, halfHeight: 1.25 };
+const STUMP_HOLE = { theta: 1.58, halfAngle: 0.39, centerY: 1.30, halfHeight: 1.23 };
 
 function stumpTopY(theta) {
-  return 6.9 + 0.10 * Math.sin(2 * theta + 0.5) + 0.07 * Math.sin(5 * theta - 1.0) + 0.05 * Math.sin(9 * theta + 0.3);
+  return 6.9 + 0.07 * Math.sin(2 * theta + 0.5) + 0.042 * Math.sin(5 * theta - 1.0) + 0.02 * Math.sin(9 * theta + 0.3);
 }
 const STUMP_LOBES = [
   { a: -2.92, s: 0.52, len: 3.05, ph: 0.20 },
@@ -1580,16 +1583,11 @@ function buildStump(scene) {
   }
   for (let i = 0; i < NY; i++) {
     const t0 = i / NY, t1 = (i + 1) / NY;
-    const yc = yBase + ((t0 + t1) * 0.5) * 7.8;
     for (let j = 0; j < NA; j++) {
-      const thc = ((j + 0.5) / NA) * TAU;
-      // use actual y at centre so the elliptical hole is tested in real height
-      const ymA = yBase + (stumpTopY(thc) - yBase) * t0;
-      const ymB = yBase + (stumpTopY(thc) - yBase) * t1;
-      const ymid = (ymA + ymB) * 0.5;
-      if (stumpHoleAt(thc, ymid)) continue;
       const a = i * (NA + 1) + j, b = a + 1, c = a + NA + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+      // Outward-facing, completely closed trunk wall: no cut-out, no interior
+      // faces, so the stump is solid from every orbit bearing and zoom level.
+      idx.push(a, b, c, b, d, c);
     }
   }
   const trunkGeo = new THREE.BufferGeometry();
@@ -1597,7 +1595,10 @@ function buildStump(scene) {
   trunkGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   trunkGeo.setIndex(idx);
   trunkGeo.computeVertexNormals();
-  const trunk = new THREE.Mesh(trunkGeo, MAT.bark);
+  const trunkMat = MAT.bark.clone();
+  trunkMat.side = THREE.DoubleSide;
+  trunkMat.name = 'stumpBarkSolid';
+  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   trunk.name = 'stumpTrunk';
@@ -1654,100 +1655,157 @@ function buildStump(scene) {
     group.add(top);
   }
 
-  /* ---------- hollow chamber inside the trunk ---------- */
-  const hollow = new THREE.Group();
-  hollow.name = 'hollow';
+  /* ---------- the hollow: an opaque, shadowed niche on a fully solid trunk ---------- */
   {
-    // The chamber is authored in a local frame: +Z points out through the arch.
-    const boxDepth = 2.0, boxW = 1.75, boxH = 2.45;
-    const inner = new THREE.Group();
-    const insideMat = new THREE.MeshStandardMaterial({
-      map: TEX.soil.map.clone(), normalMap: TEX.soil.normalMap, normalScale: new THREE.Vector2(1.2, 1.2),
-      color: 0xa38e75, roughness: 1.0, metalness: 0, side: THREE.BackSide, envMapIntensity: 0.22
+    const H = STUMP_HOLE;
+    const tc = stumpPolar(H.theta, stumpRadius(H.theta, 1.0) + 0.2, 0);
+    const hMin = groundHeight(tc.x, tc.z) + 0.02;
+    // curved earthen back-plate, sitting just proud of the (closed) trunk wall
+    const plateMat = new THREE.MeshStandardMaterial({
+      map: TEX.soil.map, normalMap: TEX.soil.normalMap, normalScale: new THREE.Vector2(1.1, 1.1),
+      vertexColors: true, color: 0xffffff, roughness: 1.0, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.06
     });
-    insideMat.map.repeat.set(1.2, 1.2);
-    insideMat.map.needsUpdate = true;
-    const box = new THREE.Mesh(new THREE.BoxGeometry(boxW, boxH, boxDepth), insideMat);
-    box.receiveShadow = true;
-    inner.add(box);
-    const backZ = -boxDepth / 2 + 0.03;
-    const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.82, 0.36, 0.115), toneMapped: false, fog: false });
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.86), glowMat);
-    door.position.set(0.0, -0.86, backZ + 0.014);
-    inner.add(door);
-    const doorArch = new THREE.Mesh(new THREE.CircleGeometry(0.27, 20, 0, Math.PI), glowMat);
-    doorArch.position.set(0.0, -0.43, backZ + 0.014);
-    inner.add(doorArch);
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a1b10, roughness: 0.95 });
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.9, 0.035), frameMat);
-    mullion.position.set(0, -0.86, backZ + 0.035);
-    inner.add(mullion);
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.06), frameMat);
-    lintel.position.set(0, -0.35, backZ + 0.035);
-    inner.add(lintel);
-    for (const sx of [-0.29, 0.29]) {
-      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.0, 0.055), frameMat);
-      jamb.position.set(sx, -0.86, backZ + 0.035);
-      inner.add(jamb);
+    const NR = 14, NPHI = 56;
+    const pPos = [], pCol = [], pUv = [], pIdx = [];
+    for (let ir = 0; ir <= NR; ir++) {
+      const rr = Math.max(0.02, ir / NR);
+      for (let ip = 0; ip <= NPHI; ip++) {
+        const phi = (ip / NPHI) * TAU;
+        const th = H.theta + H.halfAngle * 0.965 * rr * Math.cos(phi);
+        let h = H.centerY + H.halfHeight * 0.965 * rr * Math.sin(phi);
+        h = Math.max(h, hMin);
+        const R = stumpRadius(th, h) + 0.034 + 0.012 * (1 - rr);
+        const p = stumpPolar(th, R, h);
+        pPos.push(p.x, p.y, p.z);
+        pUv.push(0.5 + 0.5 * rr * Math.cos(phi), 0.5 + 0.5 * rr * Math.sin(phi));
+        // dark at the crown of the niche, warmer earth toward the threshold
+        const warm = lerp(1.0, 0.5, smoothstep(hMin, H.centerY + H.halfHeight, h));
+        pCol.push(0.62 * warm, 0.53 * warm, 0.44 * warm);
+      }
     }
-    // little bench and pot silhouettes in the chamber
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.18), MAT.plankDark);
-    bench.position.set(-0.48, -0.92, -0.28);
-    inner.add(bench);
-    for (const bx of [-0.65, -0.3]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.15), MAT.plankDark);
-      leg.position.set(bx, -1.08, -0.28);
-      inner.add(leg);
+    for (let ir = 0; ir < NR; ir++) {
+      for (let ip = 0; ip < NPHI; ip++) {
+        const a = ir * (NPHI + 1) + ip, b = a + 1, c = a + NPHI + 1, d = c + 1;
+        pIdx.push(a, c, b, b, c, d);
+      }
     }
-    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), new THREE.MeshStandardMaterial({ color: 0x7d5a3c, roughness: 0.8 }));
-    pot.scale.set(1, 0.9, 1);
-    pot.position.set(0.46, -1.2, -0.22);
-    inner.add(pot);
-    // hanging lantern near the opening
-    const lanternPos = new THREE.Vector3(0.3, -0.28, 0.5);
-    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 5), frameMat);
-    chain.position.set(lanternPos.x, lanternPos.y + 0.28, lanternPos.z);
-    inner.add(chain);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), MAT.lanternGlow);
+    const plateGeo = new THREE.BufferGeometry();
+    plateGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+    plateGeo.setAttribute('color', new THREE.Float32BufferAttribute(pCol, 3));
+    plateGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pUv, 2));
+    plateGeo.setIndex(pIdx);
+    plateGeo.computeVertexNormals();
+    const plate = new THREE.Mesh(plateGeo, plateMat);
+    plate.receiveShadow = true;
+    plate.name = 'hollowNiche';
+    group.add(plate);
+
+    // Hearth door, lantern, bench and pot sit in a local frame just outside the niche.
+    const Rg = stumpRadius(H.theta, H.centerY) + 0.09;
+    const frame = new THREE.Group();
+    frame.name = 'hollowHearth';
+    frame.position.set(S.x + holeDir.x * Rg, 1.62, S.z + holeDir.z * Rg);
+    frame.rotation.y = H.theta;
+    const localFloor = hMin - 1.62;
+    const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.82, 0.36, 0.115), toneMapped: false, fog: false, side: THREE.DoubleSide });
+    const doorW = 0.46, doorH = 0.78, archR = doorW / 2, doorCY = -0.13;
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(doorW, doorH), glowMat);
+    door.position.set(0.0, doorCY, 0.012);
+    frame.add(door);
+    const doorArch = new THREE.Mesh(new THREE.CircleGeometry(archR, 20, 0, Math.PI), glowMat);
+    doorArch.position.set(0.0, doorCY + doorH / 2, 0.012);
+    frame.add(doorArch);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a1b10, roughness: 0.95, side: THREE.DoubleSide });
+    const archTop = doorCY + doorH / 2;
+    const archFrame = new THREE.Mesh(new THREE.TorusGeometry(archR + 0.028, 0.032, 6, 22, Math.PI), frameMat);
+    archFrame.position.set(0, archTop, 0.03);
+    frame.add(archFrame);
+    for (const sx of [-(archR + 0.034), archR + 0.034]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.052, doorH + 0.02, 0.05), frameMat);
+      jamb.position.set(sx, doorCY, 0.03);
+      frame.add(jamb);
+    }
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.03, doorH, 0.03), frameMat);
+    mullion.position.set(0, doorCY, 0.035);
+    frame.add(mullion);
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(doorW, 0.03, 0.03), frameMat);
+    transom.position.set(0, doorCY + 0.08, 0.035);
+    frame.add(transom);
+    // hanging lantern on the right side of the hearth
+    const lp = new THREE.Vector3(0.38, 0.17, 0.11);
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.42, 5), frameMat);
+    chain.position.set(lp.x, lp.y + 0.26, lp.z);
+    frame.add(chain);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), MAT.lanternGlow);
     lamp.scale.set(0.85, 1.15, 0.85);
-    lamp.position.copy(lanternPos);
-    inner.add(lamp);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.07, 10), frameMat);
-    cap.position.set(lanternPos.x, lanternPos.y + 0.11, lanternPos.z);
-    inner.add(cap);
-    hollow.add(inner);
-    hollow.position.set(S.x + holeDir.x * 1.04, 1.36, S.z + holeDir.z * 1.04);
-    hollow.rotation.y = STUMP_HOLE.theta;
-    // point light for the hearth
-    const pl = new THREE.PointLight(new THREE.Color(0xffb169), 3.2, 4.2, 2.0);
-    pl.position.set(S.x + holeDir.x * 1.25, 1.55, S.z + holeDir.z * 1.25);
+    lamp.position.copy(lp);
+    frame.add(lamp);
+    const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.055, 10), frameMat);
+    lampCap.position.set(lp.x, lp.y + 0.095, lp.z);
+    frame.add(lampCap);
+    // small bench + pot at the threshold
+    const benchY = localFloor + 0.27;
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.055, 0.16), MAT.plankDark);
+    bench.position.set(-0.37, benchY, 0.17);
+    bench.castShadow = true; frame.add(bench);
+    for (const bx of [-0.53, -0.21]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.25, 0.13), MAT.plankDark);
+      leg.position.set(bx, localFloor + 0.13, 0.17);
+      leg.castShadow = true; frame.add(leg);
+    }
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), new THREE.MeshStandardMaterial({ color: 0x7d5a3c, roughness: 0.8 }));
+    pot.scale.set(1, 0.9, 1);
+    pot.position.set(0.42, localFloor + 0.11, 0.15);
+    pot.castShadow = true; frame.add(pot);
+    group.add(frame);
+    // soft practical glow on the threshold
+    const pl = new THREE.PointLight(new THREE.Color(0xffb169), 1.35, 3.2, 2.0);
+    pl.position.set(S.x + holeDir.x * (Rg + 0.38), 1.52, S.z + holeDir.z * (Rg + 0.38));
     group.add(pl);
   }
-  group.add(hollow);
 
   /* ---------- the arching buttress root around the hollow ---------- */
   const archPts = [];
   const archSpecs = [
-    [-0.50, 0.0], [-0.47, 1.25], [-0.37, 2.05], [-0.17, 2.58], [0.08, 2.66], [0.28, 2.22], [0.43, 1.35], [0.49, 0.0]
+    [-0.61, 0.0], [-0.56, 0.95], [-0.52, 1.62], [-0.46, 2.15], [-0.3, 2.54], [-0.08, 2.72], [0.15, 2.66], [0.35, 2.26], [0.49, 1.62], [0.55, 0.95], [0.6, 0.0]
   ];
   for (const [dth, h] of archSpecs) {
     const th = STUMP_HOLE.theta + dth;
     let R;
     if (h === 0) {
-      const ptTmp = stumpPolar(th, stumpRadius(th, 1.0) + 0.18, 0);
+      const ptTmp = stumpPolar(th, stumpRadius(th, 1.0) + 0.2, 0);
       const gy = groundHeight(ptTmp.x, ptTmp.z);
-      R = stumpRadius(th, Math.max(gy, 0.6)) + 0.15;
-      archPts.push(stumpPolar(th, R, gy + 0.18));
+      R = stumpRadius(th, Math.max(gy, 0.6)) + 0.22;
+      archPts.push(stumpPolar(th, R, gy + 0.12));
     } else {
-      R = stumpRadius(th, h) + 0.14;
-      archPts.push(stumpPolar(th, R, h));
+      R = stumpRadius(th, h) + 0.24;
+      const p = stumpPolar(th, R, h);
+      p.y = Math.max(h, groundHeight(p.x, p.z) + 0.03);
+      archPts.push(p);
     }
   }
-  const archGeo = taperedTube(archPts, (t) => 0.18 + 0.21 * Math.pow(Math.sin(Math.PI * t), 0.65), 44, 10);
+  const archGeo = taperedTube(archPts, (t) => 0.09 + 0.115 * Math.pow(Math.sin(Math.PI * t), 0.72), 54, 10);
   const arch = new THREE.Mesh(archGeo, MAT.barkRoot);
   arch.castShadow = true; arch.receiveShadow = true;
   arch.name = 'buttressArch';
   group.add(arch);
+  // A close-fitting bark collar hides the cut edge of the trunk wall all the way
+  // around the hollow, so the opening always reads as a framed earthen niche.
+  {
+    const collarPts = [];
+    const NC = 38;
+    for (let k = 0; k < NC; k++) {
+      const phi = (k / NC) * TAU;
+      const th = STUMP_HOLE.theta + STUMP_HOLE.halfAngle * 0.985 * Math.cos(phi);
+      const h = Math.max(0.35, STUMP_HOLE.centerY + STUMP_HOLE.halfHeight * 0.985 * Math.sin(phi));
+      collarPts.push(stumpPolar(th, stumpRadius(th, h) + 0.035, h));
+    }
+    const collarGeo = taperedTube(collarPts, 0.072, 72, 8, true);
+    const collar = new THREE.Mesh(collarGeo, MAT.bark);
+    collar.castShadow = true; collar.receiveShadow = true;
+    collar.name = 'hollowCollar';
+    group.add(collar);
+  }
 
   /* ---------- great surface roots ---------- */
   const rootCurves = [];

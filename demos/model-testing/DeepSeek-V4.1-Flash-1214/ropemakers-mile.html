@@ -2017,68 +2017,8 @@ function buildTerrain(scene) {
   skirt.receiveShadow = false;
   scene.add(skirt);
 
-  // Two low grassy islands out in the roadstead.
-  buildIsland(scene, 'islandA', 118, 226, 30, 7.5, 17);
-  buildIsland(scene, 'islandB', -118, 246, 42, 10.5, 23);
-}
-function buildIsland(scene, name, cx, cz, rx, top, rz) {
-  const na = 32, topR = 0.72;
-  const islandPt = (th, k) => {
-    const wob = 1 + 0.14 * Math.sin(th * 3 + cx) + 0.07 * Math.sin(th * 7 + cz);
-    const x = cx + Math.cos(th) * rx * k * wob;
-    const z = cz + Math.sin(th) * rz * k * wob;
-    return { x, z };
-  };
-  const topH = (x, z, k) => top * Math.pow(Math.cos(clamp(k / topR, 0, 1) * Math.PI * 0.5), 0.85) * (1 + 0.12 * fbm(x * 0.06, z * 0.06, 2, 401)) + 0.55;
-  function ringMesh(rings, materialKey, uvScale, colorFn, hFn, nameSuffix) {
-    const pos = [], uv = [], col = [], idx = [];
-    const nr = rings.length - 1;
-    for (let r = 0; r <= nr; r++) {
-      const k = rings[r];
-      for (let a = 0; a < na; a++) {
-        const th = a / na * TAU;
-        const pt = islandPt(th, k);
-        const h = hFn(pt.x, pt.z, k);
-        pos.push(pt.x, h, pt.z);
-        uv.push(pt.x * uvScale, pt.z * uvScale);
-        const cc = colorFn(pt.x, pt.z, k);
-        col.push(cc[0], cc[1], cc[2]);
-      }
-    }
-    for (let r = 0; r < nr; r++) {
-      for (let a = 0; a < na; a++) {
-        const a0 = r * na + a, a1 = r * na + (a + 1) % na;
-        const b0 = (r + 1) * na + a, b1 = (r + 1) * na + (a + 1) % na;
-        idx.push(a0, b0, a1, a1, b0, b1);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, MAT[materialKey]);
-    mesh.name = name + nameSuffix;
-    mesh.receiveShadow = false;
-    mesh.matrixAutoUpdate = false;
-    scene.add(mesh);
-  }
-  const topRings = [0, 0.12, 0.26, 0.4, 0.54, 0.64, topR];
-  ringMesh(topRings, 'grass', 0.35, (x, z, k) => {
-    const n = fbm(x * 0.05 + 2, z * 0.05 + 7, 3, 411);
-    const c = mixRGB([0.76, 0.86, 0.6], [1.02, 0.93, 0.68], smoothstep(0.35, 0.85, k) * (0.55 + 0.4 * n));
-    return c;
-  }, (x, z, k) => topH(x, z, k), 'Grass');
-  const skirtRings = [topR * 0.995, 0.79, 0.88, 0.95, 1.0];
-  ringMesh(skirtRings, 'rock', 0.22, (x, z, k) => {
-    const t = smoothstep(topR, 1.0, k);
-    const v = lerp(0.82, 0.62, t);
-    return [v, v * 0.98, v * 0.92];
-  }, (x, z, k) => {
-    if (k < topR) return 0.42;
-    return lerp(-0.15, -2.7, smoothstep(topR, 1.0, k));
-  }, 'Skirt');
+  // (The open roadstead is deliberately left clear of islands — the old roadstead
+  // mounds read as cut-off domes from the basin and have been removed.)
 }
 
 /* ---------------- quays, piers and basin walls ---------------- */
@@ -3338,7 +3278,7 @@ function buildRopewalk(scene, B) {
    ============================================================ */
 const TOWN = {
   farChimneys: [], windmill: null, lighthouse: null, farShips: [],
-  nearTrees: [], buildings: []
+  nearTrees: [], buildings: [], skylineFootprints: [], allFootprints: []
 };
 
 /* ---------------- roof + gable helpers ---------------- */
@@ -3400,6 +3340,7 @@ function addBuilding(B, cfg) {
       B.box('quayStone', w + 0.12, 0.15, d + 0.12, cx, sy, cz, 0, [0.94, 0.91, 0.84], 0.5);
     }
   }
+  TOWN.allFootprints.push({ x0, x1, z0, z1 });
   return { cx, cz, w, d, x0, x1, z0, z1, eave, ridge, ridgeAxis };
 }
 function addChimney(B, x, z, baseY, topY, w = 0.9, d = 1.1, pots = 2, wallKey = 'brickRed') {
@@ -3513,57 +3454,69 @@ function addBollard(B, x, z, baseY = 1.36, iron = true, s = 1) {
   B.sphere(key, 0.25 * s, x, baseY + 0.62 * s, z, 1, 0.55, 1, tint, 12, 7, 0.5);
   B.cyl(key, 0.28 * s, 0.28 * s, 0.07 * s, x, baseY + 0.56 * s, z, 0, 0, 0, tint, 0.5, 12);
 }
-function addTree(B, x, z, baseY, h, seed, scale = 1, slim = false) {
+function addTree(B, x, z, baseY, h, seed, scale = 1, opts = {}) {
+  if (typeof opts !== 'object' || opts === null) opts = {};
   const rng = makeRng(seed);
-  const trunkH = h * rng.range(0.35, 0.43);
-  const r0 = h * 0.036 * scale;
-  // trunk with a taper and a fork of three main boughs
-  B.cyl('bark', r0 * 0.55, r0, trunkH, x, baseY + trunkH * 0.5, z, 0, 0, 0, [0.72, 0.66, 0.58], 0.6, 9);
-  for (let i = 0; i < 4; i++) {
-    const a = rng.range(0, TAU) + i * 1.3, lean = rng.range(0.22, 0.4) * h;
-    B.rod('bark', V3(x, baseY + trunkH * rng.range(0.72, 0.9), z), V3(x + Math.cos(a) * lean, baseY + trunkH * rng.range(1.2, 1.42), z + Math.sin(a) * lean), r0 * rng.range(0.26, 0.38), [0.64, 0.58, 0.5], 0.55, 6);
+  const lod = !!opts.lod;
+  const trunkH = h * rng.range(0.36, 0.42);
+  const r0 = h * 0.034 * Math.max(0.8, scale);
+  // buried root flare + tapered trunk (the flare hides any slope at the foot)
+  B.cyl('bark', r0 * 0.92, r0 * 1.75, 0.9, x, baseY - 0.25, z, 0, 0, 0, [0.56, 0.5, 0.42], 0.6, lod ? 6 : 8);
+  B.cyl('bark', r0 * 0.5, r0, trunkH, x, baseY + trunkH * 0.5, z, 0, 0, 0, [0.72, 0.66, 0.58], 0.6, lod ? 7 : 9);
+  const crownR = h * 0.27 * scale;
+  const cy = baseY + trunkH + 0.25 * h;
+  // Every bough and twig terminates inside the solid inner foliage core, so no bare limbs
+  // stick out and no leaf mass can float free of the tree.
+  const boughs = lod ? 4 : 5;
+  for (let i = 0; i < boughs; i++) {
+    const a = (i / boughs) * TAU + rng.range(-0.35, 0.35) + 0.4;
+    const startY = baseY + trunkH * rng.range(0.78, 0.95);
+    const reach = crownR * rng.range(0.22, 0.42);
+    const rise = (cy - startY) + h * rng.range(-0.06, 0.09);
+    const start = V3(x + Math.cos(a) * r0 * 0.25, startY, z + Math.sin(a) * r0 * 0.25);
+    const end = V3(x + Math.cos(a) * reach, startY + rise, z + Math.sin(a) * reach);
+    B.rod('bark', start, end, r0 * rng.range(0.3, 0.42), [0.64, 0.58, 0.5], 0.55, lod ? 5 : 6);
+    const a2 = a + rng.range(0.6, 1.2) * rng.sign();
+    const base = start.clone().lerp(end, rng.range(0.45, 0.68));
+    const twigEnd = V3(
+      x + Math.cos(a2) * crownR * rng.range(0.22, 0.4),
+      cy + h * rng.range(-0.08, 0.08),
+      z + Math.sin(a2) * crownR * rng.range(0.22, 0.4)
+    );
+    B.rod('bark', base, twigEnd, r0 * 0.16, [0.62, 0.56, 0.48], 0.55, 5);
   }
-  const crownR = h * (slim ? 0.2 : 0.26) * scale;
-  const cy = baseY + trunkH + 0.27 * h;
-  // dark inner mass so no sky shows through the middle of the crown
-  B.sphere('foliageDark', crownR * 0.86, x, cy, z, 1.0, 0.92, 1.0, [0.62, 0.72, 0.58], 10, 7, 0.35);
-  B.sphere('foliageDark', crownR * 0.7, x + crownR * 0.25, cy + h * 0.13, z - crownR * 0.18, 1.0, 0.9, 1.0, [0.67, 0.76, 0.6], 9, 6, 0.35);
-  // outer shell: many overlapping smaller leaf masses arranged on a lumpy ellipsoid
-  const blobs = slim ? 12 : 17;
+  // solid inner leaf core — covers every branch tip and supports the outer lumps
+  const ws = lod ? 8 : 10, hs = lod ? 5 : 7;
+  B.sphere('foliageDark', crownR * 0.84, x, cy, z, 1.05, 1.02, 1.05, [0.6, 0.7, 0.57], ws, hs, 0.35);
+  B.sphere('foliageDark', crownR * 0.62, x + crownR * 0.34, cy - h * 0.07, z - crownR * 0.2, 1.0, 0.95, 1.0, [0.64, 0.73, 0.59], ws, hs, 0.35);
+  B.sphere('foliageDark', crownR * 0.6, x - crownR * 0.32, cy + h * 0.07, z + crownR * 0.22, 1.0, 0.95, 1.0, [0.64, 0.73, 0.59], ws, hs, 0.35);
+  // outer shell: overlapping leaf lumps hugging the core, with no detached pieces
+  const blobs = lod ? 12 : 16;
   const golden = 2.39996323;
+  const ows = lod ? 8 : 9, ohs = lod ? 5 : 6;
   for (let i = 0; i < blobs; i++) {
     const yy = 1 - (i + 0.5) / blobs * 2; // +1 top .. -1 bottom
-    const radial = Math.sqrt(Math.max(0, 1 - yy * yy * 0.82));
-    const a = i * golden + rng.range(-0.35, 0.35) + seed * 0.01;
-    const dist = crownR * rng.range(0.42, 0.64) * radial + crownR * 0.08;
-    const rad = crownR * rng.range(0.42, 0.62) * (0.86 + 0.1 * (1 - Math.abs(yy)));
+    const radial = Math.sqrt(Math.max(0, 1 - yy * yy * 0.78));
+    const a = i * golden + rng.range(-0.25, 0.25) + seed * 0.017;
+    const dist = crownR * (0.3 + 0.28 * radial * rng.range(0.85, 1.05));
+    const rad = crownR * rng.range(0.44, 0.56) * (1.04 - 0.1 * Math.abs(yy));
     const bx = x + Math.cos(a) * dist;
     const bz = z + Math.sin(a) * dist;
-    const by = cy + yy * h * 0.2 + rng.range(-0.03, 0.03) * h;
+    const by = cy + yy * h * 0.19;
     const key = i % 4 === 0 ? 'foliageDark' : 'foliage';
-    const shade = rng.range(0.74, 1.08);
-    const warm = rng.range(0.88, 1.08);
-    B.sphere(key, rad, bx, by, bz, rng.range(0.95, 1.22), rng.range(0.68, 0.9), rng.range(0.95, 1.22), [shade * warm, shade, shade * 0.82], 9, 6, 0.35);
+    const shade = rng.range(0.76, 1.07);
+    const warm = rng.range(0.9, 1.07);
+    B.sphere(key, rad, bx, by, bz, rng.range(0.95, 1.18), rng.range(0.8, 0.95), rng.range(0.95, 1.18), [shade * warm, shade, shade * 0.82], ows, ohs, 0.35);
   }
-  // a few bright sunlit tufts on the upper, east side
-  for (let i = 0; i < 4; i++) {
-    const a = rng.range(-0.9, 0.9);
-    const rad = crownR * rng.range(0.3, 0.42);
-    B.sphere('foliage', rad, x + Math.cos(a) * crownR * rng.range(0.2, 0.55), cy + rng.range(0.25, 0.48) * h, z + Math.sin(a) * crownR * rng.range(0.2, 0.55), 1.05, 0.78, 1.05, [1.05 * rng.range(0.95, 1.08), 1.02, 0.84], 8, 6, 0.35);
+  // brighter sunlit tufts rooted into the upper shell (centres kept inside the crown)
+  const highlights = lod ? 2 : 3;
+  for (let i = 0; i < highlights; i++) {
+    const a = -0.6 + i * 1.4 + rng.range(-0.3, 0.3);
+    const rad = crownR * rng.range(0.34, 0.44);
+    const dist = crownR * rng.range(0.18, 0.34);
+    B.sphere('foliage', rad, x + Math.cos(a) * dist, cy + h * rng.range(0.1, 0.2), z + Math.sin(a) * dist, 1.05, 0.82, 1.05, [1.03 * rng.range(0.96, 1.06), 1.01, 0.84], ows, ohs, 0.35);
   }
   TOWN.nearTrees.push({ x, z, baseY, h });
-}
-function addBareTree(B, x, z, baseY, h, seed) {
-  const rng = makeRng(seed);
-  B.cyl('bark', 0.08, 0.13, h * 0.42, x, baseY + h * 0.21, z, 0, 0, 0, [0.62, 0.54, 0.45], 0.55, 7);
-  for (let i = 0; i < 5; i++) {
-    const a = rng.range(0, TAU), l = h * rng.range(0.25, 0.42);
-    B.rod('bark', V3(x, baseY + h * 0.38, z), V3(x + Math.cos(a) * l * 0.7, baseY + h * 0.38 + l, z + Math.sin(a) * l * 0.7), 0.045, [0.58, 0.5, 0.42], 0.55, 5);
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = rng.range(0, TAU), r = h * rng.range(0.15, 0.23);
-    B.sphere('foliage', r, x + Math.cos(a) * r * 0.8, baseY + h * rng.range(0.62, 0.86), z + Math.sin(a) * r * 0.8, 1, 0.8, 1, [0.85, 0.92, 0.78], 8, 6, 0.35);
-  }
 }
 
 /* ---------------- west frontage: the three sail lofts ---------------- */
@@ -3836,7 +3789,7 @@ function buildEastAndSouthTown(scene, B, rng) {
   addTree(B, 57.2, 79.2, 1.36, 8.7, SEED + 1515, 1.0);
   addTree(B, 86.8, 35.5, 1.3, 9.0, SEED + 1517, 1.02);
   addTree(B, -42.6, 61.8, 1.34, 8.5, SEED + 1519, 1.0);
-  addBareTree(B, -19.6, -87.6, 1.32, 4.6, SEED + 1521);
+  addTree(B, -19.6, -87.6, 1.32, 6.6, SEED + 1521, 0.9, { lod: true });
   // (the quay corner is left open so the view from the low basin onto the pier stays clean)
 }
 
@@ -3868,6 +3821,7 @@ function buildSkyline(B) {
     for (const h of houses) if (Math.abs(x - h.x) < (w + h.w) * 0.5 + 3 && Math.abs(z - h.z) < (d + h.d) * 0.5 + 3) ok = false;
     if (!ok) continue;
     houses.push({ x, z, w, d });
+    TOWN.skylineFootprints.push({ x0: x - w * 0.5 - 2.2, x1: x + w * 0.5 + 2.2, z0: z - d * 0.5 - 2.2, z1: z + d * 0.5 + 2.2 });
     const bY = far(x, z) - 0.4;
     const eave = bY + rng.range(7.2, 12.5), ridge = eave + rng.range(3.2, 5.4);
     const wall = rng.chance(0.56) ? 'brickRed' : 'plaster';
@@ -3890,6 +3844,7 @@ function buildSkyline(B) {
     }
   }
 
+  TOWN.skylineFootprints.push({ x0: -46, x1: -24, z0: 377, z1: 421 });
   // Parish church: square tower, pinnacles, spire and nave
   {
     const cx = -36, cz = 394, bY = far(cx, cz) - 1.2;
@@ -3928,6 +3883,7 @@ function buildSkyline(B) {
     B.cyl('quayStone', r * 0.7, r * 0.72, 0.5, x, top - 2.6, z, 0, 0, 0, [0.8, 0.77, 0.71], 0.3, 14);
     B.cyl('iron', r * 0.58, r * 0.58, 0.25, x, top + 0.85, z, 0, 0, 0, [0.26, 0.27, 0.28], 0.3, 12);
     TOWN.farChimneys.push({ x, y: top + 1.0, z, h: h });
+    TOWN.skylineFootprints.push({ x0: x - 5, x1: x + 5, z0: z - 5, z1: z + 5 });
   }
 
   // Windmill on a low rise
@@ -3940,6 +3896,7 @@ function buildSkyline(B) {
     B.sphere('brass', 0.24, x, bY + 18.95, z, 1, 1.2, 1, [0.9, 0.8, 0.6], 8, 6, 0.35);
     B.box('timber', 0.8, 2.2, 0.2, x - 1.2, bY + 2.0, z - 4.6, 0, [0.5, 0.4, 0.3], 0.35);
     TOWN.windmill = { x, y: bY + 16.1, z: z - 3.1, baseY: bY };
+    TOWN.skylineFootprints.push({ x0: x - 8, x1: x + 8, z0: z - 10, z1: z + 8 });
   }
 
   // Sheerleg shipyard cranes
@@ -3956,6 +3913,7 @@ function buildSkyline(B) {
     B.box('brickRed', 5.2, 4.2, 4.4, x + 5.6, bY + 2.1, z + 3, 0, [0.82, 0.76, 0.7], 0.3);
     B.add('timber', cachedTorus(1.6, 0.26, 6, 18), M4(x + 5.6, bY + 5.5, z + 3, 0, 0.4, 0), [0.44, 0.35, 0.26]);
     B.box('iron', 0.2, 1.6, 0.2, boomTip.x, boomTip.y - 14.2, boomTip.z, 0, [0.34, 0.36, 0.38], 0.3);
+    TOWN.skylineFootprints.push({ x0: ox - 6, x1: ox + 11, z0: 334, z1: 361 });
   }
 
   // White lighthouse on the east headland
@@ -3972,6 +3930,7 @@ function buildSkyline(B) {
     B.cyl('copper', 0.2, 2.1, 2.6, x, bY + 24.7, z, 0, 0, 0, [0.55, 0.68, 0.6], 0.3, 12);
     B.sphere('brass', 0.32, x, bY + 26.25, z, 1, 1.2, 1, [0.9, 0.8, 0.6], 8, 6, 0.3);
     TOWN.lighthouse = { x, y: bY + 22.0, z, baseY: bY };
+    TOWN.skylineFootprints.push({ x0: x - 6, x1: x + 6, z0: z - 6, z1: z + 6 });
   }
 
   // Distant tall ships riding in the roadstead
@@ -3980,71 +3939,215 @@ function buildSkyline(B) {
     { x: 74, z: 262, heading: -0.25, len: 35, mast: 24, seed: 2 },
     { x: 176, z: 286, heading: 0.9, len: 30, mast: 21, seed: 3 }
   ];
+  buildFarTown(B);
+  // extra coastal vessels moored off the busy far-shore wharves
+  TOWN.farShips.push(
+    { x: -252, z: farShoreZ(-252) - 15, heading: -0.35, len: 22, mast: 15, seed: 4 },
+    { x: -112, z: farShoreZ(-112) - 13, heading: 0.2, len: 24, mast: 17, seed: 5 },
+    { x: 12, z: farShoreZ(12) - 14, heading: 0.1, len: 20, mast: 13, seed: 6 },
+    { x: 142, z: farShoreZ(142) - 15, heading: -0.15, len: 25, mast: 17, seed: 7 },
+    { x: 306, z: farShoreZ(306) - 16, heading: 0.3, len: 21, mast: 14, seed: 8 }
+  );
 }
 
 function buildDistantTrees(scene) {
   const rng = makeRng(SEED + 1201);
   const items = [];
-  for (let i = 0; i < 150; i++) {
-    const x = rng.range(-620, -78), z = rng.range(-520, 86);
+  const blockedByBuilding = (x, z, r) => {
+    for (const b of TOWN.allFootprints) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
+    for (const f of TOWN.skylineFootprints) if (x > f.x0 - r && x < f.x1 + r && z > f.z0 - r && z < f.z1 + r) return true;
+    return false;
+  };
+  // broad woodland on the western and eastern hills
+  for (let i = 0; i < 430; i++) {
+    const x = rng.range(-700, -82), z = rng.range(-560, 82);
     const y = westLandH(x, z);
-    if (y < 2.1) continue;
-    items.push({ x, y, z, h: rng.range(8, 17) });
+    if (y < 1.9) continue;
+    items.push({ x, y, z, h: rng.range(9, 18) });
   }
-  for (let i = 0; i < 120; i++) {
-    const x = rng.range(98, 640), z = rng.range(-520, 86);
+  for (let i = 0; i < 340; i++) {
+    const x = rng.range(104, 740), z = rng.range(-560, 82);
     const y = eastLandH(x, z);
-    if (y < 2.1) continue;
-    items.push({ x, y, z, h: rng.range(8, 17) });
+    if (y < 1.9) continue;
+    items.push({ x, y, z, h: rng.range(9, 18) });
   }
-  for (let i = 0; i < 110; i++) {
-    const x = rng.range(-560, 560), z = rng.range(372, 580);
-    const y = farShoreH(x, z);
-    if (z < farShoreZ(x) + 14) continue;
-    items.push({ x, y, z, h: rng.range(7, 16) });
+  // dense belts immediately around the town edge (between the near trees and the hills)
+  for (let i = 0; i < 230; i++) {
+    const x = rng.range(-190, -72), z = rng.range(-112, 96);
+    if (blockedByBuilding(x, z, 2.4)) continue;
+    items.push({ x, y: westLandH(x, z), z, h: rng.range(8, 14) });
+  }
+  for (let i = 0; i < 185; i++) {
+    const x = rng.range(114, 270), z = rng.range(-112, 96);
+    if (blockedByBuilding(x, z, 2.4)) continue;
+    items.push({ x, y: eastLandH(x, z), z, h: rng.range(8, 14) });
+  }
+  for (let i = 0; i < 280; i++) {
+    const x = rng.range(-175, 165), z = rng.range(-185, -110);
+    const y = x < 13 ? westLandH(x, z) : x <= 55 ? southLandH(x, z) : eastLandH(x, z);
+    if (blockedByBuilding(x, z, 2.4)) continue;
+    items.push({ x, y, z, h: rng.range(8, 14) });
+  }
+  // far shore: woods around and behind the skyline town, clear of its buildings
+  for (let i = 0; i < 620; i++) {
+    const x = rng.range(-640, 640), z = rng.range(374, 640);
+    if (z < farShoreZ(x) + 11) continue;
+    const h = rng.range(8, 17);
+    if (blockedByBuilding(x, z, h * 0.24)) continue;
+    items.push({ x, y: farShoreH(x, z), z, h });
+  }
+  // a leafy waterfront fringe along the far landing stages
+  for (let i = 0; i < 120; i++) {
+    const x = rng.range(-390, 390), z = farShoreZ(x) + rng.range(5, 14);
+    if (blockedByBuilding(x, z, 2.5)) continue;
+    items.push({ x, y: farShoreH(x, z), z, h: rng.range(7, 12) });
   }
   const count = items.length;
-  const trunkGeo = new THREE.CylinderGeometry(0.1, 0.16, 1, 6);
+  const trunkGeo = new THREE.CylinderGeometry(0.1, 0.18, 1, 6);
   trunkGeo.translate(0, 0.5, 0);
-  const crownGeo = new THREE.IcosahedronGeometry(1, 1);
+  const crownGeo = new THREE.SphereGeometry(1, 7, 5);
   const trunkMat = MAT.bark.clone(); trunkMat.vertexColors = false; trunkMat.color.set(0x493a2c);
   const crownMat = MAT.foliage.clone(); crownMat.vertexColors = false; crownMat.color.set(0x526b36);
+  const crownMat2 = MAT.foliageDark.clone(); crownMat2.vertexColors = false; crownMat2.color.set(0x4c632f);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
   const crowns = new THREE.InstancedMesh(crownGeo, crownMat, count);
+  const crowns2 = new THREE.InstancedMesh(crownGeo, crownMat2, count);
   trunks.name = 'distantTreeTrunks'; crowns.name = 'distantTreeCrowns';
+  crowns2.name = 'distantTreeLowerCrowns';
   const dummy = new THREE.Object3D(), col = new THREE.Color();
   for (let i = 0; i < count; i++) {
     const it = items[i];
-    dummy.position.set(it.x, it.y, it.z);
+    const a = rng.range(0, TAU);
+    // trunks are sunk 0.3 m into the ground so sloping terrain never opens a gap at the foot
+    dummy.position.set(it.x, it.y - 0.3, it.z);
     dummy.rotation.set(0, rng.range(0, TAU), 0);
-    dummy.scale.set(it.h * 0.035, it.h * 0.42, it.h * 0.035);
+    dummy.scale.set(it.h * 0.034, it.h * 0.5, it.h * 0.034);
     dummy.updateMatrix(); trunks.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(it.x, it.y + it.h * 0.62, it.z);
-    dummy.rotation.set(rng.range(-0.2, 0.2), rng.range(0, TAU), rng.range(-0.2, 0.2));
-    dummy.scale.set(it.h * rng.range(0.23, 0.32), it.h * rng.range(0.26, 0.36), it.h * rng.range(0.23, 0.32));
+    // Two overlapping leaf masses wrap the top of the trunk; no bare crown and no floating leaves.
+    dummy.position.set(it.x, it.y + it.h * 0.63 + rng.range(-0.015, 0.015) * it.h, it.z);
+    dummy.rotation.set(rng.range(-0.1, 0.1), rng.range(0, TAU), rng.range(-0.1, 0.1));
+    dummy.scale.set(it.h * rng.range(0.25, 0.32), it.h * rng.range(0.27, 0.33), it.h * rng.range(0.25, 0.32));
     dummy.updateMatrix(); crowns.setMatrixAt(i, dummy.matrix);
+    const bx = Math.cos(a) * it.h * rng.range(0.1, 0.16), bz = Math.sin(a) * it.h * rng.range(0.1, 0.16);
+    dummy.position.set(it.x + bx, it.y + it.h * rng.range(0.49, 0.55), it.z + bz);
+    dummy.rotation.set(rng.range(-0.15, 0.15), rng.range(0, TAU), rng.range(-0.15, 0.15));
+    dummy.scale.set(it.h * rng.range(0.2, 0.26), it.h * rng.range(0.2, 0.25), it.h * rng.range(0.2, 0.26));
+    dummy.updateMatrix(); crowns2.setMatrixAt(i, dummy.matrix);
     const g = rng.range(0.76, 1.12);
     col.setRGB(g * 0.96, g, g * 0.82);
     crowns.setColorAt(i, col);
+    col.setRGB(g * 0.86, g * 0.94, g * 0.76);
+    crowns2.setColorAt(i, col);
   }
   trunks.instanceMatrix.needsUpdate = true;
   crowns.instanceMatrix.needsUpdate = true;
+  crowns2.instanceMatrix.needsUpdate = true;
   if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+  if (crowns2.instanceColor) crowns2.instanceColor.needsUpdate = true;
   trunks.castShadow = false; trunks.receiveShadow = false;
   crowns.castShadow = false; crowns.receiveShadow = false;
-  trunks.frustumCulled = false; crowns.frustumCulled = false;
-  scene.add(trunks); scene.add(crowns);
-  return { trunks, crowns, count };
+  crowns2.castShadow = false; crowns2.receiveShadow = false;
+  trunks.frustumCulled = false; crowns.frustumCulled = false; crowns2.frustumCulled = false;
+  scene.add(trunks); scene.add(crowns); scene.add(crowns2);
+  return { trunks, crowns, crowns2, count, items };
 }
 
 function buildTown(scene, B) {
   const rng = makeRng(SEED + 1401);
   buildWestTown(scene, B, rng);
   buildEastAndSouthTown(scene, B, rng);
+  buildRiverQuarter(B, rng);
   buildCountryside(B);
+  plantTownEdgeTrees(B);
   buildSkyline(B);
   TOWN.distantTrees = buildDistantTrees(scene);
   return TOWN;
+}
+
+/* ---------------- new groves and tree belts around the town edges ---------------- */
+function plantTownEdgeTrees(B) {
+  const rng = makeRng(SEED + 2411);
+  const terrainAt = (x, z) => {
+    if (x < 13 && z <= 98.8) return westLandH(x, z);
+    if (x > 55 && z <= 98.8) return eastLandH(x, z);
+    if (x >= 13 && x <= 55 && z <= -94) return southLandH(x, z);
+    return -50;
+  };
+  // paved / built places and the basin stay free of new trunks
+  const clearZones = [
+    [-20.5, 14.6, 62.2, 101.0],     // capstan court, flag, cobbles, quay head
+    [7.0, 14.4, -96.0, 63.0],       // west quay apron
+    [54.2, 59.4, -96.0, 101.0],     // east quay apron
+    [-20.4, -7.0, -78.0, 79.0],     // Rope Lane and its pavements
+    [-26.8, 17.2, -96.0, -63.6],    // south square and wall
+    [-48.0, -43.6, -66.0, 78.0],    // rear lane
+    [-12.0, 12.0, -67.0, 67.0]      // the long shed and its eaves
+  ];
+  const pathPts = CAMERA_CURVE && CAMERA_CURVE.sPos ? CAMERA_CURVE.sPos : [];
+  function canPlant(x, z, h, scale) {
+    const baseY = terrainAt(x, z);
+    if (baseY < 0.8) return null;
+    for (const r of clearZones) if (x > r[0] && x < r[1] && z > r[2] && z < r[3]) return null;
+    const cr = h * 0.27 * scale;
+    for (const b of TOWN.allFootprints) {
+      const m = cr * 0.8 + 1.2;
+      if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) return null;
+    }
+    for (const t of TOWN.nearTrees) {
+      if (Math.hypot(x - t.x, z - t.z) < 0.3 * (h + t.h) + 0.5) return null;
+    }
+    // keep the authored camera corridor clear at every altitude it visits
+    for (let i = 0; i < pathPts.length; i += 7) {
+      const p = pathPts[i];
+      if (p.y > baseY + h + 2.6) continue;
+      if (Math.hypot(p.x - x, p.z - z) < cr + 2.6) return null;
+    }
+    return baseY;
+  }
+  let serial = 0;
+  function tryPlant(x, z, h, opts = {}) {
+    const scale = opts.scale || 1;
+    const baseY = canPlant(x, z, h, scale);
+    if (baseY === null) return false;
+    addTree(B, x, z, baseY, h, SEED + 2500 + (serial++ * 17), scale, { lod: opts.lod !== false });
+    return true;
+  }
+  // Grove on the rising ground west of Capstan Court, north of the sail loft.
+  const courtGrove = [
+    [-33.5, 64.5, 9.2], [-29.2, 68.5, 8.4], [-35.0, 78.0, 9.6], [-28.6, 82.8, 8.3],
+    [-31.2, 93.5, 9.0], [-26.2, 61.2, 7.6], [-41.0, 85.0, 9.8], [-38.8, 75.8, 9.0],
+    [-33.5, 97.0, 8.6], [-27.3, 88.0, 8.1], [-40.4, 69.0, 8.8], [-43.2, 91.0, 9.4],
+    [-48.0, 80.5, 9.6], [-46.5, 93.0, 9.2], [-52.5, 88.5, 8.8], [-36.2, 59.8, 8.0]
+  ];
+  courtGrove.forEach(([x, z, h], i) => tryPlant(x, z, h, { scale: 1.04, lod: i > 3 }));
+  // Leafy belt behind the east lofts, filling the skyline above the quay roofs.
+  const eastNorth = [
+    [60.4, 82.0, 8.8], [66.2, 87.2, 9.4], [73.0, 84.0, 8.8], [79.4, 90.0, 9.6],
+    [84.6, 83.5, 9.0], [69.0, 94.0, 8.2], [76.2, 96.0, 8.8], [62.0, 91.0, 8.0],
+    [87.0, 94.0, 8.6], [64.5, 76.2, 8.4], [71.5, 79.0, 8.8], [90.5, 84.0, 9.2]
+  ];
+  eastNorth.forEach(([x, z, h], i) => tryPlant(x, z, h, { scale: 1.02, lod: i > 2 }));
+  // Random but deterministic belts: west fields, southern orchards, eastern slopes.
+  let placed = 0, tries = 0;
+  while (placed < 34 && tries++ < 800) {
+    const x = rng.range(-142, -68), z = rng.range(-106, 96), h = rng.range(8.2, 12.8);
+    if (tryPlant(x, z, h, { scale: rng.range(0.94, 1.06), lod: true })) placed++;
+  }
+  placed = 0; tries = 0;
+  while (placed < 32 && tries++ < 600) {
+    const x = rng.range(-160, -26), z = rng.range(-176, -108), h = rng.range(8.0, 12.0);
+    if (tryPlant(x, z, h, { scale: rng.range(0.93, 1.05), lod: true })) placed++;
+  }
+  placed = 0; tries = 0;
+  while (placed < 34 && tries++ < 700) {
+    const x = rng.range(-22, 152), z = rng.range(-176, -104), h = rng.range(7.8, 12.2);
+    if (tryPlant(x, z, h, { scale: rng.range(0.93, 1.05), lod: true })) placed++;
+  }
+  placed = 0; tries = 0;
+  while (placed < 28 && tries++ < 700) {
+    const x = rng.range(112, 220), z = rng.range(-106, 96), h = rng.range(8.0, 12.8);
+    if (tryPlant(x, z, h, { scale: rng.range(0.94, 1.06), lod: true })) placed++;
+  }
 }
 
 /* ---------------- fields, hedgerows and a farmstead west of the lofts ---------------- */
@@ -4139,6 +4242,176 @@ function buildCountryside(B) {
     const y = westLandH(x, z);
     B.sphere('quayStone', rng.range(0.28, 0.42), x, y + 0.18, z, 1.25, 0.8, 1.0, [0.84, 0.82, 0.76], 7, 5, 0.5);
   }
+}
+
+
+/* ══════════ 48_river_quarter.js ══════════ */
+/* ============================================================
+   The Ropemaker's Mile — the busy river quarter:
+   extra town houses behind the quays and a dense far-shore town.
+   ============================================================ */
+function buildRiverQuarter(B, rng) {
+  let serial = 0;
+  const landAt = (x, z) => {
+    if (x < 13) return westLandH(x, z);
+    if (x > 55) return eastLandH(x, z);
+    if (z <= -94) return southLandH(x, z);
+    return GROUND_Y;
+  };
+  const lowLand = (x0, x1, z0, z1) => {
+    let y = 1e9;
+    for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) {
+      y = Math.min(y, landAt(lerp(x0, x1, i / 2), lerp(z0, z1, j / 2)));
+    }
+    return y;
+  };
+  function riverHouse(o) {
+    const sink = 0.55;
+    const ground = lowLand(o.x0, o.x1, o.z0, o.z1) - 0.05;
+    const baseY = ground - sink;
+    const eave = ground + o.wallH;
+    const ridge = eave + o.roofH;
+    const roofTint = o.roof === 'slate' ? [0.86, 0.93, 1.02] : [0.98, 0.9, 0.81];
+    const wallTint = o.wall === 'brickRed' ? [0.95, 0.9, 0.85] : [0.97, 0.94, 0.88];
+    const info = addBuilding(B, {
+      x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1, wall: o.wall, roof: o.roof, ridgeAxis: o.axis || 'z',
+      eave, ridge, baseY, keepBase: 1.7, plinth: 0.62, wallTint, roofTint, strings: o.strings || null
+    });
+    const cx = (o.x0 + o.x1) * 0.5, cz = (o.z0 + o.z1) * 0.5, w = o.x1 - o.x0, d = o.z1 - o.z0;
+    addChimney(B, cx + (o.chimDx || 0) * w, cz + (o.chimDz !== undefined ? o.chimDz : (o.axis === 'x' ? -0.06 : 0.24)) * d,
+      ridge - 1.45, ridge + 1.7, 0.82, 0.96, 2);
+    const faces = o.faces || ['w'];
+    const floors = Math.max(1, Math.floor((o.wallH - 2.5) / 2.72));
+    for (const face of faces) {
+      let axis, coord, sign, u0, u1;
+      if (face === 'w') { axis = 'z'; coord = o.x0; sign = -1; u0 = o.z0; u1 = o.z1; }
+      else if (face === 'e') { axis = 'z'; coord = o.x1; sign = 1; u0 = o.z0; u1 = o.z1; }
+      else if (face === 's') { axis = 'x'; coord = o.z0; sign = -1; u0 = o.x0; u1 = o.x1; }
+      else { axis = 'x'; coord = o.z1; sign = 1; u0 = o.x0; u1 = o.x1; }
+      const len = u1 - u0;
+      const cols = Math.max(2, Math.floor((len - 2.0) / 2.7));
+      const isFront = face === faces[0];
+      const doorU = isFront ? (u0 + len * (o.doorAt !== undefined ? o.doorAt : 0.24)) : null;
+      for (let f = 0; f < floors; f++) {
+        const y = ground + 3.05 + f * 2.72;
+        if (y > eave - 1.25) break;
+        for (let c = 0; c < cols; c++) {
+          const u = u0 + len * (c + 0.5) / cols;
+          if (f === 0 && doorU !== null && Math.abs(u - doorU) < 1.15) continue;
+          addWindow(B, axis, coord, sign, u, y, 1.02, 1.42, { cols: 2, rows: 2, lit: rng.chance(0.18) });
+        }
+      }
+      if (doorU !== null) addDoor(B, axis, coord, sign, doorU, ground - 0.02, 1.2, 2.36, { tint: rng.pick([[0.38, 0.46, 0.4], [0.36, 0.27, 0.2], [0.32, 0.4, 0.45]]) });
+    }
+    TOWN.buildings.push({ name: o.name || ('riverHouse' + (serial++)), ...info });
+    return info;
+  }
+
+  // --- West: second row of gabled houses stepping up the rising ground ---
+  riverHouse({ name: 'westBackSouth1', x0: -97, x1: -77, z0: -89, z1: -69, wall: 'brickRed', roof: 'pantile', wallH: 8.8, roofH: 3.4, axis: 'z', faces: ['e'], strings: [5.9] });
+  riverHouse({ name: 'westBackSouth2', x0: -99, x1: -78, z0: -64, z1: -44, wall: 'plaster', roof: 'slate', wallH: 9.2, roofH: 3.6, axis: 'z', faces: ['e'], strings: [6.3] });
+  riverHouse({ name: 'westBackMid1', x0: -97, x1: -77, z0: -39, z1: -20, wall: 'brickRed', roof: 'slate', wallH: 8.6, roofH: 3.4, axis: 'z', faces: ['e'] });
+  riverHouse({ name: 'westBackMid2', x0: -98, x1: -78, z0: -15, z1: 5, wall: 'plaster', roof: 'pantile', wallH: 8.2, roofH: 3.2, axis: 'x', faces: ['e'] });
+  riverHouse({ name: 'westHill1', x0: -126, x1: -106, z0: -84, z1: -64, wall: 'plaster', roof: 'pantile', wallH: 8.0, roofH: 3.2, axis: 'x', faces: ['e'] });
+  riverHouse({ name: 'westHill2', x0: -127, x1: -107, z0: -42, z1: -22, wall: 'brickRed', roof: 'slate', wallH: 8.4, roofH: 3.3, axis: 'z', faces: ['e'] });
+  // --- South-west and south-east terraces framing the open orchard green ---
+  riverHouse({ name: 'southWestTerrace1', x0: -84, x1: -69, z0: -132, z1: -110, wall: 'brickRed', roof: 'pantile', wallH: 8.4, roofH: 3.3, axis: 'z', faces: ['n'] });
+  riverHouse({ name: 'southWestTerrace2', x0: -65, x1: -48, z0: -130, z1: -109, wall: 'plaster', roof: 'slate', wallH: 9.0, roofH: 3.5, axis: 'z', faces: ['n', 'e'] });
+  riverHouse({ name: 'southEastTerrace1', x0: 47, x1: 64, z0: -133, z1: -111, wall: 'brickRed', roof: 'pantile', wallH: 8.3, roofH: 3.3, axis: 'z', faces: ['n'] });
+  riverHouse({ name: 'southEastTerrace2', x0: 67, x1: 84, z0: -131, z1: -109, wall: 'plaster', roof: 'slate', wallH: 8.8, roofH: 3.4, axis: 'z', faces: ['n', 'w'] });
+  riverHouse({ name: 'southEastTerrace3', x0: 87, x1: 105, z0: -134, z1: -112, wall: 'brickRed', roof: 'pantile', wallH: 9.0, roofH: 3.4, axis: 'x', faces: ['n'] });
+  // --- East quay north: new waterfront houses fill the last gap by the quay ---
+  riverHouse({ name: 'eastQuayNorth1', x0: 58.8, x1: 80, z0: 76, z1: 86.5, wall: 'plaster', roof: 'pantile', wallH: 9.7, roofH: 3.6, axis: 'z', faces: ['w'], strings: [6.2] });
+  riverHouse({ name: 'eastQuayNorth2', x0: 58.8, x1: 78, z0: 88.2, z1: 97.8, wall: 'brickRed', roof: 'slate', wallH: 8.1, roofH: 3.3, axis: 'z', faces: ['w'] });
+  riverHouse({ name: 'eastQuayNorthBack', x0: 86, x1: 110, z0: 76, z1: 96, wall: 'brickRed', roof: 'pantile', wallH: 9.2, roofH: 3.5, axis: 'x', faces: ['w'], strings: [6.1] });
+  // --- East back rows: lanes and alleys thicken into a real quarter ---
+  riverHouse({ name: 'eastBack1', x0: 88, x1: 109, z0: -27.5, z1: -10, wall: 'plaster', roof: 'pantile', wallH: 8.4, roofH: 3.2, axis: 'z', faces: ['w'] });
+  riverHouse({ name: 'eastBack2', x0: 89, x1: 110, z0: -5.5, z1: 9, wall: 'brickRed', roof: 'slate', wallH: 8.8, roofH: 3.3, axis: 'x', faces: ['w'] });
+  riverHouse({ name: 'eastBack3', x0: 114, x1: 134, z0: -34, z1: -15, wall: 'brickRed', roof: 'pantile', wallH: 8.8, roofH: 3.3, axis: 'z', faces: ['w'] });
+  riverHouse({ name: 'eastBack4', x0: 116, x1: 137, z0: 8, z1: 28, wall: 'plaster', roof: 'slate', wallH: 9.0, roofH: 3.4, axis: 'z', faces: ['w'] });
+  riverHouse({ name: 'eastBack5', x0: 115, x1: 136, z0: 70, z1: 90, wall: 'brickRed', roof: 'slate', wallH: 8.6, roofH: 3.3, axis: 'x', faces: ['w'] });
+  riverHouse({ name: 'eastBack6', x0: 140, x1: 161, z0: -58, z1: -38, wall: 'plaster', roof: 'pantile', wallH: 8.4, roofH: 3.2, axis: 'z', faces: ['w'] });
+  riverHouse({ name: 'eastBack7', x0: 141, x1: 162, z0: -6, z1: 15, wall: 'brickRed', roof: 'slate', wallH: 9.0, roofH: 3.4, axis: 'z', faces: ['w'] });
+  riverHouse({ name: 'eastBack8', x0: 140, x1: 160, z0: 32, z1: 52, wall: 'plaster', roof: 'pantile', wallH: 8.6, roofH: 3.2, axis: 'x', faces: ['w'] });
+  riverHouse({ name: 'eastBack9', x0: 88, x1: 108, z0: -90, z1: -70, wall: 'plaster', roof: 'pantile', wallH: 8.2, roofH: 3.2, axis: 'z', faces: ['w'] });
+}
+
+/* ---------------- dense waterfront town on the far shore ---------------- */
+function buildFarTown(B) {
+  const rng = makeRng(SEED + 3307);
+  function hitsFootprint(x0, x1, z0, z1, m = 1.0) {
+    for (const f of TOWN.skylineFootprints) {
+      if (x1 > f.x0 - m && x0 < f.x1 + m && z1 > f.z0 - m && z0 < f.z1 + m) return true;
+    }
+    return false;
+  }
+  const depths = [9.5, 25.0, 41.0, 59.0, 79.0, 101.0];
+  let added = 0;
+  for (let ri = 0; ri < depths.length; ri++) {
+    let x = -372 + rng.range(0, 9);
+    while (x < 372) {
+      const w = rng.range(8.4, 15.5) * (ri === 0 ? 1.0 : rng.range(0.92, 1.1));
+      const d = rng.range(9.4, 14.5);
+      const x0 = x, x1 = x + w, xc = (x0 + x1) * 0.5;
+      x = x1 + rng.range(0.9, 2.4);
+      if (x1 > 378) break;
+      const shore = farShoreZ(xc);
+      const z0 = shore + depths[ri] + rng.range(-1.4, 1.8), z1 = z0 + d;
+      if (z1 > 640 || z0 < shore + 5.2) continue;
+      if (hitsFootprint(x0, x1, z0, z1, 1.1)) continue;
+      const wall = rng.chance(0.58) ? 'brickRed' : 'plaster';
+      const roof = rng.chance(0.52) ? 'pantile' : 'slate';
+      const wallH = rng.range(6.6, 12.6) * (ri === 0 ? 1.02 : 0.96);
+      const roofH = rng.range(2.9, 5.0);
+      const ground = farShoreH(xc, (z0 + z1) * 0.5) - 0.3;
+      const baseY = ground - 0.75;
+      const eave = ground + wallH, ridge = eave + roofH;
+      const axis = rng.chance(0.68) ? 'z' : 'x';
+      addBuilding(B, {
+        x0, x1, z0, z1, wall, roof, ridgeAxis: axis, eave, ridge, baseY, keepBase: 2.0, plinth: 0.55, overhang: 0.35,
+        wallTint: wall === 'brickRed' ? [rng.range(0.86, 0.98), rng.range(0.82, 0.93), rng.range(0.77, 0.88)] : [rng.range(0.9, 1.0), rng.range(0.87, 0.96), rng.range(0.8, 0.9)],
+        roofTint: roof === 'slate' ? [0.84, 0.91, 0.99] : [0.97, 0.89, 0.8]
+      });
+      // simple deep-set window panes across the river-facing elevation (cheap, batched)
+      const floors = Math.max(1, Math.floor((wallH - 2.2) / 2.85));
+      const cols = Math.max(2, Math.floor((w - 1.6) / 2.65));
+      for (let f = 0; f < floors; f++) {
+        const y = ground + 3.05 + f * 2.6;
+        if (y > eave - 1.15) break;
+        for (let c = 0; c < cols; c++) {
+          if (rng.chance(0.13)) continue;
+          const wx = x0 + (c + 0.5) / cols * w;
+          B.box(rng.chance(0.16) ? 'glassLit' : 'glass', 0.94, 1.32, 0.12, wx, y, z0 - 0.055, 0, [0.7, 0.8, 0.9], 0.4);
+        }
+      }
+      if (ri === 0) {
+        B.box('timber', 1.32, 2.35, 0.14, x0 + w * rng.range(0.22, 0.78), ground + 1.175, z0 - 0.08, 0, [0.36, 0.28, 0.2], 0.5);
+      }
+      if (rng.chance(0.7)) {
+        addChimney(B, xc + rng.range(-0.25, 0.25) * w, (z0 + z1) * 0.5 + (axis === 'z' ? rng.range(-0.2, 0.2) * d : 0), ridge - 1.3, ridge + rng.range(1.3, 2.2), 0.78, 0.92, 2);
+      }
+      TOWN.skylineFootprints.push({ x0: x0 - 0.5, x1: x1 + 0.5, z0: z0 - 0.5, z1: z1 + 0.5 });
+      added++;
+    }
+  }
+  TOWN.farTownCount = added;
+
+  // Distant but readable figures strolling along the far-shore waterfront.
+  const coats = ['woolRust', 'woolBlue', 'woolCream', 'linen', 'leather'];
+  let pcount = 0;
+  for (let i = 0; i < 46; i++) {
+    const x = -345 + i * 15.2 + rng.range(-4.0, 4.0);
+    const z = farShoreZ(x) + rng.range(3.6, 7.0);
+    if (hitsFootprint(x - 0.4, x + 0.4, z - 0.4, z + 0.4, 0.15)) continue;
+    const gy = farShoreH(x, z);
+    const hh = rng.range(1.5, 1.82);
+    const tint = rng.chance(0.3) ? [0.95, 0.84, 0.78] : [0.9, 0.92, 0.86];
+    B.cyl(coats[i % coats.length], 0.21, 0.3, hh * 0.72, x, gy + hh * 0.36, z, 0, 0, 0, tint, 0.6, 7);
+    B.sphere('skin', 0.14, x, gy + hh * 0.82, z, 0.95, 1.05, 0.95, [0.96, 0.92, 0.88], 7, 5, 0.5);
+    if (i % 3 === 0) B.cyl(i % 2 ? 'leatherDark' : 'woolCream', 0.16, 0.18, 0.13, x, gy + hh * 0.92, z, 0, 0, 0, [0.9, 0.88, 0.82], 0.6, 7);
+    pcount++;
+  }
+  TOWN.farPeopleCount = pcount;
 }
 
 
@@ -5458,6 +5731,266 @@ function updatePeople(people, t) {
 }
 
 
+/* ══════════ 56_townsfolk.js ══════════ */
+/* ============================================================
+   The Ropemaker's Mile — townsfolk beyond the two ropemakers:
+   quay porters, fishwives, strollers and idlers that give the
+   quays, Capstan Court, Rope Lane and the south square a pulse.
+   ============================================================ */
+const TOWN_PATHS = {
+  // west quay promenade between the arcade and the bollards
+  quay: makeRoundedRectPath(10.2, -1.0, 1.15, 32.0, 0.85),
+  // two lanes on Rope Lane, outside the shed
+  lane: makeRoundedRectPath(-12.0, 5.0, 1.5, 25.0, 1.05),
+  // a lazy two-lap circuit around the two court capstans
+  court: makeRoundedRectPath(-0.65, 82.6, 2.25, 9.2, 1.25),
+  // a slow promenade around the open south square
+  square: makeRoundedRectPath(-3.0, -80.8, 11.0, 8.8, 2.2)
+};
+const EXTRA_PEOPLE = [
+  { id: 'tomas', name: 'Tomas', kind: 'man', path: 'quay', laps: 1, dir: 1, u0: 0.03, groundY: 1.38, height: 1.77,
+    coat: 'woolRust', waistcoat: 'leather', apronKey: 'leather', hatStyle: 'cap', hatKey: 'leatherDark', pantsKey: 'leather',
+    hairKey: 'leatherDark', skinKey: 'skinWeathered', gear: 'sack', strideCycles: 95, gaitAmp: 0.48, walkPhase: 0.4, beard: true },
+  { id: 'ingrid', name: 'Ingrid', kind: 'woman', path: 'quay', laps: 1, dir: 1, u0: 0.53, groundY: 1.38, height: 1.63,
+    coat: 'woolBlue', apron: 'linen', shawl: 'woolCream', hatStyle: 'kerchief', hatKey: 'woolCream', legKey: 'linen',
+    hairKey: 'leatherDark', skinKey: 'skin', gear: 'basket', strideCycles: 95, gaitAmp: 0.44, walkPhase: 1.8 },
+  { id: 'henrik', name: 'Henrik', kind: 'man', path: 'lane', laps: 1, dir: 1, u0: 0.04, groundY: 1.35, height: 1.79,
+    coat: 'woolCream', waistcoat: 'woolBlue', hatStyle: 'cap', hatKey: 'leatherDark', pantsKey: 'woolBlue',
+    hairKey: 'leatherDark', skinKey: 'skinWeathered', gear: 'rope', strideCycles: 76, gaitAmp: 0.52, walkPhase: 0.2 },
+  { id: 'greta', name: 'Greta', kind: 'woman', path: 'lane', laps: 1, dir: 1, u0: 0.54, groundY: 1.35, height: 1.62,
+    coat: 'woolRust', apron: 'linen', shawl: 'woolCream', hatStyle: 'bonnet', hatKey: 'woolCream', legKey: 'linen',
+    hairKey: 'leatherDark', skinKey: 'skin', gear: 'basket', strideCycles: 76, gaitAmp: 0.44, walkPhase: 2.4 },
+  { id: 'piet', name: 'Piet', kind: 'man', path: 'court', laps: 2, dir: 1, u0: 0.06, groundY: 1.40, height: 1.75,
+    coat: 'woolCream', waistcoat: 'leather', apronKey: 'leather', hatStyle: 'cap', hatKey: 'woolBlue', pantsKey: 'leather',
+    hairKey: 'leatherDark', skinKey: 'skin', gear: 'none', strideCycles: 64, gaitAmp: 0.46, walkPhase: 0.8, beard: true },
+  { id: 'ilse', name: 'Ilse', kind: 'woman', path: 'court', laps: 2, dir: 1, u0: 0.56, groundY: 1.40, height: 1.61,
+    coat: 'woolBlue', apron: 'linen', shawl: 'woolCream', hatStyle: 'kerchief', hatKey: 'woolCream', legKey: 'linen',
+    hairKey: 'leatherDark', skinKey: 'skin', gear: 'basket', strideCycles: 64, gaitAmp: 0.42, walkPhase: 2.0 },
+  { id: 'johann', name: 'Johann', kind: 'man', path: 'square', laps: 1, dir: 1, u0: 0.02, groundY: 1.31, height: 1.78,
+    coat: 'woolBlue', waistcoat: 'woolCream', hatStyle: 'tricorn', hatKey: 'leatherDark', pantsKey: 'leather',
+    hairKey: 'linen', hairTint: [0.62, 0.52, 0.38], skinKey: 'skinWeathered', gear: 'stick', strideCycles: 54, gaitAmp: 0.45, walkPhase: 0.5 },
+  { id: 'maike', name: 'Maike', kind: 'woman', path: 'square', laps: 1, dir: 1, u0: 0.52, groundY: 1.31, height: 1.64,
+    coat: 'woolRust', apron: 'linen', shawl: 'woolBlue', hatStyle: 'bonnet', hatKey: 'woolCream', legKey: 'linen',
+    hairKey: 'leatherDark', skinKey: 'skin', gear: 'none', strideCycles: 54, gaitAmp: 0.43, walkPhase: 2.1 }
+];
+function extraPersonPose(i, t, out = {}) {
+  const cfg = EXTRA_PEOPLE[i], path = TOWN_PATHS[cfg.path];
+  const u = mod(cfg.u0 + cfg.dir * cfg.laps * t / LOOP, 1);
+  path.at(u, out);
+  if (cfg.dir < 0) { out.tx = -out.tx; out.tz = -out.tz; }
+  out.heading = Math.atan2(out.tx, out.tz);
+  out.phase = TAU * cfg.strideCycles * t / LOOP + cfg.walkPhase;
+  out.u = u;
+  return out;
+}
+function buildTownBody(cfg, withLegs) {
+  const plain = [0.97, 0.94, 0.89];
+  const group = new THREE.Group();
+  addRig(group, (T) => {
+    const coat = cfg.coat, apron = cfg.apron || 'linen', shawl = cfg.shawl;
+    if (cfg.kind === 'woman') {
+      T.cyl(coat, 0.185, 0.315, 0.76, 0, 0.67, 0, 0, 0, 0, plain, 0.72, 14);
+      T.cyl(coat, 0.322, 0.33, 0.055, 0, 0.295, 0, 0, 0, 0, [0.72, 0.68, 0.64], 0.75, 16);
+      T.cyl(coat, 0.205, 0.18, 0.46, 0, 1.235, 0, 0, 0, 0, plain, 0.7, 12);
+      T.sphere(coat, 1, 0, 1.455, 0, 0.26, 0.105, 0.16, plain, 12, 7, 0.68);
+      T.box(apron, 0.27, 0.57, 0.035, 0, 1.02, 0.181, 0, [0.96, 0.93, 0.86], 0.7);
+      T.box(apron, 0.155, 0.12, 0.025, -0.035, 0.99, 0.204, 0, [0.88, 0.84, 0.77], 0.7);
+      for (const sx of [-1, 1]) {
+        T.beam(apron, V3(sx * 0.115, 1.28, 0.175), V3(sx * 0.12, 1.455, 0.11), 0.035, 0.02, [0.93, 0.9, 0.84], 0.65);
+        T.cyl('leatherDark', 0.057, 0.064, 0.34, sx * 0.105, 0.22, 0.012, 0, 0, 0, [0.82, 0.78, 0.7], 0.7, 9);
+        T.cyl('leatherDark', 0.06, 0.066, 0.15, sx * 0.105, 0.14, 0.008, 0, 0, 0, [0.7, 0.65, 0.58], 0.7, 9);
+        T.box('leatherDark', 0.108, 0.075, 0.245, sx * 0.105, 0.038, 0.06, 0, [0.8, 0.77, 0.72], 0.65);
+      }
+      if (shawl) {
+        T.sphere(shawl, 1, 0, 1.47, 0.005, 0.28, 0.115, 0.185, [0.95, 0.92, 0.86], 12, 7, 0.68);
+        T.beam(shawl, V3(-0.13, 1.48, 0.14), V3(-0.02, 1.15, 0.195), 0.07, 0.025, [0.92, 0.89, 0.83], 0.68);
+        T.beam(shawl, V3(0.13, 1.48, 0.14), V3(0.04, 1.2, 0.195), 0.062, 0.025, [0.92, 0.89, 0.83], 0.68);
+      }
+    } else {
+      T.cyl(cfg.pantsKey || 'woolBlue', 0.19, 0.172, 0.16, 0, 0.97, 0, 0, 0, 0, [0.86, 0.82, 0.76], 0.75, 12);
+      T.cyl(coat, 0.202, 0.184, 0.48, 0, 1.235, 0, 0, 0, 0, plain, 0.7, 12);
+      T.sphere(coat, 1, 0, 1.46, 0, 0.26, 0.10, 0.16, plain, 12, 7, 0.68);
+      T.box(cfg.waistcoat || 'leather', 0.205, 0.35, 0.035, 0, 1.24, 0.173, 0, [0.94, 0.9, 0.84], 0.66);
+      T.cyl('leather', 0.18, 0.18, 0.06, 0, 1.0, 0, 0, 0, 0, [0.78, 0.7, 0.6], 0.62, 12);
+      if (cfg.apronKey) T.box(cfg.apronKey, 0.25, 0.53, 0.03, 0, 0.955, 0.181, 0, [0.94, 0.9, 0.84], 0.7);
+      if (withLegs) {
+        for (const sx of [-1, 1]) {
+          T.cyl(cfg.pantsKey || 'woolBlue', 0.092, 0.076, 0.47, sx * 0.102, 0.68, 0, 0, 0, 0, [0.88, 0.84, 0.78], 0.75, 10);
+          T.cyl('leatherDark', 0.064, 0.07, 0.32, sx * 0.102, 0.28, 0.01, 0, 0, 0, [0.86, 0.82, 0.76], 0.7, 10);
+          T.sphere('leatherDark', 0.066, sx * 0.102, 0.085, 0.055, 0.84, 0.7, 1.9, [0.84, 0.8, 0.75], 10, 6, 0.65);
+          T.box('leatherDark', 0.118, 0.028, 0.28, sx * 0.102, 0.036, 0.06, 0, [0.9, 0.9, 0.9], 0.5);
+        }
+      }
+    }
+    // neck, head, face
+    T.cyl(coat, 0.086, 0.102, 0.07, 0, 1.49, 0, 0, 0, 0, [0.82, 0.78, 0.74], 0.7, 10);
+    T.cyl('skin', 0.056, 0.064, 0.12, 0, 1.535, 0, 0, 0, 0, [0.97, 0.93, 0.88], 0.6, 10);
+    T.sphere('skin', 0.104, 0, 1.65, 0.012, 0.88, 1.06, 0.94, [0.98, 0.94, 0.9], 14, 10, 0.6);
+    T.sphere('skin', 0.028, 0, 1.64, 0.108, 0.75, 1.1, 0.95, [0.98, 0.94, 0.9], 8, 6, 0.6);
+    for (const sx of [-1, 1]) {
+      T.sphere('skin', 0.027, sx * 0.097, 1.648, 0, 0.5, 1.0, 0.75, [0.94, 0.9, 0.86], 7, 5, 0.6);
+      T.sphere('leatherDark', 0.0115, sx * 0.035, 1.676, 0.099, 1, 1, 0.7, [0.28, 0.24, 0.2], 6, 4, 0.5);
+      T.sphere(cfg.hairKey || 'leatherDark', 0.016, sx * 0.036, 1.699, 0.098, 1.5, 0.5, 0.6, [0.64, 0.6, 0.55], 6, 4, 0.5);
+    }
+    if (cfg.beard) T.sphere('leatherDark', 0.055, 0, 1.588, 0.062, 1.1, 0.8, 0.6, [0.82, 0.78, 0.72], 8, 6, 0.6);
+    T.sphere(cfg.hairKey || 'leatherDark', 0.106, 0, 1.674, -0.015, 0.95, 1.0, 0.93, cfg.hairTint || [0.84, 0.8, 0.76], 12, 7, 0.6);
+    // hats / bonnets / caps
+    const hk = cfg.hatKey || 'leatherDark';
+    if (cfg.hatStyle === 'cap' || cfg.hatStyle === 'flatcap') {
+      T.sphere(hk, 0.112, 0, 1.727, 0.0, 1.0, 0.62, 1.0, [0.95, 0.92, 0.86], 12, 7, 0.6);
+      T.cyl(hk, 0.111, 0.118, 0.062, 0, 1.698, 0.0, 0, 0, 0, [0.86, 0.84, 0.78], 0.6, 14);
+      if (cfg.hatStyle === 'flatcap') T.box(hk, 0.21, 0.028, 0.16, 0, 1.722, 0.12, 0, [0.9, 0.86, 0.8], 0.6, 0, -0.12);
+    } else if (cfg.hatStyle === 'straw') {
+      T.cyl(hk, 0.265, 0.28, 0.026, 0, 1.705, 0, 0, 0, 0, [0.96, 0.92, 0.82], 0.7, 18);
+      T.cyl(hk, 0.115, 0.135, 0.11, 0, 1.765, 0, 0, 0, 0, [0.96, 0.92, 0.82], 0.7, 12);
+      T.cyl('leatherDark', 0.13, 0.137, 0.03, 0, 1.722, 0, 0, 0, 0, [0.72, 0.64, 0.55], 0.6, 12);
+    } else if (cfg.hatStyle === 'tricorn') {
+      T.sphere(hk, 0.132, 0, 1.733, -0.01, 1.14, 0.42, 1.06, [0.95, 0.92, 0.86], 12, 6, 0.55);
+      T.box(hk, 0.34, 0.032, 0.12, 0, 1.715, -0.055, 0.26, [0.9, 0.86, 0.8], 0.55);
+      T.box(hk, 0.34, 0.032, 0.12, 0, 1.715, -0.055, 0.26, [0.9, 0.86, 0.8], 0.55, 0, 0, 0);
+    } else {
+      T.sphere(hk, 0.12, 0, 1.729, -0.012, 1.03, 0.6, 1.04, [0.97, 0.95, 0.9], 12, 7, 0.65);
+      T.cyl(hk, 0.118, 0.123, 0.048, 0, 1.70, -0.012, 0, 0, 0, [0.9, 0.88, 0.82], 0.65, 14);
+      T.cyl(hk, 0.065, 0.085, 0.2, 0.03, 1.64, -0.105, 0.42, 0, -0.25, [0.94, 0.92, 0.86], 0.65, 8);
+    }
+    // arms (posed as part of the body: one carrying, one counterbalancing)
+    const arm = (sx, elbow, hand, sleeveKey) => {
+      const sh = V3(sx * 0.245, 1.40, 0);
+      T.sphere(sleeveKey, 0.09, sh.x, sh.y, 0, 0.85, 0.9, 0.95, [0.96, 0.93, 0.88], 10, 7, 0.6);
+      T.rod(sleeveKey, sh, elbow, 0.066, [0.95, 0.92, 0.87], 0.68, 8);
+      T.rod(sleeveKey, elbow, hand, 0.052, [0.93, 0.9, 0.85], 0.68, 8);
+      T.sphere(cfg.skinKey || 'skin', 0.049, hand.x, hand.y - 0.015, hand.z + 0.01, 0.82, 1.15, 0.92, [0.97, 0.93, 0.88], 9, 6, 0.6);
+    };
+    const gear = cfg.gear || 'none';
+    if (gear === 'basket') {
+      arm(-1, V3(-0.275, 1.15, 0.045), V3(-0.295, 0.975, 0.155), coat);
+      arm(1, V3(0.275, 1.15, 0.02), V3(0.27, 0.94, 0.09), coat);
+      const bx = -0.30, by = 0.805, bz = 0.17;
+      T.cyl('wicker', 0.16, 0.128, 0.275, bx, by, bz, 0, 0, 0, [0.94, 0.88, 0.76], 0.8, 14);
+      T.add('wicker', cachedTorus(0.162, 0.022, 6, 20), M4(bx, by + 0.135, bz, Math.PI / 2, 0, 0), [0.85, 0.78, 0.64]);
+      T.add('wicker', cachedTorus(0.14, 0.02, 6, 20), M4(bx, by - 0.11, bz, Math.PI / 2, 0, 0), [0.8, 0.74, 0.6]);
+      T.add('wicker', cachedTorus(0.15, 0.017, 6, 18), M4(bx, by + 0.17, bz + 0.035, 0, 0, 0), [0.8, 0.74, 0.6]);
+      for (let k = 0; k < 4; k++) {
+        const a = k * 1.3 + 0.4;
+        T.rod('hemp', V3(bx + Math.cos(a) * 0.06, by + 0.115, bz + Math.sin(a) * 0.05), V3(bx + Math.cos(a) * 0.125, by + 0.25 + k * 0.01, bz + Math.sin(a) * 0.09), 0.027, [0.96, 0.88, 0.7], 0.8, 6);
+      }
+      T.add('hemp', cachedTorus(0.088, 0.032, 6, 18), M4(bx, by + 0.14, bz + 0.01, Math.PI / 2, 0, 0.3), [0.92, 0.84, 0.67]);
+    } else if (gear === 'sack') {
+      arm(-1, V3(-0.278, 1.16, 0.02), V3(-0.265, 0.945, 0.09), coat);
+      arm(1, V3(0.34, 1.21, 0.045), V3(0.1, 1.43, 0.115), coat);
+      T.sphere('linen', 0.205, 0.175, 1.525, -0.06, 1.0, 1.1, 0.9, [0.86, 0.8, 0.64], 12, 8, 0.6);
+      T.sphere('linen', 0.075, 0.085, 1.73, -0.055, 0.9, 0.8, 0.85, [0.82, 0.76, 0.6], 9, 6, 0.55);
+      T.add('hemp', cachedTorus(0.073, 0.02, 5, 14), M4(0.095, 1.688, -0.055, Math.PI / 2, 0, 0), [0.78, 0.7, 0.54]);
+      T.box('leather', 0.15, 0.105, 0.02, 0.205, 1.515, 0.135, 0.25, [0.72, 0.66, 0.56], 0.7);
+    } else if (gear === 'rope') {
+      arm(-1, V3(-0.275, 1.16, 0.03), V3(-0.27, 0.95, 0.095), coat);
+      arm(1, V3(0.325, 1.17, 0.07), V3(0.21, 1.02, 0.2), coat);
+      for (let k = 0; k < 3; k++) T.add('hemp', cachedTorus(0.16 - k * 0.006, 0.038, 7, 20), M4(0.2, 0.96 - k * 0.05, 0.225 + k * 0.015, Math.PI / 2 - 0.25, 0.15 * k, 0.25), [0.96, 0.9, 0.78]);
+    } else if (gear === 'stick') {
+      arm(-1, V3(-0.275, 1.15, 0.02), V3(-0.265, 0.94, 0.085), coat);
+      arm(1, V3(0.295, 1.16, 0.06), V3(0.30, 0.99, 0.15), coat);
+      T.rod('leatherDark', V3(0.305, 1.02, 0.155), V3(0.36, 0.03, 0.28), 0.026, [0.58, 0.48, 0.36], 0.6, 7);
+      T.sphere('leatherDark', 0.04, 0.305, 1.055, 0.15, 1, 1.2, 1, [0.62, 0.52, 0.4], 8, 6, 0.5);
+    } else {
+      const swing = cfg.kind === 'woman' ? 0 : 1;
+      arm(-1, V3(-0.275, 1.15, 0.025), V3(-0.265 + 0.02 * swing, 0.945, 0.09 + 0.025 * swing), coat);
+      arm(1, V3(0.278, 1.15, 0.035), V3(0.27 - 0.015 * swing, 0.945, 0.10 + 0.035 * swing), coat);
+    }
+  });
+  return group;
+}
+function buildTownLeg(cfg, sx) {
+  const group = new THREE.Group();
+  addRig(group, (L) => {
+    const key = cfg.pantsKey || 'woolBlue';
+    L.cyl(key, 0.092, 0.076, 0.45, 0, -0.225, 0, 0, 0, 0, [0.9, 0.86, 0.8], 0.75, 10);
+    L.cyl(key, 0.072, 0.062, 0.31, 0, -0.56, 0.005, 0, 0, 0, [0.78, 0.74, 0.68], 0.8, 10);
+    L.cyl('leatherDark', 0.062, 0.068, 0.19, 0, -0.72, 0.01, 0, 0, 0, [0.88, 0.84, 0.78], 0.7, 10);
+    L.box('leatherDark', 0.112, 0.085, 0.265, 0, -0.848, 0.06, 0, [0.84, 0.8, 0.74], 0.65);
+    L.box('leatherDark', 0.1, 0.055, 0.075, 0, -0.82, -0.075, 0, [0.8, 0.76, 0.7], 0.65);
+  });
+  group.position.set(sx * 0.102, 0.92, 0);
+  return group;
+}
+function buildTownsfolk(scene) {
+  return EXTRA_PEOPLE.map((cfg, i) => {
+    const root = new THREE.Group();
+    root.name = 'townsfolk:' + cfg.id;
+    root.rotation.order = 'YXZ';
+    const body = new THREE.Group();
+    root.add(body);
+    const torso = buildTownBody(cfg, false);
+    body.add(torso);
+    const p = { cfg, root, body, torso, index: i, animated: true };
+    if (cfg.kind === 'man') {
+      p.legL = buildTownLeg(cfg, -1); p.legR = buildTownLeg(cfg, 1);
+      body.add(p.legL); body.add(p.legR);
+    }
+    const sc = cfg.height / 1.78;
+    root.scale.set(sc, sc, sc);
+    root.position.set(0, cfg.groundY, 0);
+    scene.add(root);
+    return p;
+  });
+}
+function updateTownsfolk(people, t) {
+  for (let i = 0; i < people.length; i++) {
+    const p = people[i], cfg = EXTRA_PEOPLE[i];
+    const pose = extraPersonPose(i, t);
+    const ph = pose.phase, s = Math.sin(ph);
+    p.root.position.set(pose.x, cfg.groundY - 0.012, pose.z);
+    p.root.rotation.set(0, pose.heading, 0);
+    p.body.position.y = 0.016 * (0.5 - 0.5 * Math.cos(2 * ph + 0.3));
+    p.body.rotation.z = 0.014 * s + (cfg.gear === 'basket' ? -0.028 : cfg.gear === 'sack' ? 0.026 : 0);
+    p.body.rotation.x = cfg.kind === 'woman' ? 0.035 : 0.05;
+    if (p.legL) {
+      p.legL.rotation.x = -s * cfg.gaitAmp;
+      p.legR.rotation.x = s * cfg.gaitAmp;
+    }
+    // a tiny head nod is folded into the lean of the whole body for the background cast
+    p.pose = pose;
+  }
+}
+
+/* ---------------- stationary figures who hold the street corners ---------------- */
+function addStaticTownsfolk(B) {
+  const specs = [
+    { x: -4.6, z: -86.2, gy: 1.31, heading: 0.25, cfg: { id: 'mother', kind: 'woman', coat: 'woolBlue', apron: 'linen', shawl: 'woolCream', hatStyle: 'bonnet', hatKey: 'woolCream', height: 1.65 } },
+    { x: -3.55, z: -86.55, gy: 1.31, heading: -0.35, cfg: { id: 'child', kind: 'woman', coat: 'woolRust', apron: 'linen', shawl: 'woolCream', hatStyle: 'cap', hatKey: 'woolCream', height: 1.08 } },
+    { x: 3.15, z: 76.8, gy: 1.40, heading: -1.85, cfg: { id: 'dock1', kind: 'man', coat: 'woolCream', waistcoat: 'leather', hatStyle: 'cap', hatKey: 'leatherDark', pantsKey: 'leather', height: 1.79, beard: true, skinKey: 'skinWeathered' } },
+    { x: 4.05, z: 77.65, gy: 1.40, heading: 1.25, cfg: { id: 'dock2', kind: 'man', coat: 'woolBlue', waistcoat: 'woolRust', hatStyle: 'cap', hatKey: 'leatherDark', pantsKey: 'woolBlue', height: 1.72 } },
+    { x: -18.02, z: -10.8, gy: 1.36, heading: 1.5, cfg: { id: 'fishmonger', kind: 'woman', coat: 'woolRust', apron: 'linen', shawl: 'woolCream', hatStyle: 'kerchief', hatKey: 'woolCream', height: 1.63 } },
+    { x: -16.95, z: -11.6, gy: 1.36, heading: -1.62, cfg: { id: 'customer', kind: 'man', coat: 'woolBlue', waistcoat: 'leather', hatStyle: 'tricorn', hatKey: 'leatherDark', pantsKey: 'leather', height: 1.75, gear: 'stick' } },
+    { x: 11.05, z: 85.6, gy: 1.40, heading: 1.45, cfg: { id: 'watcher1', kind: 'man', coat: 'woolCream', waistcoat: 'woolBlue', hatStyle: 'straw', hatKey: 'woolCream', pantsKey: 'linen', height: 1.76 } },
+    { x: 10.45, z: 86.7, gy: 1.40, heading: 1.7, cfg: { id: 'watcher2', kind: 'woman', coat: 'woolBlue', apron: 'linen', shawl: 'woolCream', hatStyle: 'kerchief', hatKey: 'woolCream', height: 1.62 } },
+    { x: 56.2, z: -11.2, gy: 1.39, heading: 0.3, cfg: { id: 'east1', kind: 'man', coat: 'woolRust', waistcoat: 'leather', hatStyle: 'cap', hatKey: 'leatherDark', pantsKey: 'leather', height: 1.78 } },
+    { x: 56.15, z: 36.4, gy: 1.39, heading: -0.15, cfg: { id: 'east2', kind: 'woman', coat: 'woolCream', apron: 'linen', shawl: 'woolBlue', hatStyle: 'bonnet', hatKey: 'woolCream', height: 1.64 } },
+    { x: 56.3, z: 72.3, gy: 1.39, heading: 2.2, cfg: { id: 'east3', kind: 'man', coat: 'woolBlue', waistcoat: 'woolRust', hatStyle: 'flatcap', hatKey: 'leatherDark', pantsKey: 'woolBlue', height: 1.73 } }
+  ];
+  const out = [];
+  for (const sp of specs) {
+    const cfg = Object.assign({ gear: 'none', skinKey: 'skin' }, sp.cfg);
+    const body = buildTownBody(cfg, true);
+    const sc = cfg.height / 1.78;
+    // Fold every stationary figure into the main static batches so eleven extra
+    // people cost no extra draw calls at all.
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(sp.x, sp.gy - 0.012, sp.z),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sp.heading),
+      new THREE.Vector3(sc, sc, sc)
+    );
+    body.updateMatrixWorld(true);
+    body.traverse((o) => {
+      if (!o.isMesh) return;
+      const key = o.name.split(':').pop();
+      B.add(key, o.geometry, m.clone().multiply(o.matrixWorld), null);
+    });
+    out.push({ cfg, x: sp.x, z: sp.z, gy: sp.gy, heading: sp.heading });
+  }
+  return out;
+}
+
+
 /* ══════════ 60_camera.js ══════════ */
 /* ============================================================
    The Ropemaker's Mile — cinematic camera rig.
@@ -5666,7 +6199,7 @@ class CameraRig {
 const APP = {
   ready: false, renderer: null, scene: null, camera: null, rig: null, water: null,
   ships: [], fenders: [], tender: null, flags: [], smoke: null, windmillRotor: null,
-  gulls: null, people: [], staticBatch: null, envRT: null, capstanTops: [],
+  gulls: null, people: [], townsfolk: [], staticFolk: [], staticBatch: null, envRT: null, capstanTops: [],
   sim: { time: 0, paused: false, fps: 60, frameMs: 16.7, frames: 0 },
   audio: null, ui: {}, loaderDone: false, renderStats: { calls: 0, triangles: 0 }
 };
@@ -5870,6 +6403,7 @@ function applyWorldTime(t) {
   updateWindmillRig(APP.windmillRotor, t);
   updateGulls(APP.gulls, t);
   updatePeople(APP.people, t);
+  updateTownsfolk(APP.townsfolk, t);
   APP.water.update(t);
 }
 
@@ -6087,6 +6621,9 @@ function installDebugHook() {
           u: mod(TENDER_U0 + sim.time / LOOP, 1), speed: TENDER_SPEED, circuitLength: TENDER_PATH.total
         },
         gulls: gullsFly,
+        townsfolk: APP.townsfolk.map((p, i) => ({ id: EXTRA_PEOPLE[i].id, x: +p.root.position.x.toFixed(3), z: +p.root.position.z.toFixed(3), heading: +p.root.rotation.y.toFixed(4), path: EXTRA_PEOPLE[i].path })),
+        townsfolkCount: APP.townsfolk.length,
+        staticFolkCount: APP.staticFolk.length,
         fenders: APP.fenders.length,
         ships: APP.ships.length,
         flags: APP.flags.length
@@ -6103,6 +6640,7 @@ function installDebugHook() {
     scene: APP.scene, camera: APP.camera, rig: APP.rig, water: APP.water, renderer: APP.renderer,
     data: {
       TOWN, WALKERS, BERTHS, QUIET_POSTS, MOORING_POSTS, WALKER_PATHS, TENDER_PATH, TURNING_BAYS,
+      EXTRA_PEOPLE, TOWN_PATHS, extraPersonPose,
       SHED, FLOOR_Y, GROUND_Y, QUAY, PIER_W, PIER_E, BW, BW_RAW, BW_CAPSTANS, COURT_CAPSTANS,
       TENDER_TOTAL: TENDER_PATH.total, TENDER_SPEED, TENDER_U0, WAKE_SAMPLES, WAKE_DT,
       CAM_BEATS, CAM_FOV, CAM_FOV_MIN, CAM_FOV_MAX, CAM_NEAR, SUN_DIR, WIND_TO, SEED
@@ -6202,6 +6740,7 @@ async function initApp() {
   await tick();
   buildRopewalk(scene, B);
   buildTown(scene, B);
+  APP.staticFolk = addStaticTownsfolk(B);
 
   setLoaderSub('Mooring the oak berths…');
   await tick();
@@ -6216,6 +6755,7 @@ async function initApp() {
   await tick();
   APP.gulls = buildGulls(scene, APP.capstanTops);
   APP.people = buildPeople(scene);
+  APP.townsfolk = buildTownsfolk(scene);
 
   setLoaderSub('Filling the basin…');
   await tick();
