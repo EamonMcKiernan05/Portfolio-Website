@@ -1131,7 +1131,7 @@ const BLOCKS = [
   { x0: 85.5, x1: 126, rows: 8, topY: 25.1 }
 ];
 const AISLES = [-84, -28, 28, 56, 84]; // stair aisles through the cavea (x)
-const TUNNEL = { x: 56, floorY: 28.0, crownY: 33.2, halfWidth: 2.65, z0: -76.0, z1: -60.0, wall: 1.0 };
+const TUNNEL = { x: 56, floorY: 28.0, spring: 2.70, crownY: 33.35, halfWidth: 2.65, z0: -76.0, z1: -60.0, wall: 1.25, eaveY: 35.2 };
 const PORTICO = { x0: 149, x1: 179, z0: -48, z1: -16, floorY: 2.2 };
 const PADDOCK = {
   ring: { x: 179, z: 28, railR: 12.6, sandR: 12.9 },
@@ -1190,8 +1190,8 @@ function terrainHeight(x, z) {
   const sd = stadiumSDF(x, z, R_WALL, H_STRAIGHT);
   const flat = 1 - smooth(5.5, 27, sd);
   h = lerp(h, 0.0, flat);
-  // eastern portico terrace
-  const pm = smoothBox2(x, z, 146, 195, -52, -8, 9);
+  // eastern portico terrace, eased into the hillside with a broad grassy shoulder
+  const pm = smoothBox2(x, z, 146, 195, -52, -8, 16);
   h = lerp(h, 2.0, pm * 0.97);
   // training paddocks plain
   const km = smoothBox2(x, z, 143, 246, -1, 50, 8);
@@ -1199,9 +1199,37 @@ function terrainHeight(x, z) {
   // front vaulted gallery is cut into the north bank, flat at arena datum
   const am = smoothRect(x, -131, 131, 6) * smoothRect(z, -36.4, -25.6, 1.3);
   h = lerp(h, 0.03, am);
-  // rear concourse on top of the cavea
-  const cm = smoothRect(x, -133, 133, 7) * smoothRect(z, -79.5, -63.92, 0.2);
-  h = lerp(h, 27.92, cm);
+  // ---- cavea cut into the hillside: the rear of each seating block disappears into a grass bank,
+  //      earth wings climb against both outer ends, and a narrow grassy hill shoulder waits behind it
+  if (z < -32.5 && z > -106) {
+    if (Math.abs(x) <= 126.0) {
+      for (let bi = 0; bi < BLOCKS.length; bi++) {
+        const b = BLOCKS[bi];
+        if (x >= b.x0 - 1.5 && x <= b.x1 + 1.5) {
+          const rowEndZ = -33.0 - b.rows * 2.55;
+          if (z < rowEndZ && z > -64.2) {
+            const topRow = 16.4 + b.rows * 0.95;
+            h = lerp(topRow - 0.35, 27.95, smooth(rowEndZ, -64.2, z));
+          }
+          break;
+        }
+      }
+    } else if (z > -64.2 && z < -25.4) {
+      // earth banks wrapping the wing ends of the seating and rising to meet the end walls
+      const rowEndO = -33.0 - 8 * 2.55, topO = 16.4 + 8 * 0.95;
+      let bank;
+      if (z > -33.0) bank = 16.35 * smooth(-25.4, -33.0, z);
+      else if (z > rowEndO) bank = lerp(16.35, topO - 0.35, smooth(-33.0, rowEndO, z));
+      else bank = lerp(topO - 0.35, 27.95, smooth(rowEndO, -64.2, z));
+      const fade = x > 0 ? (1 - smooth(130.0, 142.0, x)) : (1 - smooth(150.0, 206.0, -x));
+      h = Math.max(h, bank * fade);
+    }
+    if (z <= -64.2) {
+      const maskZ = (1 - smooth(-64.2, -63.5, z)) * smooth(-104.0, -86.0, z);
+      const mask = smoothRect(x, -148, 143, 18) * maskZ;
+      h = lerp(h, 27.95, mask);
+    }
+  }
   // river channel
   const zr = riverCenterZ(x), hw = riverHalfWidth(x), d = Math.abs(z - zr);
   const q = 1 - smooth(hw - 8, hw + 13, d);
@@ -1220,14 +1248,18 @@ scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight(SUN_COLOR, 3.6);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(4096, 4096);
-sunLight.shadow.camera.near = 1;
-sunLight.shadow.camera.far = 480;
-sunLight.shadow.bias = -0.00022;
+const SHADOW_RES = renderer.capabilities.maxTextureSize >= 8192 ? 8192 : 4096;
+sunLight.shadow.mapSize.set(SHADOW_RES, SHADOW_RES);
+sunLight.shadow.camera.near = 20;
+sunLight.shadow.camera.far = 700;
+sunLight.shadow.bias = -0.00012;
 sunLight.shadow.normalBias = 0.035;
 scene.add(sunLight);
 scene.add(sunLight.target);
-const SHADOW_STATE = { focus: V3(0, 0, 0), extent: 80, initialized: false };
+// One fixed, wide shadow box covers the whole playable landscape (track, cavea,
+// portico, paddocks, river and bridge), so shadows are already present before a
+// new area enters the frame and never pop in as the camera travels.
+const SHADOW_STATE = { focus: V3(55, 0, 25), extent: 255 };
 
 // faint sky bounce from the opposite side to keep shaded stone readable
 const bounceLight = new THREE.DirectionalLight(0xbfd4e4, 0.2);
@@ -1329,7 +1361,7 @@ function terrainTint(x, z, h, farK) {
     r = lerp(r, br + dryPatch * 0.18, bank); g = lerp(g, bg, bank); b = lerp(b, bb - dryPatch * 0.1, bank);
   }
   // trodden edges of the paddocks and portico get paler
-  const pK = smoothBox2(x, z, 146, 195, -52, -8, 9);
+  const pK = smoothBox2(x, z, 146, 195, -52, -8, 16);
   r = lerp(r, 1.95, pK * 0.8); g = lerp(g, 1.52, pK * 0.8); b = lerp(b, 2.02, pK * 0.8);
   const kK = smoothBox2(x, z, 145, 243, 0, 49, 8);
   r = lerp(r, 1.08, kK * 0.42); g = lerp(g, 1.02, kK * 0.42); b = lerp(b, 0.94, kK * 0.42);
@@ -1560,6 +1592,7 @@ uniform vec4 uDepthRect;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec4 uWake[12];
+uniform vec4 uBridge;
 varying vec3 vWorld;
 varying float vDisp;
 ${GLSL_NOISE}
@@ -1630,8 +1663,17 @@ void main() {
   vec3 L = normalize(uSunDir);
   vec3 H = normalize(V + L);
   float ndh = max(dot(N, H), 0.0);
-  float spec = pow(ndh, 140.0) * 1.9 + pow(ndh, 20.0) * 0.10;
+  float spec = pow(ndh, 140.0) * 1.35 + pow(ndh, 20.0) * 0.075;
   col += uSunColor * spec;
+  // soft shade of the towpath bridge on the water (the water shader does not sample the sun shadow map)
+  float bShadow = 0.0;
+  vec2 bSun = uSunDir.xz / max(uSunDir.y, 0.2) * 6.5;
+  for (int k = 0; k < 3; k++) {
+    vec2 bq = p + bSun * ((float(k) + 1.0) / 4.0);
+    vec2 bd = abs(bq - uBridge.xy) - uBridge.zw;
+    bShadow = max(bShadow, 1.0 - smoothstep(-0.7, 1.4, max(bd.x, bd.y)));
+  }
+  col *= 1.0 - 0.40 * bShadow;
   // broken reed shadows on the shallow shelves (a quiet counterpoint to racing shadows)
   float rsh = texture2D(tReed, p * vec2(0.052, 0.066) + vec2(0.020 * sin(th + 0.7), 0.011 * cos(th + 0.2))).r;
   float strokeMask = smoothstep(0.34, 0.075, rsh);
@@ -1685,6 +1727,7 @@ const riverUniforms = THREE.UniformsUtils.merge([
     uDepthRect: { value: new THREE.Vector4(DEPTH_TEX.x0, DEPTH_TEX.z0, DEPTH_TEX.x1 - DEPTH_TEX.x0, DEPTH_TEX.z1 - DEPTH_TEX.z0) },
     uSunDir: { value: SUN_POS.clone() },
     uSunColor: { value: new THREE.Vector3(3.3, 2.85, 2.2) },
+    uBridge: { value: new THREE.Vector4(BRIDGE.x, riverCenterZ(BRIDGE.x), BRIDGE.width / 2, BRIDGE.halfSpan) },
     uWake: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 1, 0)) }
   }
 ]);
@@ -2032,9 +2075,6 @@ function rowsForAisle(ax) {
   batches.stone.add(boxGeo(252.0, 0.12, 9.0, 3.0), composeM(0, 9.06, -29.8), COL.stoneWarm);
   batches.marble.add(boxGeo(252.8, 0.4, 0.75, 3.2), composeM(0, 15.82, -27.2), COL.marble);
   batches.stone.add(boxGeo(252.0, 0.34, 9.2, 3.4), composeM(0, 16.23, -31.2), tinted(rng, COL.stoneWarm, 0.015));
-  // rear concourse deck
-  batches.stone.add(boxGeo(267.0, 0.56, 15.5, 3.6), composeM(0, 27.72, -71.35), tinted(rng, COL.stone, 0.02));
-  batches.marble.add(boxGeo(267.6, 0.14, 15.9, 3.4), composeM(0, 28.07, -71.35), COL.stoneWarm);
   // balustrade on the upper promenade
   const balX0 = -124.6, balX1 = 124.6, balZ = -26.9;
   for (let x = balX0; x <= balX1 + 0.01; x += 2.18) {
@@ -2103,28 +2143,7 @@ function rowsForAisle(ax) {
         // a darker riser line every third row
         if (i % 3 === 2) batches.stone.add(boxGeo(w, 0.09, 0.18, 2.6), composeM(cx, topY - 0.955, zF + 0.02), COL.stoneCool);
       }
-      // rear terrace for shorter blocks, and a clipped turf panel
-      if (block.topY > rowTop + 0.25) {
-        const depth = -64.2 - rowEndZ; // terraces tuck under the rear concourse slab at z = -63.6
-        batches.stone.add(boxGeo(w, block.topY - rowTop, depth, 3.4), composeM(cx, (rowTop + block.topY) / 2, rowEndZ - depth / 2), tinted(rng, COL.stone, 0.02));
-        batches.marble.add(boxGeo(w, 0.12, depth + 0.15, 3.0), composeM(cx, block.topY + 0.06, rowEndZ - depth / 2), tinted(rng, COL.stoneWarm, 0.02));
-        if (block.topY < S.rearY - 0.45) {
-          // garden terrace: stone promenade with clipped planter boxes instead of one large lawn
-          batches.marble.add(boxGeo(w - 0.8, 0.14, depth - 1.6, 2.5), composeM(cx, block.topY + 0.17, rowEndZ - depth / 2 - 0.15), COL.marble);
-          const planterW = Math.min(3.6, w * 0.22);
-          for (const sx2 of [-1, 1]) {
-            const px = cx + sx2 * (w / 2 - planterW / 2 - 0.85);
-            batches.marble.add(boxGeo(planterW + 0.32, 0.34, 1.42, 2.2), composeM(px, block.topY + 0.3, rowEndZ - 1.15), COL.marble);
-            batches.turf.add(boxGeo(planterW - 0.14, 0.22, 1.02, 2.4), composeM(px, block.topY + 0.53, rowEndZ - 1.15), tinted(rng, [0.95, 1.0, 0.9], 0.05));
-          }
-          // a marble bench at the centre of each promenade
-          batches.marble.add(boxGeo(Math.min(3.2, w * 0.25), 0.14, 0.55, 2.2), composeM(cx, block.topY + 0.46, rowEndZ - 2.1), COL.marbleWarm);
-          for (const sx2 of [-1, 1]) batches.stone.add(boxGeo(0.34, 0.4, 0.46, 1.8), composeM(cx + sx2 * Math.min(1.2, w * 0.09), block.topY + 0.2, rowEndZ - 2.1), COL.stone);
-        }
-      } else {
-        // crown dressing for the central, full-height block
-        batches.marble.add(boxGeo(w, 0.14, 0.38, 2.5), composeM(cx, rowTop + 0.07, rowEndZ - 0.16), COL.marbleWarm);
-      }
+      // the rear of every block now tucks directly into the grass hillside (see terrainHeight)
     }
   }
 
@@ -2139,9 +2158,41 @@ function rowsForAisle(ax) {
         batches.marble.add(boxGeo(2.94, 1.35, S.rowDepth / 2 + 0.01, 2.2), composeM(ax, topY - 0.675, zc), tinted(rng, COL.marbleWarm, 0.03));
       }
     }
-    // small aisle guard walls at the top
-    for (const sz of [-1, 1]) {
-      batches.stone.add(boxGeo(0.34, 0.62, 0.9, 2.2), composeM(ax + sz * 1.55, 16.62, -32.58), COL.stoneWarm);
+  }
+
+  // ---- solid end returns: the arcades and every row terminate in a stepped
+  //      retaining wall, and the hill bank outside rises right up against it
+  const rowEnd8 = S.rowZ0 - 8 * S.rowDepth;
+  const bankAt = (z) => z > rowEnd8
+    ? lerp(16.35, S.terraceY + 8 * S.rowRise - 0.35, smooth(-33.0, rowEnd8, z))
+    : lerp(S.terraceY + 8 * S.rowRise - 0.35, 27.95, smooth(rowEnd8, -64.2, z));
+  for (const side of [-1, 1]) {
+    const t = 2.4, cx = side * (S.x1 + t / 2), xOut = side * (S.x1 + t);
+    const frontTop = S.terraceY; // upper gallery cornice height
+    // return wall closing the ground and upper arcade ends
+    batches.stone.add(boxGeo(t, frontTop + 0.8, 7.8, 3.2), composeM(cx, (frontTop - 0.8) / 2, -29.1), tinted(rng, COL.stone, 0.02));
+    batches.marble.add(boxGeo(t + 0.18, 0.36, 8.05, 2.6), composeM(cx, frontTop + 0.20, -29.1), COL.marble);
+    batches.marble.add(boxGeo(0.4, 0.22, 8.0, 2.2), composeM(xOut + side * 0.14, 8.45, -29.1), COL.marbleWarm);
+    // engaged pilasters and base/cap blocks on the exposed front return
+    for (const zz of [-26.3, -29.1, -31.9]) {
+      batches.stone.add(boxGeo(0.5, frontTop - 0.9, 0.78, 2.6), composeM(xOut + side * 0.18, (frontTop + 0.9) / 2, zz), tinted(rng, COL.stoneWarm, 0.02));
+      batches.marble.add(boxGeo(0.7, 0.32, 1.0, 2.2), composeM(xOut + side * 0.2, 0.55, zz), COL.marble);
+      batches.marble.add(boxGeo(0.7, 0.28, 1.0, 2.2), composeM(xOut + side * 0.2, frontTop - 0.22, zz), COL.marbleWarm);
+    }
+    // stepped returns for all eight rows of the end blocks
+    for (let i = 0; i < 8; i++) {
+      const top = S.terraceY + (i + 1) * S.rowRise;
+      const zc = S.rowZ0 - (i + 0.5) * S.rowDepth;
+      batches.stone.add(boxGeo(t, top + 0.8, S.rowDepth + 0.02, 3.2), composeM(cx, (top - 0.8) / 2, zc), tinted(rng, COL.stoneWarm, 0.025));
+      batches.marble.add(boxGeo(t + 0.16, 0.16, S.rowDepth + 0.04, 2.4), composeM(cx, top + 0.08, zc), COL.marble);
+    }
+    // rear retaining segments follow the grass bank up into the hill
+    const segs = 4, zSpan = (-64.2 - rowEnd8) / segs;
+    for (let k = 0; k < segs; k++) {
+      const zc = rowEnd8 - (k + 0.5) * zSpan;
+      const top = bankAt(zc) + 0.38;
+      batches.stone.add(boxGeo(t, top + 0.8, zSpan + 0.02, 3.0), composeM(cx, (top - 0.8) / 2, zc), tinted(rng, COL.stone, 0.025));
+      batches.marble.add(boxGeo(t + 0.14, 0.15, zSpan + 0.04, 2.2), composeM(cx, top + 0.075, zc), COL.marbleWarm);
     }
   }
 })();
@@ -2168,109 +2219,166 @@ function addFriezePlane(tex, w, h, x, y, z, ry) {
 }
 
 /* =========================================================================
-   THE EMPTY SPECTATOR ENTRANCE (vaulted portal above the rear concourse)
+   THE EMPTY SPECTATOR ENTRANCE — a small vaulted gatehouse embedded in the
+   hilltop: matching arch and barrel vault, a proper gabled roof, a stair
+   flight rising between the seats, and no raised apron or floating slab.
    ========================================================================= */
 (function buildSpectatorPortal() {
   const P = TUNNEL, x = P.x, floor = P.floorY, zc = (P.z0 + P.z1) / 2, len = P.z1 - P.z0;
   const rng = new RNG(SEED ^ 0x70a7a1);
-  // floor slab / podium
-  batches.stone.add(boxGeo(11.0, 0.7, len + 1.4, 3.6), composeM(x, floor - 0.35, zc), tinted(rng, COL.stoneWarm, 0.02));
-  batches.marble.add(boxGeo(30.0, 0.12, len + 4.0, 3.2), composeM(x, floor - 0.03, zc), COL.marble);
-  // side walls of the vaulted passage
-  const wallT = 0.95, wallX = P.halfWidth + wallT / 2, wallTop = floor + 7.45;
+  const halfW = P.halfWidth, wallT = 0.95, wallMid = halfW + wallT / 2, outerHalf = halfW + wallT;
+  const facadeW = 9.6, facadeD = P.wall, spring = P.spring; // 2.65 m inner half-width, 2.70 m springing
+  const eaveH = 7.2, eaveY = floor + eaveH, corniceH = 0.38, roofBaseY = eaveY + corniceH;
+  const eaveOver = 0.5, eaveHalf = facadeW / 2 + eaveOver, ridgeRise = 1.9, ridgeY = roofBaseY + ridgeRise;
+  const foundationY = floor - 1.8;
+  const fCol = tinted(rng, COL.stone, 0.02), fColWarm = tinted(rng, COL.stoneWarm, 0.025), fColCool = tinted(rng, COL.stoneCool, 0.02);
+
+  /* ---------------- passage floor and foundations ---------------- */
+  // interior corridor floor, flush with the hilltop (27.95 m)
+  batches.stone.add(boxGeo(halfW * 2, 0.50, len - facadeD, 2.8), composeM(x, floor - 0.25, zc), fColWarm);
+  // threshold at the rear (north) door
+  batches.marble.add(boxGeo(6.2, 0.18, 1.7, 2.4), composeM(x, floor - 0.09, P.z0 - 0.95), tinted(rng, COL.marbleWarm, 0.03));
+  // side-wall foundations run down into the hill (no visible void at the base)
   for (const sx of [-1, 1]) {
-    batches.stone.add(boxGeo(wallT, 7.45, len - 0.2, 3.3), composeM(x + sx * wallX, floor + 3.725, zc), tinted(rng, COL.stone, 0.025));
+    batches.stone.add(boxGeo(wallT + 0.1, eaveH + (floor - foundationY), len - 0.15, 3.3), composeM(x + sx * wallMid, (eaveY + foundationY) / 2, zc), fCol);
   }
-  // end facades: each has a real round-headed opening
+  // solid foundations below the side parts of both facades, leaving the arch open
+  for (const ez of [P.z0, P.z1]) for (const sx of [-1, 1]) {
+    const sideW = facadeW / 2 - halfW;
+    batches.stone.add(boxGeo(sideW, floor - foundationY, facadeD, 3.2), composeM(x + sx * (halfW + sideW / 2), (floor + foundationY) / 2, ez), fColWarm);
+  }
+
+  /* ---------------- facade arches (opening matches the vault exactly) ---------------- */
   for (const ez of [P.z0, P.z1]) {
-    const gw = archWallGeo(10.4, 7.45, P.halfWidth, 3.25, 1.25, 3.2);
-    batches.stone.add(gw, composeM(x, floor, ez, 0, 0, 0), tinted(rng, COL.stone, 0.025));
-    // corner piers and engaged columns
+    const arch = archWallGeo(facadeW, eaveH, halfW, spring, facadeD, 3.2);
+    batches.stone.add(arch, composeM(x, floor, ez, 0, 0, 0), fCol);
+    // tall corner piers frame the facade and tie it into the side walls
     for (const sx of [-1, 1]) {
-      batches.stone.add(boxGeo(1.5, 7.6, 1.7, 3.0), composeM(x + sx * 4.35, floor + 3.8, ez), tinted(rng, COL.stoneWarm, 0.025));
-      for (const off of [0, 0.0]) {
-        const cz = ez + (ez < zc ? -0.8 : 0.8);
-        batches.marble.add(boxGeo(0.92, 0.35, 0.92, 2.2), composeM(x + sx * 3.08, floor + 0.18, cz), COL.marble);
-        batches.marble.add(cylGeo(0.26, 0.32, 6.0, 14, 2.4), composeM(x + sx * 3.08, floor + 3.35, cz), tinted(rng, COL.marble, 0.03));
-        batches.marble.add(boxGeo(0.76, 0.26, 0.76, 2.0), composeM(x + sx * 3.08, floor + 6.48, cz), COL.marble);
-        batches.marble.add(boxGeo(0.92, 0.2, 0.92, 2.0), composeM(x + sx * 3.08, floor + 6.7, cz), COL.marble);
-      }
+      batches.stone.add(boxGeo(1.2, eaveH + (floor - foundationY), facadeD + 0.35, 3.0), composeM(x + sx * 4.2, (eaveY + foundationY) / 2, ez), fColWarm);
     }
-    // cornice above the arch
-    batches.marble.add(boxGeo(10.9, 0.42, 1.7, 3.0), composeM(x, floor + 7.55, ez), COL.marble);
-    // attic block
-    batches.stone.add(boxGeo(9.4, 1.2, 1.1, 3.0), composeM(x, floor + 8.3, ez), tinted(rng, COL.stoneWarm, 0.02));
-    // pediment
-    const ped = trianglePrismGeo(10.0, 2.1, 0.8, 3.0);
-    batches.marble.add(ped, composeM(x, floor + 8.9, ez, 0, 0, 0), COL.marble);
-    // frieze inscription
+    // engaged marble columns on either side of the arch
+    for (const sx of [-1, 1]) {
+      const cx = x + sx * 3.82, cz = ez + (ez < zc ? -1 : 1) * (facadeD / 2 + 0.08);
+      batches.stone.add(boxGeo(0.92, 0.32, 0.92, 2.0), composeM(cx, floor + 0.16, cz), COL.stoneWarm);
+      batches.marble.add(torusGeo(0.43, 0.085, 6, 14), composeM(cx, floor + 0.39, cz, PI / 2, 0, 0), tinted(rng, COL.marble, 0.03));
+      batches.marble.add(cylGeo(0.25, 0.31, 5.8, 14, 2.4), composeM(cx, floor + 3.32, cz), tinted(rng, COL.marbleWarm, 0.03));
+      batches.marble.add(cylGeo(0.49, 0.31, 0.30, 14, 2.2), composeM(cx, floor + 6.38, cz), COL.marble);
+      batches.marble.add(boxGeo(0.98, 0.20, 0.98, 2.2), composeM(cx, floor + 6.63, cz), COL.marbleWarm);
+    }
+    // frieze tablet between arch crown and cornice
     const facing = ez < zc ? -1 : 1;
-    addFriezePlane(TX.friezeC, 7.8, 0.95, x, floor + 8.32, ez + facing * 0.58, facing > 0 ? 0 : PI);
+    addFriezePlane(TX.friezeC, 7.1, 0.66, x, floor + 6.20, ez + facing * (facadeD / 2 + 0.02), facing > 0 ? 0 : PI);
   }
-  // roof slab above the vault
-  batches.stone.add(boxGeo(8.6, 0.85, len + 1.2, 3.4), composeM(x, floor + 8.72, zc), tinted(rng, COL.stone, 0.02));
-  batches.roof.add(boxGeo(9.2, 0.22, len + 1.8, 3.0), composeM(x, floor + 9.25, zc), COL.roof);
-  // ridge tiles
-  for (let k = 0; k < 9; k++) {
-    batches.roof.add(cylGeo(0.22, 0.22, 1.9, 8, 2.2), composeM(x + (k % 2 ? 1.1 : -1.1), floor + 9.44, zc, PI / 2, 0, 0), COL.roof);
+
+  /* ---------------- cornices and gabled roof ---------------- */
+  // facade cornices
+  for (const ez of [P.z0, P.z1]) {
+    batches.marble.add(boxGeo(facadeW + 0.55, corniceH, facadeD + 0.45, 3.0), composeM(x, eaveY + corniceH / 2, ez), COL.marble);
   }
-  // interior barrel vault (axis along Z)
-  const vg = barrelVaultGeo(len / 2 - 0.85, -P.halfWidth, P.halfWidth, floor + 2.72, 3.0, 18);
-  addColorAttr(vg, 0.92, 0.89, 0.84);
+  // side cornices
+  for (const sx of [-1, 1]) {
+    batches.marble.add(boxGeo(0.6, corniceH, len + 0.15, 3.0), composeM(x + sx * (outerHalf + 0.1), eaveY + corniceH / 2, zc), COL.marble);
+  }
+  // gable ends (pediments) filling the space under the roof slopes
+  const pedBase = facadeW + 0.9;
+  for (const ez of [P.z0, P.z1]) {
+    batches.marble.add(trianglePrismGeo(pedBase, ridgeRise, 0.72, 3.0), composeM(x, roofBaseY, ez, 0, 0, 0), COL.marble);
+    // small bronze wreath in the pediment
+    batches.bronze.add(torusGeo(0.48, 0.085, 7, 18), composeM(x, roofBaseY + 0.74, ez + (ez < zc ? -0.4 : 0.4)), COL.bronze);
+    batches.gold.add(sphGeo(0.15, 10, 8), composeM(x, roofBaseY + 0.74, ez + (ez < zc ? -0.45 : 0.45)), null);
+  }
+  // two tiled roof slopes spanning the full gatehouse length, with proper eaves
+  const roofLen = len + 1.9, roofAngle = Math.atan2(ridgeRise, eaveHalf), roofSlope = Math.hypot(eaveHalf, ridgeRise) + 0.35;
+  for (const sx of [-1, 1]) {
+    batches.roof.add(boxGeo(roofSlope, 0.24, roofLen, 2.6), composeM(x + sx * eaveHalf / 2, roofBaseY + ridgeRise / 2, zc, 0, 0, -sx * roofAngle), COL.roof);
+  }
+  batches.roof.add(cylGeo(0.21, 0.21, roofLen + 0.15, 8, 2.2), composeM(x, ridgeY + 0.14, zc, PI / 2, 0, 0), tinted(rng, COL.roof, 0.035));
+  // ridge-end finials
+  for (const zz of [P.z0 - 0.95, P.z1 + 0.95]) {
+    batches.marble.add(boxGeo(0.55, 0.35, 0.55, 2.0), composeM(x, ridgeY + 0.28, zz), COL.marble);
+    batches.bronze.add(sphGeo(0.16, 10, 8), composeM(x, ridgeY + 0.60, zz), COL.bronze);
+  }
+
+  /* ---------------- interior barrel vault (exactly matches the arch opening) ---------------- */
+  const vaultHalfLen = (len - facadeD) / 2;
+  const vg = barrelVaultGeo(vaultHalfLen, -halfW, halfW, floor + spring, 3.0, 22);
+  addColorAttr(vg, 0.93, 0.90, 0.85);
   const vm = new THREE.Mesh(vg, MAT.vault);
   vm.rotation.y = PI / 2; vm.position.set(x, 0, zc); vm.name = 'PortalBarrelVault'; vm.receiveShadow = true;
   scene.add(vm);
-  // transverse ribs inside the passage
-  for (const rz of [-73, -70, -67, -64]) {
-    const rib = torusGeo(P.halfWidth - 0.06, 0.14, 6, 20, PI);
-    batches.stone.add(rib, composeM(x, floor + 2.72, rz, 0, PI / 2, 0), tinted(rng, COL.stoneWarm, 0.025));
+  // transverse stone ribs properly bedded into the vault (same radius and springing)
+  for (const rz of [-72.5, -68.0, -63.5]) {
+    const rib = torusGeo(halfW - 0.02, 0.11, 6, 24, PI);
+    batches.stone.add(rib, composeM(x, floor + spring, rz, 0, 0, 0), tinted(rng, COL.stoneWarm, 0.02));
   }
-  // inlaid runner, side drains, benches and wall lamps inside the vaulted passage
-  batches.stone.add(boxGeo(1.55, 0.022, len - 1.5, 2.6), composeM(x, floor + 0.035, zc), tinted(rng, [0.72, 0.69, 0.64], 0.03));
-  for (const sx of [-1, 1]) {
-    batches.iron.add(boxGeo(0.16, 0.03, len - 1.8, 1.2), composeM(x + sx * 1.15, floor + 0.04, zc), COL.bronzeDark);
-    // continuous low plinth and a marble string course along both walls
-    batches.stone.add(boxGeo(0.10, 0.85, len - 1.2, 2.2), composeM(x + sx * (P.halfWidth - 0.03), floor + 0.45, zc), tinted(rng, COL.stoneCool, 0.02));
-    batches.marble.add(boxGeo(0.08, 0.16, len - 1.2, 2.2), composeM(x + sx * (P.halfWidth - 0.05), floor + 1.02, zc), COL.marbleWarm);
-    // stone benches for waiting spectators (the entrance is empty today)
-    for (const bz of [-72.2, -67.0, -62.2]) {
-      batches.marble.add(boxGeo(0.42, 0.11, 2.1, 2.0), composeM(x + sx * (P.halfWidth - 0.28), floor + 0.52, bz), COL.marble);
-      for (const s of [-0.78, 0.78]) batches.stone.add(boxGeo(0.36, 0.44, 0.24, 1.8), composeM(x + sx * (P.halfWidth - 0.28), floor + 0.24, bz + s), COL.stone);
-    }
-    // bronze wall brackets with warm lamp bowls
-    for (const lz of [-73.4, -69.6, -65.8, -62.0]) {
-      const lx = x + sx * (P.halfWidth - 0.22);
-      batches.bronze.add(boxGeo(0.34, 0.07, 0.09, 1), composeM(x + sx * (P.halfWidth - 0.15), floor + 3.85, lz), COL.bronze);
-      batches.bronze.add(cylGeo(0.12, 0.17, 0.2, 10, 1.5), composeM(lx, floor + 3.68, lz), COL.bronze);
-      batches.lamp.add(sphGeo(0.105, 10, 8), composeM(lx, floor + 3.82, lz), COL.gold);
-    }
-  }
-  // steps down to the upper terrace at the front (south) entrance
-  for (let i = 0; i < 4; i++) {
-    const top = floor - 0.22 - i * 0.32;
-    batches.marble.add(boxGeo(5.6, 0.34, 0.62, 2.4), composeM(x, top - 0.17, P.z1 + 0.95 + i * 0.6, 0, 0, 0), tinted(rng, COL.marbleWarm, 0.025));
-  }
-  // flanking lamp standards (unlit, bright morning)
-  for (const ez of [P.z0, P.z1]) {
-    const dz = ez < zc ? -1.05 : 1.05;
-    for (const sx of [-1, 1]) {
-      batches.wood.add(boxGeo(0.22, 0.22, 0.22, 1.5), composeM(x + sx * 3.85, floor + 0.45, ez + dz), COL.woodDark);
-      batches.wood.add(cylGeo(0.085, 0.11, 3.6, 8, 1.8), composeM(x + sx * 3.85, floor + 2.3, ez + dz), COL.wood);
-      batches.bronze.add(cylGeo(0.34, 0.18, 0.36, 12, 2), composeM(x + sx * 3.85, floor + 4.28, ez + dz), COL.bronze);
-      batches.bronze.add(sphGeo(0.11, 8, 6), composeM(x + sx * 3.85, floor + 4.56, ez + dz), COL.gold);
-      batches.wood.add(boxGeo(0.9, 0.12, 0.16, 1.4), composeM(x + sx * 3.85, floor + 4.0, ez + dz, 0, 0, 0), COL.woodDark);
-    }
-  }
-  // keep the walkable shell honest for the audit
-  registerColliderBox('portal-side-W', x - 4.55, x - P.halfWidth, floor, wallTop, P.z0 - 0.7, P.z1 + 0.7);
-  registerColliderBox('portal-side-E', x + P.halfWidth, x + 4.55, floor, wallTop, P.z0 - 0.7, P.z1 + 0.7);
-  registerColliderBox('portal-roof', x - 4.6, x + 4.6, floor + 6.05, floor + 9.5, P.z0 - 0.8, P.z1 + 0.8);
-})();
 
+  /* ---------------- interior dressings (empty today) ---------------- */
+  batches.stone.add(boxGeo(1.55, 0.022, len - 1.9, 2.6), composeM(x, floor + 0.014, zc), tinted(rng, [0.72, 0.69, 0.64], 0.03));
+  for (const sx of [-1, 1]) {
+    batches.iron.add(boxGeo(0.16, 0.03, len - 2.2, 1.2), composeM(x + sx * 1.15, floor + 0.018, zc), COL.bronzeDark);
+    batches.stone.add(boxGeo(0.10, 0.85, len - 2.2, 2.2), composeM(x + sx * (halfW - 0.05), floor + 0.44, zc), fColCool);
+    batches.marble.add(boxGeo(0.08, 0.16, len - 2.2, 2.2), composeM(x + sx * (halfW - 0.07), floor + 1.00, zc), COL.marbleWarm);
+    // stone benches along the walls
+    for (const bz of [-72.2, -68.0, -63.6]) {
+      batches.marble.add(boxGeo(0.42, 0.11, 1.9, 2.0), composeM(x + sx * (halfW - 0.36), floor + 0.52, bz), COL.marble);
+      for (const s of [-0.70, 0.70]) batches.stone.add(boxGeo(0.34, 0.44, 0.24, 1.8), composeM(x + sx * (halfW - 0.36), floor + 0.24, bz + s), COL.stone);
+    }
+    // bronze wall lamps, kept below the haunch of the vault
+    for (const lz of [-73.3, -70.2, -67.0, -63.8]) {
+      const lx = x + sx * (halfW - 0.24);
+      batches.bronze.add(boxGeo(0.30, 0.07, 0.09, 1), composeM(x + sx * (halfW - 0.16), floor + 3.16, lz), COL.bronze);
+      batches.bronze.add(cylGeo(0.11, 0.16, 0.18, 10, 1.5), composeM(lx, floor + 3.02, lz), COL.bronze);
+      batches.lamp.add(sphGeo(0.095, 10, 8), composeM(lx, floor + 3.17, lz), COL.gold);
+    }
+  }
+
+  /* ---------------- stair flight up to the portal through the line of the seats ---------------- */
+  // 7 solid steps from the top of the seating bank (25.90 m) up to the portal floor (28.00 m)
+  const stairZ0 = -58.55, stepN = 7, stairDepth = 2.15, rise = (floor - 25.90) / stepN, run = stairDepth / stepN;
+  for (let i = 0; i < stepN; i++) {
+    const topY = 25.90 + (i + 1) * rise;
+    const zFront = stairZ0 - i * run, zBack = zFront - run;
+    const zcStep = (zFront + zBack) / 2;
+    const solidBase = 25.0;
+    batches.marble.add(boxGeo(halfW * 2, topY - solidBase, run + 0.015, 2.2), composeM(x, (topY + solidBase) / 2, zcStep), tinted(rng, i % 2 ? COL.marbleWarm : COL.stoneWarm, 0.03));
+  }
+  // low stone cheek walls flanking the stair flight
+  for (const sx of [-1, 1]) {
+    const cx = x + sx * (halfW + 0.16);
+    batches.stone.add(boxGeo(0.30, 0.95, stairDepth + 0.25, 2.0), composeM(cx, 27.15, stairZ0 - stairDepth / 2, 0, 0, 0), fColWarm);
+    batches.marble.add(boxGeo(0.42, 0.14, stairDepth + 0.35, 2.0), composeM(cx, 27.68, stairZ0 - stairDepth / 2, 0, 0, 0), COL.marble);
+  }
+  // top landing / threshold inside the front door
+  batches.stone.add(boxGeo(halfW * 2, 0.55, 1.3, 2.4), composeM(x, floor - 0.275, P.z1 + 0.10), fColWarm);
+
+  /* ---------------- exterior bronze lamp standards (grounded on the hilltop) ---------------- */
+  for (const ez of [P.z0, P.z1]) {
+    const dz = ez < zc ? -1.25 : 1.25;
+    for (const sx of [-1, 1]) {
+      const lx = x + sx * 4.05, lz = ez + dz;
+      const ground = Math.min(terrainHeight(lx, lz), floor) - 0.15, topPed = floor + 0.24;
+      batches.stone.add(boxGeo(0.62, topPed - ground, 0.62, 1.8), composeM(lx, (topPed + ground) / 2, lz), COL.stoneWarm);
+      batches.stone.add(boxGeo(0.82, 0.14, 0.82, 1.8), composeM(lx, topPed + 0.07, lz), COL.marbleWarm);
+      batches.wood.add(cylGeo(0.075, 0.10, 2.15, 8, 1.8), composeM(lx, topPed + 1.22, lz), COL.wood);
+      batches.bronze.add(cylGeo(0.30, 0.15, 0.32, 12, 2), composeM(lx, topPed + 2.46, lz), COL.bronze);
+      batches.bronze.add(sphGeo(0.10, 8, 6), composeM(lx, topPed + 2.70, lz), COL.gold);
+    }
+  }
+
+  /* ---------------- narrow stone approach through the grass of the hilltop ---------------- */
+  // the hill itself is the only "platform"; this is just a flush path leaving the rear door
+  batches.stone.add(boxGeo(3.7, 0.2, 9.0, 2.6), composeM(x, 27.89, -81.3), tinted(rng, COL.stoneWarm, 0.025));
+  batches.marble.add(boxGeo(6.4, 0.16, 2.0, 2.4), composeM(x, 27.90, P.z0 - 1.4), tinted(rng, COL.marbleWarm, 0.03));
+
+  /* ---------------- colliders for the audit ---------------- */
+  registerColliderBox('portal-side-W', x - 4.85, x - halfW, foundationY, eaveY, P.z0 - 0.75, P.z1 + 0.75);
+  registerColliderBox('portal-side-E', x + halfW, x + 4.85, foundationY, eaveY, P.z0 - 0.75, P.z1 + 0.75);
+  registerColliderBox('portal-roof', x - 5.45, x + 5.45, floor + spring + halfW + 0.25, ridgeY + 0.6, P.z0 - 1.0, P.z1 + 1.0);
+})();
 /* =========================================================================
    THE EASTERN PORTICO — colonnaded pavilion with pediment and bronze quadriga
    ========================================================================= */
-const PORTICO_INFO = { colX: 153.0, frontZ: -45.8, backZ: -18.2, colTop: 11.04, ridgeX: 161.5, ridgeY: 15.6, ridgeZ: -32.2 };
+const PORTICO_INFO = { colX: 153.0, frontZ: -45.8, backZ: -18.2, colTop: 11.04, ridgeX: 161.95, ridgeY: 15.65, ridgeZ: -32.2 };
 (function buildEasternPortico() {
   const X0 = 147.8, X1 = 180.4, Z0 = -49.2, Z1 = -14.8, rng = new RNG(SEED ^ 0x90a71c0);
   const floor = 2.2;
@@ -2339,7 +2447,7 @@ const PORTICO_INFO = { colX: 153.0, frontZ: -45.8, backZ: -18.2, colTop: 11.04, 
   batches.marble.add(boxGeo(0.26, 6.8, 4.9, 2.5), composeM(172.22, floor + 3.35, -32.0), COL.marble);
 
   // timber roof structure and terracotta slopes
-  const eaveW = 150.5, eaveE = 173.4, ridgeX = 161.7, eaveY = colTop + 1.62, ridgeY = 15.65;
+  const eaveW = 150.5, eaveE = 173.4, ridgeX = 161.95, eaveY = colTop + 1.62, ridgeY = 15.65;
   const halfSpan = (eaveE - eaveW) / 2, rise = ridgeY - eaveY, slope = Math.atan2(rise, halfSpan);
   const slopeLen = Math.sqrt(rise * rise + halfSpan * halfSpan) + 0.35;
   batches.wood.add(boxGeo(slopeLen - 0.3, 0.16, 32.6, 2.2), composeM((eaveW + ridgeX) / 2, (eaveY + ridgeY) / 2 - 0.12, -32.2, 0, 0, slope), COL.woodDark);
@@ -2354,14 +2462,19 @@ const PORTICO_INFO = { colX: 153.0, frontZ: -45.8, backZ: -18.2, colTop: 11.04, 
     batches.wood.add(boxGeo(1.5, 0.16, 0.18, 1.6), composeM(eaveW + 0.65, eaveY - 0.3, z, 0, 0, slope), COL.wood);
     batches.wood.add(boxGeo(1.5, 0.16, 0.18, 1.6), composeM(eaveE - 0.65, eaveY - 0.3, z, 0, 0, -slope), COL.wood);
   }
-  // pediments (west and east)
+  // pediments close the two gable ends of the roof (north and south), in the
+  // same XY plane as the roof slopes — the long west and east sides are eaves
   const pedBase = eaveY - 0.05, pedH = ridgeY - eaveY + 0.15;
-  batches.marble.add(trianglePrismGeo(23.3, pedH, 0.9, 3.0), composeM(151.25, pedBase, -32.2, 0, -PI / 2, 0), COL.marble);
-  batches.stone.add(trianglePrismGeo(23.3, pedH, 0.9, 3.0), composeM(172.7, pedBase, -32.2, 0, -PI / 2, 0), tinted(rng, COL.stoneWarm, 0.02));
-  // bronze wreath on the western pediment
+  const pedZ0 = -48.12, pedZ1 = -16.28;
+  batches.marble.add(trianglePrismGeo(23.3, pedH, 0.9, 3.0), composeM(ridgeX, pedBase, pedZ0, 0, 0, 0), COL.marble);
+  batches.stone.add(trianglePrismGeo(23.3, pedH, 0.9, 3.0), composeM(ridgeX, pedBase, pedZ1, 0, 0, 0), tinted(rng, COL.stoneWarm, 0.02));
+  // bronze wreaths sit on the gable faces, not on the long eaves
   const wreath = torusGeo(0.82, 0.13, 8, 24);
-  batches.bronze.add(wreath, composeM(150.76, pedBase + 1.25, -32.2, 0, PI / 2, 0, 1, 1, 0.6), COL.bronze);
-  batches.gold.add(sphGeo(0.22, 12, 8), composeM(150.78, pedBase + 1.25, -32.2), null);
+  const wreathY = pedBase + pedH * 0.40;
+  batches.bronze.add(wreath, composeM(ridgeX, wreathY, pedZ0 - 0.47, 0, PI, 0, 1, 1, 0.45), COL.bronze);
+  batches.gold.add(sphGeo(0.22, 12, 8), composeM(ridgeX, wreathY, pedZ0 - 0.52), null);
+  batches.bronze.add(wreath, composeM(ridgeX, wreathY, pedZ1 + 0.47, 0, 0, 0, 1, 1, 0.45), COL.bronze);
+  batches.gold.add(sphGeo(0.22, 12, 8), composeM(ridgeX, wreathY, pedZ1 + 0.52), null);
   // acroteria and ridge-end finials
   for (const z of [-48.3, -16.1]) {
     batches.marble.add(boxGeo(0.7, 0.4, 0.7, 2), composeM(ridgeX, ridgeY + 0.32, z), COL.marble);
@@ -2435,7 +2548,10 @@ const PORTICO_INFO = { colX: 153.0, frontZ: -45.8, backZ: -18.2, colTop: 11.04, 
 })();
 
 /* =========================================================================
-   THE TOWPATH BRIDGE — three arches, one continuous river beneath
+   THE TOWPATH BRIDGE — three arches, one continuous river beneath.
+   The masonry body, flush voussoir bands, deck, parapets and abutments all
+   share the same centreline (xB=34, faces at 30 and 38), so both faces and
+   the barrel soffits read as one thick stone bridge from any angle.
    ========================================================================= */
 function bridgeTopY(u) {
   const t = clamp(u / BRIDGE.halfSpan, -1, 1);
@@ -2447,15 +2563,64 @@ function bridgeArcY(u) {
   const q = clamp(Math.abs(u) / a, 0, 1);
   return spring + rise * Math.sqrt(Math.max(0, 1 - q * q));
 }
+function bridgeArchBandGeo(o, bandW, bandH, depth, seg) {
+  const shape = new THREE.Shape(), N = seg || 30;
+  shape.moveTo(o.c - o.a, o.spring);
+  for (let i = 1; i <= N; i++) {
+    const th = PI * (i / N);
+    shape.lineTo(o.c - o.a * Math.cos(th), o.spring + o.rise * Math.sin(th));
+  }
+  for (let i = N; i >= 0; i--) {
+    const th = PI * (i / N);
+    shape.lineTo(o.c - (o.a + bandW) * Math.cos(th), o.spring + (o.rise + bandH) * Math.sin(th));
+  }
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1, steps: 1 });
+  scaleUV(g, 1 / 2.8, 1 / 2.8);
+  return g;
+}
+function bridgeTunnelLiningGeo(o, xW, xE, zB, jambBottom, widthSeg, archSeg) {
+  // one continuous double-sided vault lining: left jamb, elliptical barrel, right jamb.
+  // It is inset a few centimetres inside the masonry opening and closes the whole
+  // underside, so the tunnel can never read as transparent from any angle.
+  const a = o.a - 0.01, rise = o.rise - 0.01, prof = [], jn = 4;
+  for (let j = 0; j <= jn; j++) prof.push([o.c - a, lerp(jambBottom, o.spring, j / jn)]);
+  for (let j = 1; j <= archSeg; j++) {
+    const th = PI * (j / archSeg);
+    prof.push([o.c - a * Math.cos(th), o.spring + rise * Math.sin(th)]);
+  }
+  for (let j = 1; j <= jn; j++) prof.push([o.c + a, lerp(o.spring, jambBottom, j / jn)]);
+  const cum = [0];
+  for (let j = 1; j < prof.length; j++) cum.push(cum[j - 1] + Math.hypot(prof[j][0] - prof[j - 1][0], prof[j][1] - prof[j - 1][1]));
+  const pos = [], uv = [], col = [], idx = [], M = prof.length - 1;
+  for (let i = 0; i <= widthSeg; i++) {
+    const x = lerp(xW - 0.025, xE + 0.025, i / widthSeg);
+    for (let j = 0; j <= M; j++) {
+      pos.push(x, prof[j][1], zB + prof[j][0]);
+      uv.push((x - xW) / 3.2, cum[j] / 3.2);
+      col.push(0.80, 0.77, 0.71);
+    }
+  }
+  for (let i = 0; i < widthSeg; i++) for (let j = 0; j < M; j++) {
+    const a0 = i * (M + 1) + j, b0 = (i + 1) * (M + 1) + j, a1 = a0 + 1, b1 = b0 + 1;
+    idx.push(a0, b0, b1, a0, b1, a1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 (function buildTowpathBridge() {
-  const B = BRIDGE, xB = B.x, zB = riverCenterZ(xB), rng = new RNG(SEED ^ 0xb21d9e);
+  const B = BRIDGE, xC = B.x, zB = riverCenterZ(xC), rng = new RNG(SEED ^ 0xb21d9e);
   const halfSpan = B.halfSpan, width = B.width, bottom = -5.85;
-  const zc = (TUNNEL.z0 + TUNNEL.z1) / 2;
+  const xW = xC - width / 2, xE = xC + width / 2;
   // wall shape with three arched openings
   const shape = new THREE.Shape();
   shape.moveTo(-halfSpan, bottom);
   shape.lineTo(-halfSpan, bridgeTopY(-halfSpan));
-  const NS = 44;
+  const NS = 72;
   for (let i = 1; i <= NS; i++) {
     const u = -halfSpan + (2 * halfSpan) * (i / NS);
     shape.lineTo(u, bridgeTopY(u));
@@ -2471,7 +2636,7 @@ function bridgeArcY(u) {
     const hole = new THREE.Path();
     hole.moveTo(o.c - o.a, bottom + 0.14);
     hole.lineTo(o.c - o.a, o.spring);
-    const N = 18;
+    const N = 30;
     for (let i = 1; i < N; i++) {
       const th = PI * (i / N);
       hole.lineTo(o.c - o.a * Math.cos(th), o.spring + o.rise * Math.sin(th));
@@ -2481,54 +2646,88 @@ function bridgeArcY(u) {
     hole.closePath();
     shape.holes.push(hole);
   }
-  const body = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, curveSegments: 18, steps: 1 });
+  const body = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, curveSegments: 30, steps: 1 });
   scaleUV(body, 1 / 3.2, 1 / 3.2);
-  addColorAttr(body, 0.97, 0.94, 0.89);
+  addColorAttr(body, 0.95, 0.92, 0.87);
   const bm = new THREE.Mesh(body, MAT.stone);
   bm.rotation.y = -PI / 2;
-  bm.position.set(xB + width / 2, 0, zB);
+  bm.position.set(xC + width / 2, 0, zB);
   bm.castShadow = true; bm.receiveShadow = true; bm.name = 'TowpathBridgeBody';
   scene.add(bm);
   STATIC_MESHES.bridge = bm;
+  // continuous barrel linings inside all three openings (double-sided, so the
+  // underside is fully opaque from every possible viewing angle)
+  for (const o of openings) {
+    const g = bridgeTunnelLiningGeo(o, xW, xE, zB, bottom + 0.14, 5, 30);
+    const lm = new THREE.Mesh(g, MAT.vault);
+    lm.castShadow = false; lm.receiveShadow = true; lm.matrixAutoUpdate = false;
+    lm.name = 'BridgeSoffit_' + o.c;
+    scene.add(lm);
+  }
 
-  // voussoir rings on both faces, keystones
-  for (const faceX of [xB - 0.03, xB + width + 0.03]) {
+  // flush voussoir bands on both faces (same 30-segment ellipses as the openings)
+  for (const [faceX, dir] of [[xW, -1], [xE, 1]]) {
     for (const o of openings) {
-      const pts = [];
-      for (let i = 0; i <= 20; i++) {
-        const th = PI * (i / 20);
-        pts.push(V3(faceX, o.spring + (o.rise + 0.24) * Math.sin(th) + 0.04, zB + o.c - (o.a + 0.22) * Math.cos(th)));
+      const band = bridgeArchBandGeo(o, 0.56, 0.50, 0.12, 30);
+      batches.stone.add(band, composeM(dir < 0 ? faceX : faceX + 0.12, 0, zB, 0, -PI / 2, 0), tinted(rng, COL.stoneWarm, 0.04));
+      // keystone
+      batches.stone.add(boxGeo(0.46, 0.82, 0.34, 1.9), composeM(faceX + dir * 0.10, o.spring + o.rise + 0.42, zB + o.c), tinted(rng, COL.stoneWarm, 0.04));
+      // jamb quoins down to the waterline
+      for (const s of [-1, 1]) {
+        const qh = o.spring - (bottom + 0.2);
+        batches.stone.add(boxGeo(0.20, qh, 0.56, 2.4), composeM(faceX + dir * 0.09, (o.spring + bottom + 0.2) / 2, zB + o.c + s * (o.a + 0.28)), tinted(rng, COL.stoneCool, 0.03));
       }
-      const ring = tubeAlong(pts, 0.22, 6);
-      batches.marble.add(ring, null, tinted(rng, COL.marbleWarm, 0.04));
-      batches.marble.add(boxGeo(0.42, 0.96, 0.72, 1.8), composeM(faceX, o.spring + o.rise + 0.32, zB + o.c), COL.marbleWarm);
     }
   }
-  // deck and parapets following the hump
+  // slim pier buttresses on both faces where the central and side arches meet
+  for (const uu of [-12.8, 12.8]) {
+    for (const [faceX, dir] of [[xW, -1], [xE, 1]]) {
+      batches.stone.add(boxGeo(0.62, 4.55, 1.65, 2.6), composeM(faceX + dir * 0.28, -2.25, zB + uu), tinted(rng, COL.stoneWarm, 0.035));
+      batches.stone.add(boxGeo(0.80, 0.28, 2.0, 2.4), composeM(faceX + dir * 0.30, 0.05, zB + uu), tinted(rng, COL.stoneCool, 0.03));
+    }
+  }
+  // deck and parapets following the hump — centred on the bridge axis
   const segLen = 4.4, nSeg = Math.ceil(2 * halfSpan / segLen);
   for (let i = 0; i < nSeg; i++) {
     const u = -halfSpan + (i + 0.5) * (2 * halfSpan / nSeg);
     const du = 0.3, slope = (bridgeTopY(u + du) - bridgeTopY(u - du)) / (2 * du);
     const ang = -Math.atan(slope);
     const yD = bridgeTopY(u);
-    batches.stone.add(boxGeo(width - 0.5, 0.2, segLen + 0.25, 2.8), composeM(xB + width / 2, yD + 0.06, zB + u, ang, 0, 0), tinted(rng, COL.stoneWarm, 0.035));
-    for (const px of [xB + 0.3, xB + width - 0.3]) {
+    batches.stone.add(boxGeo(width - 0.5, 0.2, segLen + 0.25, 2.8), composeM(xC, yD + 0.06, zB + u, ang, 0, 0), tinted(rng, COL.stoneWarm, 0.035));
+    for (const px of [xC - width / 2 + 0.3, xC + width / 2 - 0.3]) {
       batches.stone.add(boxGeo(0.52, 1.0, segLen + 0.22, 2.6), composeM(px, yD + 0.62, zB + u, ang, 0, 0), tinted(rng, COL.stone, 0.035));
       batches.marble.add(boxGeo(0.68, 0.16, segLen + 0.25, 2.4), composeM(px, yD + 1.18, zB + u, ang, 0, 0), COL.marble);
     }
   }
   // parapet posts at the ends and at mid-span
   for (const u of [-halfSpan + 0.5, -halfSpan * 0.5, 0, halfSpan * 0.5, halfSpan - 0.5]) {
-    for (const px of [xB + 0.3, xB + width - 0.3]) {
+    for (const px of [xC - width / 2 + 0.3, xC + width / 2 - 0.3]) {
       batches.marble.add(boxGeo(0.8, 1.55, 0.8, 2.0), composeM(px, bridgeTopY(u) + 0.72, zB + u), COL.marble);
       batches.stone.add(boxGeo(0.95, 0.2, 0.95, 2.0), composeM(px, bridgeTopY(u) + 1.58, zB + u), COL.stoneWarm);
       batches.gold.add(sphGeo(0.2, 12, 8), composeM(px, bridgeTopY(u) + 1.86, zB + u), null);
     }
   }
-  // low abutment wing walls into the bank
+  // abutments / wing walls into the bank, centred on the same axis
   for (const sz of [-1, 1]) {
-    const ze = zB + sz * (halfSpan + 2.2);
-    batches.stone.add(boxGeo(10.5, 2.6, 5.5, 3.0), composeM(xB + width / 2, 0.7, ze), tinted(rng, COL.stoneCool, 0.03));
+    const ze = zB + sz * (halfSpan + 1.9);
+    batches.stone.add(boxGeo(width + 2.6, 3.0, 4.2, 3.0), composeM(xC, 0.55, ze), tinted(rng, COL.stoneCool, 0.03));
+    // splayed wing walls leading down to the towpath
+    for (const sx of [-1, 1]) {
+      const wx = xC + sx * (width / 2 + 1.65), wz = ze + sz * 1.35;
+      batches.stone.add(boxGeo(0.9, 1.55, 4.6, 2.8), composeM(wx, 0.30, wz, 0, sx * sz * -0.34, 0), tinted(rng, COL.stone, 0.04));
+    }
+    // short approach flight from the bridge landing down to the bank ground
+    const gEnd = terrainHeight(xC, zB + sz * (halfSpan + 5.6));
+    const nSteps = 4, run = 0.9, drop = Math.max(0.4, bridgeTopY(halfSpan) + 0.20 - (gEnd + 0.08));
+    for (let j = 0; j < nSteps; j++) {
+      const top = bridgeTopY(halfSpan) + 0.20 - (j + 1) * drop / nSteps;
+      const uz = halfSpan + 4.0 + (j + 0.5) * run;
+      batches.stone.add(boxGeo(6.2, top - (gEnd - 0.35), run + 0.02, 2.4), composeM(xC, (top + gEnd - 0.35) / 2, zB + sz * uz), tinted(rng, COL.stoneWarm, 0.03));
+    }
+    // low cheek walls flank the flight
+    for (const sx of [-1, 1]) {
+      batches.stone.add(boxGeo(0.4, 1.35, 3.9, 2.2), composeM(xC + sx * 3.35, gEnd + 0.35, zB + sz * (halfSpan + 5.85)), tinted(rng, COL.stoneCool, 0.03));
+    }
   }
 })();
 
@@ -2577,23 +2776,21 @@ function ringGateLeaf(cx, cz, R, angle, inward, swing) {
       pts.push({ a, x, z, gap: false });
     } else pts.push({ a, x: cx + Math.cos(a) * R, z: cz + Math.sin(a) * R, gap: true });
   }
-  // rails between neighbouring posts, arc chords through the gaps
-  let prev = null;
-  for (let i = 0; i <= N; i++) {
-    const cur = pts[i % N];
-    if (prev) {
-      const steps = 3;
-      for (let s = 0; s < steps; s++) {
-        const a0 = prev.a + (cur.a - prev.a) * (s / steps);
-        const a1 = prev.a + (cur.a - prev.a) * ((s + 1) / steps);
-        if (nearGate((a0 + a1) / 2)) continue;
-        const x0 = cx + Math.cos(a0) * R, z0 = cz + Math.sin(a0) * R;
-        const x1 = cx + Math.cos(a1) * R, z1 = cz + Math.sin(a1) * R;
-        addRail(x0, gy + 0.62, z0, x1, gy + 0.62, z1, 0.058);
-        addRail(x0, gy + 1.05, z0, x1, gy + 1.05, z1, 0.058);
-      }
+  // rails between neighbouring posts; the extra TAU point closes the ring in the
+  // forward direction instead of cutting a chord backwards across the yard
+  const closed = pts.concat([{ a: pts[0].a + TAU, x: pts[0].x, z: pts[0].z, gap: pts[0].gap }]);
+  for (let i = 0; i < closed.length - 1; i++) {
+    const prev = closed[i], cur = closed[i + 1];
+    const steps = 3;
+    for (let s = 0; s < steps; s++) {
+      const a0 = prev.a + (cur.a - prev.a) * (s / steps);
+      const a1 = prev.a + (cur.a - prev.a) * ((s + 1) / steps);
+      if (nearGate((a0 + a1) / 2)) continue;
+      const x0 = cx + Math.cos(a0) * R, z0 = cz + Math.sin(a0) * R;
+      const x1 = cx + Math.cos(a1) * R, z1 = cz + Math.sin(a1) * R;
+      addRail(x0, gy + 0.62, z0, x1, gy + 0.62, z1, 0.058);
+      addRail(x0, gy + 1.05, z0, x1, gy + 1.05, z1, 0.058);
     }
-    prev = cur;
   }
   // gate posts and open gate leaves (well clear of the attendant's 8.2 m circle)
   for (const ga of gateAngles) {
@@ -2938,15 +3135,28 @@ function grassAllowed(x, z) {
   if (sd < 5.6) return false;
   if (smoothBox2(x, z, 146, 197, -52, -8, 3) > 0.05) return false;
   if (x > 144 && x < 246 && z > -1 && z < 51) return false;
-  if (x > -134 && x < 134 && z < -62.5 && z > -80.5) return false;
-  // nothing grows through the vaulted arcades, the cavea or the portal passage
-  if (x > -133 && x < 133 && z < -24.3 && z > -64.5) return false;
-  if (Math.abs(x - 56) < 8.5 && z < -56 && z > -82) return false;
+  // nothing grows through the vaulted arcades or the seat rows themselves; the
+  // grass bank tucked behind each block and the earth wings are fair game
+  if (x > -133 && x < 133 && z < -24.3 && z > -64.5) {
+    if (!rearGrassAt(x, z)) return false;
+  }
+  if (Math.abs(x - 56) < 8.5 && z < -56 && z > -88) return false;
   if (x > 227 && x < 238 && z > 8 && z < 27) return false;
   const zr = riverCenterZ(x), hw = riverHalfWidth(x), d = Math.abs(z - zr);
   if (d < hw + 0.6) return false;
   if (Math.abs(d - (hw + 15.4)) < 2.15) return false;
   return true;
+}
+function rearGrassAt(x, z) {
+  if (z > -33.0 || z < -64.5) return false;
+  if (Math.abs(x) > 126.0) return true; // grassed earth wings beside the stands
+  for (const b of BLOCKS) {
+    if (x >= b.x0 - 1.5 && x <= b.x1 + 1.5) {
+      const rowEnd = -33.0 - b.rows * 2.55;
+      return z < rowEnd - 0.20;
+    }
+  }
+  return false;
 }
 (function buildGrass() {
   const rng = new RNG(SEED ^ 0x9a551), mats = [], cols = [];
@@ -2956,7 +3166,7 @@ function grassAllowed(x, z) {
     const region = rng.next();
     let x, z;
     if (region < 0.55) { x = rng.range(-260, 310); z = rng.range(25.5, 130); }
-    else if (region < 0.80) { x = rng.range(-260, 310); z = rng.range(-175, -81); }
+    else if (region < 0.80) { x = rng.range(-260, 310); z = rng.range(-175, -62); }
     else { x = rng.range(-330, 340); z = rng.range(-120, 200); }
     if (!grassAllowed(x, z)) continue;
     if (z > 0 && z < 65 && routeXZClearance(x, z, 2) < 2.0) continue;
@@ -3120,7 +3330,8 @@ function treeAllowed(x, z, minClear) {
   if (stadiumSDF(x, z, R_WALL, H_STRAIGHT) < 11.0) return false;
   if (x > 142 && x < 200 && z > -56 && z < -6) return false;
   if (x > 142 && x < 250 && z > -5 && z < 52) return false;
-  if (x > -137 && x < 137 && z < -61.5 && z > -84.5) return false;
+  if (x > 43 && x < 69 && z < -55 && z > -93) return false; // portal, stair flight and its approach
+  if (Math.abs(x) > 122 && Math.abs(x) < 137 && z < -23 && z > -67) return false; // solid end-return walls and hill contact
   if (x > 226 && x < 238 && z > 7 && z < 28) return false;
   const zr = riverCenterZ(x), hw = riverHalfWidth(x), d = z - zr;
   if (Math.abs(d) < hw + 10.2) return false;
@@ -3145,6 +3356,8 @@ function treeAllowed(x, z, minClear) {
   }
   // behind the cavea, on the rising north ridge
   scatter(46, [-235, 235], [-180, -93], ['pine', 'pine', 'plane', 'cypress'], [0.9, 1.25], 12, false);
+  // scattered trees on the grassy hill shoulder that swallows the back of the cavea
+  scatter(26, [-245, 245], [-93, -73], ['plane', 'olive', 'pine', 'cypress', 'plane'], [0.8, 1.15], 14, false);
   // the grassy shoulders west and east of the stands
   scatter(28, [-270, -138], [-96, -18], ['plane', 'pine', 'cypress', 'olive'], [0.85, 1.2], 12, false);
   scatter(22, [138, 320], [-155, -88], ['pine', 'plane', 'cypress', 'olive', 'plane'], [0.85, 1.25], 8, false);
@@ -4446,15 +4659,16 @@ function bindCameraControls() {
 const _shadowFocus = V3(0, 0, 0), _sunLightPos = V3(0, 0, 0);
 function updateWorldLighting(t, lookX, lookZ, camY) {
   const phase = (t / MASTER_LOOP) * TAU;
-  const ext = clamp(52 + 2.05 * Math.max(0, camY - 4), 52, 142);
-  _shadowFocus.set(lookX, 0, lookZ);
+  // Fixed wide coverage: no follow-the-camera shadow box and no reach/texture churn.
+  const ext = SHADOW_STATE.extent;
+  _shadowFocus.copy(SHADOW_STATE.focus);
   sunLight.target.position.copy(_shadowFocus);
-  _sunLightPos.copy(_shadowFocus).addScaledVector(SUN_POS, 230);
+  _sunLightPos.copy(_shadowFocus).addScaledVector(SUN_POS, 360);
   sunLight.position.copy(_sunLightPos);
   sunLight.target.updateMatrixWorld();
   const sc = sunLight.shadow.camera;
   sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext;
-  sc.near = 8; sc.far = 530;
+  sc.near = 20; sc.far = 700;
   sc.updateProjectionMatrix();
   sunLight.updateMatrixWorld();
   // a subtle breathing of the morning light keeps even the light itself periodic
@@ -5046,6 +5260,13 @@ function runAudit() {
     drawCalls: RENDER_STATS.calls, trianglesLastFrame: RENDER_STATS.triangles, fpsSmoothed: +fpsSmooth.toFixed(1)
   };
   A.metrics.flatCamera = { roll: 0, allowed: 'yaw + pitch only', mode: CAM.cinematic ? 'cinematic' : 'manual', fov: +CAM.fov.toFixed(2) };
+  const scL = sunLight.shadow.camera;
+  A.metrics.lighting = {
+    shadowMapPx: sunLight.shadow.mapSize.x, orthoHalfExtent: +((scL.right - scL.left) / 2).toFixed(1),
+    shadowFocus: [sunLight.target.position.x, 0, sunLight.target.position.z], shadowFar: scL.far,
+    fixedCoverage: true, note: 'one static wide shadow box renders the whole playable landscape every frame'
+  };
+  if (sunLight.shadow.mapSize.x < 4096 || (scL.right - scL.left) / 2 < 200) fail('shadow-coverage', 'shadow map no longer covers the wide landscape');
   return A;
 }
 

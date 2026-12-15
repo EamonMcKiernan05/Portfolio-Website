@@ -2043,13 +2043,13 @@ function makeTreeSpecs() {
   const oaks = [
     [-82, -70, 1.10], [-73, -28, 0.98], [-89, -44, 1.02], [58, -76, 1.05], [86, -50, 0.98],
     [87, 8, 1.04], [86, 31, 0.92], [92, -15, 0.96], [-97, 9, 0.95], [-69, 42, 0.88],
-    [44, -82, 0.94], [-26, -92, 1.0], [-46, 75, 0.95], [74, 90, 0.98], [102, 48, 0.96]
+    [44, -82, 0.94], [-26, -92, 1.0], [-46, 100, 0.95], [74, 110, 0.98], [102, 44, 0.96]
   ];
   for (const [x, z, sc] of oaks) addTreeSpec('oak', x, z, sc);
   // weeping willows on the riverbanks, outside the low river sweep
   const willows = [
-    [-55, 57, 1.02], [-70, 61, 0.94], [61, 58, 0.97], [95, 66, 1.0], [122, 78, 0.92],
-    [36, 100, 0.95], [-8, 95, 0.90], [-94, 74, 1.0]
+    [-55, 52, 1.02], [-70, 56, 0.94], [61, 54, 0.97], [95, 62, 1.0], [122, 132, 0.92],
+    [70, 120, 0.95], [-60, 98, 0.90], [-94, 68, 1.0]
   ];
   for (const [x, z, sc] of willows) addTreeSpec('willow', x, z, sc);
   // old apple orchard west of the estate
@@ -2089,51 +2089,50 @@ function createTrees(scene) {
       }
     } else if (type === 'oak') {
       const H = (9.6 + rnd() * 1.7) * scale;
-      top = H + 1.5; canR = 6.4 * scale; trunkR = 0.48 * scale;
-      const th = H * 0.48;
-      const topP = new THREE.Vector3(x + (rnd() - 0.5) * 0.5, by + th, z + (rnd() - 0.5) * 0.5);
+      top = H + 1.5; canR = 5.25 * scale; trunkR = 0.55 * scale;
+      const th = H * 0.56;
+      const topP = new THREE.Vector3(x + (rnd() - 0.5) * 0.4, by + th, z + (rnd() - 0.5) * 0.4);
       addBranch(new THREE.Vector3(x, by, z), topP, trunkR);
-      const crownY = by + H * 0.72;
-      for (let k = 0; k < 23; k++) {
-        const ang = rnd() * TAU, rr = Math.pow(rnd(), 0.62) * 4.0 * scale;
+      const crownY = by + H * 0.73;
+      for (let k = 0; k < 24; k++) {
+        const ang = rnd() * TAU, rr = Math.pow(rnd(), 0.62) * 3.05 * scale;
         const ox = Math.cos(ang) * rr, oz = Math.sin(ang) * rr;
-        const oy = (rnd() - 0.45) * 2.7 * scale + (1.0 - rr / (4.6 * scale)) * 1.05 * scale;
-        const rad = (1.02 + rnd() * 0.95) * scale;
+        const oy = (rnd() - 0.42) * 2.25 * scale + (1.0 - rr / (3.5 * scale)) * 0.95 * scale;
+        const rad = (0.94 + rnd() * 0.78) * scale;
         const bp = new THREE.Vector3(x + ox, crownY + oy, z + oz);
         blobList.push({ x: bp.x, y: bp.y, z: bp.z, sx: rad, sy: rad * (0.82 + rnd() * 0.35), sz: rad, rot: rnd() * TAU, color: blobColor(type) });
-        if (k < 5) {
-          const start = new THREE.Vector3(x + ox * 0.15, by + th * (0.72 + 0.06 * k), z + oz * 0.15);
-          addBranch(start, new THREE.Vector3(bp.x, bp.y - rad * 0.5, bp.z), 0.15 * scale);
-        }
+        // every crown cluster grows from the visible central branch hub
+        addBranch(topP.clone(), new THREE.Vector3(bp.x, bp.y - rad * 0.28, bp.z), 0.115 * scale);
       }
     } else if (type === 'willow') {
       const H = (9.0 + rnd() * 1.3) * scale;
-      top = H + 0.9; canR = 6.9 * scale; trunkR = 0.44 * scale;
-      const th = H * 0.34;
-      const topP = new THREE.Vector3(x + (rnd() - 0.5) * 0.7, by + th, z + (rnd() - 0.5) * 0.7);
+      top = H + 1.0; canR = 5.4 * scale; trunkR = 0.52 * scale;
+      const th = H * 0.44;
+      const topP = new THREE.Vector3(x + (rnd() - 0.5) * 0.45, by + th, z + (rnd() - 0.5) * 0.45);
       addBranch(new THREE.Vector3(x, by, z), topP, trunkR);
-      for (let k = 0; k < 22; k++) {
-        const ang = rnd() * TAU, rr = Math.sqrt(rnd()) * 4.3 * scale;
+      for (let k = 0; k < 25; k++) {
+        const ang = rnd() * TAU, rr = Math.sqrt(rnd()) * 3.15 * scale;
         const ox = Math.cos(ang) * rr, oz = Math.sin(ang) * rr;
-        const droop = rr / (4.3 * scale);
-        const oy = lerp(4.4, 1.9, droop) * scale + rnd() * 0.7 * scale;
-        const rad = (0.98 + rnd() * 0.82) * scale;
-        blobList.push({ x: x + ox, y: by + oy, z: z + oz, sx: rad, sy: rad * (1.05 + droop * 0.55 + rnd() * 0.25), sz: rad, rot: rnd() * TAU, color: blobColor(type) });
-        if (k < 5) addBranch(topP.clone(), new THREE.Vector3(x + ox * 0.7, by + oy - 0.5, z + oz * 0.7), 0.14 * scale);
+        const droop = rr / (3.15 * scale);
+        const oy = lerp(5.8, 3.9, droop) * scale + rnd() * 0.5 * scale;
+        const rad = (0.82 + rnd() * 0.56) * scale;
+        const sy = rad * (1.0 + droop * 0.32 + rnd() * 0.16);
+        blobList.push({ x: x + ox, y: by + oy, z: z + oz, sx: rad, sy, sz: rad, rot: rnd() * TAU, color: blobColor(type) });
+        addBranch(topP.clone(), new THREE.Vector3(x + ox * 0.80, by + oy - sy * 0.12, z + oz * 0.80), 0.115 * scale);
       }
     } else { // apple
       const H = (4.6 + rnd() * 0.9) * scale;
-      top = H + 0.8; canR = 2.9 * scale; trunkR = 0.19 * scale;
-      const th = H * 0.36;
+      top = H + 0.9; canR = 2.55 * scale; trunkR = 0.22 * scale;
+      const th = H * 0.44;
       const topP = new THREE.Vector3(x, by + th, z);
       addBranch(new THREE.Vector3(x, by, z), topP, trunkR);
       for (let k = 0; k < 11; k++) {
-        const ang = rnd() * TAU, rr = Math.sqrt(rnd()) * 1.55 * scale;
+        const ang = rnd() * TAU, rr = Math.sqrt(rnd()) * 1.22 * scale;
         const ox = Math.cos(ang) * rr, oz = Math.sin(ang) * rr;
-        const oy = H * 0.62 + (rnd() - 0.4) * 1.25 * scale;
-        const rad = (0.72 + rnd() * 0.45) * scale * (1 - rr * 0.10);
+        const oy = H * 0.64 + (rnd() - 0.4) * 1.1 * scale;
+        const rad = (0.68 + rnd() * 0.36) * scale * (1 - rr * 0.08);
         blobList.push({ x: x + ox, y: by + oy, z: z + oz, sx: rad, sy: rad * (0.85 + rnd() * 0.2), sz: rad, rot: rnd() * TAU, color: blobColor(type) });
-        if (k < 3) addBranch(topP.clone(), new THREE.Vector3(x + ox * 0.8, by + oy, z + oz * 0.8), 0.08 * scale);
+        addBranch(topP.clone(), new THREE.Vector3(x + ox * 0.84, by + oy, z + oz * 0.84), 0.065 * scale);
       }
       // a few red apples tucked under the crown
       for (let k = 0; k < 5; k++) {
@@ -2141,12 +2140,22 @@ function createTrees(scene) {
         appleList.push({ x: x + Math.cos(ang) * rr, y: by + H * 0.55 + rnd() * 0.6, z: z + Math.sin(ang) * rr, s: 0.085 + rnd() * 0.04 });
       }
     }
+    // low shrubs hugging the trunk base anchor each tree visually to the ground
+    if (type !== 'poplar') {
+      for (let k = 0; k < 2; k++) {
+        const ang = rnd() * TAU, rr = (0.28 + rnd() * 0.4) * scale;
+        const rad = (0.52 + rnd() * 0.2) * scale, sy = rad * (0.85 + rnd() * 0.18);
+        const col = blobColor(type).multiplyScalar(0.86);
+        blobList.push({ x: x + Math.cos(ang) * rr, y: by + sy * 0.52, z: z + Math.sin(ang) * rr, sx: rad, sy, sz: rad, rot: rnd() * TAU, color: col });
+      }
+    }
     COL.trees.push({ x, z, radius: canR, top, trunkR, type });
   }
 
   // ----- instanced trunk geometry -----
   const trunkGeo = new THREE.CylinderGeometry(0.68, 1.0, 1.0, 7, 1);
-  trunkGeo.translate(0, 0.5, 0);
+  // Geometry is centred at y=0, so each instance placed at the segment midpoint
+  // with Y-scale = segment length runs exactly from a (base) to b (tip/top).
   const trunkMat = addCloudShadow(new THREE.MeshStandardMaterial({ map: TEX.bark, color: 0xbfae97, roughness: 0.97, metalness: 0 }), 0.16);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, trunkList.length);
   trunks.name = 'TreeTrunksBranches'; trunks.castShadow = true; trunks.receiveShadow = true; trunks.frustumCulled = false;
@@ -2230,7 +2239,7 @@ function createTrees(scene) {
   const farMat = addCloudShadow(new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 1.0, metalness: 0 }), 0.24);
   const farCount = 860;
   const far = new THREE.InstancedMesh(farGeo, farMat, farCount);
-  far.name = 'DistantWoods'; far.castShadow = false; far.receiveShadow = false; far.frustumCulled = false;
+  far.name = 'DistantWoods'; far.castShadow = true; far.receiveShadow = false; far.frustumCulled = false;
   const frnd = mulberry32(SEED ^ 0xFA57);
   const farPal = [C('#4a6b3b'), C('#567646'), C('#61814a'), C('#4c6d3e'), C('#6b8750'), C('#7a8d4c'), C('#5a7b4e')];
   let fi = 0, guard = 0;
@@ -4672,6 +4681,23 @@ function runAudit(api) {
     add('estate · named places, route fit & fixed seed', true, `timber lookout, vine-covered gate with sign & open iron leaves, 8 m service avenue, cornflower meadow, river landing & boathouse, wooded valley and real distant hills; seed 0x${SEED.toString(16).toUpperCase()}`);
   }
 
+  // ── 7 · dry-land trees & shadow coverage to the first hilltops ─────────────
+  {
+    let wet = [], minBase = 1e9, minBankRatio = 1e9;
+    for (const t of COL.trees) {
+      const h = terrainH(t.x, t.z), ratio = riverDist(t.x, t.z) / riverW(t.x);
+      minBase = Math.min(minBase, h); minBankRatio = Math.min(minBankRatio, ratio);
+      if (h < WATER_Y + 0.45 || ratio < 1.55) wet.push({ x: t.x, z: t.z, type: t.type, h: +h.toFixed(2), ratio: +ratio.toFixed(2) });
+    }
+    add('trees · every trunk stands on dry land outside the river channel', wet.length === 0,
+      `${COL.trees.length} near trees checked; lowest trunk base y=${fmt(minBase, 2)} m (water mean ${WATER_Y} m, trough ${fmt(WATER_Y - WATER_AMP)} m); closest bank ratio d/W=${fmt(minBankRatio, 2)} (channel ends at 1.50; 1.55 threshold); planted in water = ${wet.length}`);
+    const farWoods = GAME.scene.getObjectByName('DistantWoods');
+    const sc = GAME.sun.shadow.camera;
+    const covered = sc.right >= 320 && sc.left <= -320 && sc.top >= 320 && sc.bottom <= -320;
+    add('shadows · single sun shadow covers the whole estate, river & first hilltops', covered && farWoods && farWoods.castShadow === true && GAME.sun.castShadow,
+      `orthographic shadow camera ${fmt(sc.right - sc.left, 0)} × ${fmt(sc.top - sc.bottom, 0)} m centred at (${fmt(GAME.sun.target.position.x, 0)}, ${fmt(GAME.sun.target.position.z, 0)}), map ${GAME.sun.shadow.mapSize.x}², near/far ${fmt(sc.near, 0)}–${fmt(sc.far, 0)} m; far hill woods cast shadows = ${farWoods ? farWoods.castShadow : false}`);
+  }
+
   const pass = checks.every(c => c.pass);
   // restore live state
   camState.elapsed = savedElapsed;
@@ -4696,23 +4722,21 @@ const _sunSide = new THREE.Vector3(0.70, 0, 0.56).normalize();
 const _sunUp = new THREE.Vector3(0, 1, 0);
 const _lightDir = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
+// Wide, fixed shadow estate: 660 × 660 m centred just south of the maze covers
+// the whole estate, river and the first ring of hill farms & woods.
+const SHADOW_HALF = 330.0;
+const SHADOW_FOCUS = new THREE.Vector3(0, 0, 20);
+const SHADOW_LIGHT_DIST = 620.0;
 
 function updateSunForFrame(frame, tm) {
   const u = mod(tm, LOOP) / LOOP;
   // tiny periodic drift of the sun direction so every cast shadow breathes with the loop
   const wob = 0.030 * Math.cos(TAU * 3 * u + 0.2) + 0.012 * Math.cos(TAU * 7 * u + 1.0);
   _lightDir.copy(SUN_DIR).addScaledVector(_sunSide, wob).addScaledVector(_sunUp, 0.010 * Math.sin(TAU * 4 * u + 0.6)).normalize();
-  _fwd.set(-Math.sin(frame.yaw) * Math.cos(frame.pitch), Math.sin(frame.pitch), -Math.cos(frame.yaw) * Math.cos(frame.pitch));
-  let dist = 22;
-  if (_fwd.y < -0.10) dist = clamp(-frame.pos.y / _fwd.y, 14, 104);
-  let fx = frame.pos.x + _fwd.x * dist, fz = frame.pos.z + _fwd.z * dist;
-  // keep the soft shadow frustum over land/flowers rather than open water where possible
-  fx = clamp(fx, -75, 92);
-  fz = clamp(fz, -92, 85);
-  GAME.sun.target.position.set(fx, 0, fz);
-  GAME.sun.position.copy(GAME.sun.target.position).addScaledVector(_lightDir, 120);
+  GAME.sun.target.position.copy(SHADOW_FOCUS);
+  GAME.sun.position.copy(SHADOW_FOCUS).addScaledVector(_lightDir, SHADOW_LIGHT_DIST);
   GAME.sun.target.updateMatrixWorld();
-  if (GAME.hemi) GAME.hemi.position.set(fx, 60, fz);
+  if (GAME.hemi) GAME.hemi.position.set(0, 60, 20);
 }
 
 function updateAll(t, realDt, snap = false) {
@@ -4765,11 +4789,14 @@ function boot() {
   scene.add(hemi); GAME.hemi = hemi;
   const sun = new THREE.DirectionalLight(0xffd7a2, 3.5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const shadowRes = Math.min(4096, renderer.capabilities.maxTextureSize || 4096);
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
   const sc = sun.shadow.camera;
-  sc.left = -37; sc.right = 37; sc.top = 37; sc.bottom = -37; sc.near = 12; sc.far = 250; sc.updateProjectionMatrix();
-  sun.shadow.bias = -0.00032; sun.shadow.normalBias = 0.045;
+  sc.left = -SHADOW_HALF; sc.right = SHADOW_HALF; sc.top = SHADOW_HALF; sc.bottom = -SHADOW_HALF;
+  sc.near = 50; sc.far = 1220; sc.updateProjectionMatrix();
+  sun.shadow.bias = -0.00028; sun.shadow.normalBias = 0.075;
   scene.add(sun); scene.add(sun.target); GAME.sun = sun;
+  GAME.shadowHalf = SHADOW_HALF; GAME.shadowRes = shadowRes;
   const fill = new THREE.DirectionalLight(0xbcd2e8, 0.42);
   fill.position.set(50, 38, -42); scene.add(fill);
 
