@@ -1481,7 +1481,7 @@ STYLE = """<style>
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;overflow-x:clip;scrollbar-color:var(--line-2) var(--bg)}
-body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.62;font-size:16px;-webkit-font-smoothing:antialiased;overflow-x:clip;position:relative}
+body{background-color:var(--bg);background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIiB2aWV3Qm94PSIwIDAgNjAwIDYwMCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRDhBNzNDIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2Utb3BhY2l0eT0iLjE3Ij48cGF0aCBkPSJNMzYgNzAgSDEyMCBMMTYwIDExMCBIMjUwIi8+PHBhdGggZD0iTTM2IDkyIEgxMTIgTDE1MCAxMzAgSDIxNCIvPjxwYXRoIGQ9Ik0zMzAgNTIgSDQxMiBMNDU4IDk4IFYxODQiLz48cGF0aCBkPSJNNDg2IDQ2IFYxMzIgTDQ0NiAxNzIgSDM4NCIvPjxwYXRoIGQ9Ik01MjggMzAwIFYzOTYgTDQ4OCA0MzYgSDM4NiIvPjxwYXRoIGQ9Ik01NCAzMDAgSDE1MCBMMTk2IDM0NiBIMzEwIEwzNDQgMzgwIEg0NDgiLz48cGF0aCBkPSJNODIgNDg2IEgxOTAgTDIzMiA0NDQgSDMxOCIvPjxwYXRoIGQ9Ik00MDAgNTIwIEg0NzIgTDUxNiA0NzYgVjQxNCIvPjxjaXJjbGUgY3g9IjM2IiBjeT0iNzAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIyNTAiIGN5PSIxMTAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzNiIgY3k9IjkyIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMjE0IiBjeT0iMTMwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMzMwIiBjeT0iNTIiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0NTgiIGN5PSIxODQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0ODYiIGN5PSI0NiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NCIgY3k9IjE3MiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjUyOCIgY3k9IjMwMCIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NiIgY3k9IjQzNiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjU0IiBjeT0iMzAwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iNDQ4IiBjeT0iMzgwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iODIiIGN5PSI0ODYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzMTgiIGN5PSI0NDQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MDAiIGN5PSI1MjAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MTQiIGN5PSI0NzYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIxMjAiIGN5PSI3MCIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSI0MTIiIGN5PSI1MiIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIxOTYiIGN5PSIzNDYiIHI9IjMuNCIgZmlsbD0iI0Q4QTczQyIgc3Ryb2tlPSJub25lIi8+PGNpcmNsZSBjeD0iMjMyIiBjeT0iNDQ0IiByPSIzLjQiIGZpbGw9IiNEOEE3M0MiIHN0cm9rZT0ibm9uZSIvPjwvZz48L3N2Zz4=");background-size:600px 600px;background-repeat:repeat;color:var(--ink);font-family:var(--sans);line-height:1.62;font-size:16px;-webkit-font-smoothing:antialiased;overflow-x:clip;position:relative}
 body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.06;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
   background-size:160px 160px}
@@ -1502,21 +1502,9 @@ code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;c
 .gal-back{font-family:var(--display);font-size:17px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);text-decoration:none}
 .gal-back:hover{color:var(--accent)}
 .gal-top-r{font-size:12.5px;color:var(--mute)}
-.gal-h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,7.4vw,112px);line-height:.88;letter-spacing:.004em;text-transform:uppercase;color:var(--ink);margin-top:clamp(22px,5vh,56px)}
+.gal-h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,7.4vw,112px);line-height:.88;letter-spacing:.004em;text-transform:uppercase;color:var(--accent);margin-top:clamp(22px,5vh,56px)}
 .gal-lede{font-size:16.5px;line-height:1.6;color:var(--dim);margin-top:18px;max-width:68ch}
 .gal-meta{font-size:12.5px;color:var(--mute);margin-top:14px;line-height:1.8}
-
-/* tally */
-.gal-tally{display:flex;flex-wrap:wrap;gap:14px 64px;margin-top:36px}
-.tally{display:flex;flex-direction:column;gap:4px}
-.tnum{font-family:var(--display);font-weight:600;font-size:clamp(44px,5.4vw,76px);line-height:.9;font-variant-numeric:tabular-nums;letter-spacing:.004em;color:var(--ink)}
-.tlab{font-size:13px;color:var(--dim)}
-
-/* marquee */
-.mq{overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:11px 0;margin-top:40px}
-.mq-t{display:flex;align-items:center;width:max-content;animation:mq 60s linear infinite}
-.mq-t span{font-family:var(--display);font-size:18px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:0 20px;white-space:nowrap}
-@keyframes mq{to{transform:translateX(-50%)}}
 
 /* sections (gallery index) */
 .gal-sec-m{border-top:1px solid var(--line)}
@@ -1524,8 +1512,8 @@ code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;c
 .gal-sec-m:last-of-type{border-bottom:1px solid var(--line)}
 .gal-sec-m>summary{display:flex;align-items:baseline;gap:18px;cursor:pointer;list-style:none;padding:16px 0}
 .gal-sec-m>summary::-webkit-details-marker{display:none}
-.gal-sec-t{font-family:var(--display);font-weight:600;font-size:clamp(24px,3.2vw,44px);line-height:1;letter-spacing:.005em;text-transform:uppercase;color:var(--ink);transition:color .2s}
-.gal-sec-m>summary:hover .gal-sec-t{color:var(--accent)}
+.gal-sec-t{font-family:var(--display);font-weight:600;font-size:clamp(24px,3.2vw,44px);line-height:1;letter-spacing:.005em;text-transform:uppercase;color:var(--accent);transition:color .2s}
+.gal-sec-m>summary:hover .gal-sec-t{color:var(--ink)}
 .gal-sec-c{font-size:13px;color:var(--mute);white-space:nowrap;margin-left:auto}
 .gal-sec-m>summary::after{content:"+";margin-left:8px;font-family:var(--sans);font-size:24px;font-weight:300;line-height:1;color:var(--accent);width:22px;text-align:right}
 .gal-sec-m[open]>summary::after{content:"\\2212"}
@@ -1542,19 +1530,24 @@ code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;c
 .gal-h .gal-grid{margin-top:22px}
 
 /* cards */
-.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:30px 22px;padding:22px 0 10px}
-.gal-card{display:flex;flex-direction:column;gap:10px;min-width:0;color:inherit;text-decoration:none;background:none}
-.gal-thumbwrap{display:block;aspect-ratio:4/3;overflow:hidden;background:#0c0b08}
-.gal-thumbwrap img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.9) brightness(.86);transition:transform .8s var(--ease-out2),filter .35s}
-.gal-card:hover .gal-thumbwrap img{transform:scale(1.035);filter:saturate(1) brightness(1)}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px;padding:0 0 26px}
+.gal-card{display:flex;flex-direction:column;min-width:0;background:transparent;border:1px solid var(--line);color:inherit;transition:border-color .18s ease}
+.gal-card:hover{border-color:var(--accent)}
+.gal-card:focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-thumbwrap{display:block;aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--line);background:#0c0b08}
+.gal-thumbwrap img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.96) brightness(.94);transition:filter .25s var(--ease-out)}
+.gal-card:hover .gal-thumbwrap img{filter:saturate(1.04) brightness(1)}
 .gal-thumbwrap.empty{background:#12100c}
-.gal-body{display:flex;flex-direction:column;gap:3px;min-width:0}
-.gal-t{font-family:var(--display);font-weight:600;font-size:21px;line-height:1.08;color:var(--ink);transition:color .2s}
-.gal-card:hover .gal-t{color:var(--accent)}
-.gal-m{font-size:12.5px;color:var(--dim)}
-.gal-m2{font-size:12px;color:var(--mute)}
-.gal-go{font-size:12.5px;color:var(--mute);margin-top:2px}
-.gal-card:hover .gal-go{color:var(--ink)}
+.gal-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.gal-t{font-family:var(--display);font-size:19px;font-weight:600;line-height:1.15;letter-spacing:.005em;color:var(--ink)}
+.gal-m{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.gal-time{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.gal-go{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--accent);margin-top:auto;padding-top:12px;transition:transform .2s var(--ease-out)}
+.gal-card:hover .gal-go{transform:translateX(3px)}
+.gal-chip{align-self:flex-start;display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line-2);color:var(--dim);margin-top:2px}
+.gal-chip.local{color:var(--accent);border-color:rgba(216,167,60,.45)}
+.gal-chip.cloud{color:var(--mute)}
+.gal-chip.unknown{color:var(--mute);border-style:dashed}
 
 /* build page */
 .gal-sec{margin-top:84px}
@@ -1832,7 +1825,7 @@ def buildtime(b):
     if not m:
         return ""
     label = f"{m // 60}h {m % 60:02d}m" if m >= 60 else f"{m} min"
-    return f"built in {label}"
+    return f'<div class="gal-time">built in {label}</div>'
 
 
 def stat_label(m):
@@ -1863,7 +1856,7 @@ def stats_block(b):
     return f'<div class="gal-stats rev">{rows}</div>'
 
 
-def card_html(b, i=0):
+def card_html(b):
     sv = SERVING.get(b["slug"], {})
     kind = sv.get("kind", "")
     tag = {"local": f"{html.escape(sv.get('provider',''))} · .5",
@@ -1873,20 +1866,20 @@ def card_html(b, i=0):
            f'alt="{html.escape(b["title"])} — {html.escape(b["model"])}" loading="lazy"></span>'
            if thumb.exists() and thumb.stat().st_size > 15000 else
            '<span class="gal-thumbwrap empty" aria-hidden="true"></span>')
-    m2 = " · ".join(x for x in (tag, buildtime(b)) if x)
-    return f"""      <a class="gal-card rev" href="gallery/model-testing/{b['slug']}.html" style="--rd:{(i % 4) * 55}ms">
+    return f"""      <a class="gal-card" href="gallery/model-testing/{b['slug']}.html">
         {img}
-        <span class="gal-body">
-          <span class="gal-t">{html.escape(b['title'])}</span>
-          <span class="gal-m">{html.escape(b['model'])}</span>
-          <span class="gal-m2">{m2}</span>
-          <span class="gal-go">prompt + build &#8599;</span>
-        </span>
+        <div class="gal-body">
+          <div class="gal-t">{html.escape(b['title'])}</div>
+          <div class="gal-m">{html.escape(b['model'])}</div>
+          <div class="gal-chip {kind or 'unknown'}">{tag}</div>
+          {buildtime(b)}
+          <div class="gal-go">prompt + build &#8594;</div>
+        </div>
       </a>"""
 
 
 def grid(items):
-    return '<div class="gal-grid">\n' + "\n".join(card_html(b, i) for i, b in enumerate(items)) + '\n    </div>'
+    return '<div class="gal-grid">\n' + "\n".join(card_html(b) for b in items) + '\n    </div>'
 
 
 def harness_block(name, items):
@@ -1947,11 +1940,6 @@ def index_page():
 {body}
   </details>""")
     total = len(BUILDS)
-    shown = [g for g in GROUP_ORDER if by_group.get(g)]
-    total_models = len(shown)
-    total_harness = len({b.get("harness") for b in BUILDS if b.get("harness")})
-    mq = " &middot; ".join(html.escape(GROUP_LABEL.get(g, g)) for g in shown)
-    marquee = f"<span>{mq}</span><span>{mq}</span>"
     return HEAD.format(
         title="Model testing gallery — Eamon McKiernan",
         desc="One-shot browser demos written by AI models — local and cloud — organised by model, with the harness and serving config behind each build.",
@@ -1965,12 +1953,6 @@ def index_page():
   <h1 class="gal-h1">Model testing gallery</h1>
   <p class="gal-lede">{total} browser demos written by AI models, grouped by the model that wrote them. Most are one prompt and one self-contained HTML file; a few ran as a short session with follow-ups. Published as they came out — defects and all. Every build records the harness it ran under and what served it: my own V100s, or a cloud plan.</p>
 
-  <div class="gal-tally">
-    <div class="tally"><span class="tnum" data-count="{total}">{total}</span><span class="tlab">builds</span></div>
-    <div class="tally"><span class="tnum" data-count="{total_models}">{total_models}</span><span class="tlab">model sections</span></div>
-    <div class="tally"><span class="tnum" data-count="{total_harness}">{total_harness}</span><span class="tlab">harnesses</span></div>
-  </div>
-  <div class="mq" aria-hidden="true"><div class="mq-t">{marquee}</div></div>
 
 {chr(10).join(sections)}
 
