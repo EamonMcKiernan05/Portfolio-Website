@@ -1413,6 +1413,38 @@ BUILDS = [
          variant='', title='Wind Wheels at the Soda Flats', prompt='wind-wheels-at-the-soda-flats', session='403eb702-b54b-44f9-9165-dcb5104778f1',
          followups=0, date='15 Dec 2026', build_min=79, kb=848,
          blurb='One pass, 1 h 19 m.'),
+    dict(rel='DeepSeek 1214 Maya XS/sky-temple.html', slug='deepseek-1214-maya-xs-sky-temple', model='DeepSeek 1214', group='DeepSeek 1214', harness='DeepSeek Harness',
+         variant='Maya XS', title='THE PAGODA', prompt='pagoda', session='4cae89ca-a548-4b1a-87fd-8b9934919c16',
+         followups=0, date='16 Dec 2026', build_min=282, kb=811,
+         blurb='One pass, 4 h 42 m.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/airport-boarding-gates.mp4', slug='deepseek-v4-1-flash-1214-airport-boarding-gates', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Airport Boarding Gates', prompt='airport-boarding-gates', session='f6fb489c-2f99-4d48-8241-84df622d6043',
+         followups=4, date='16 Dec 2026', build_min=828, kb=58439,
+         blurb='9 h 11 m first pass, then 4 follow-ups — 13 h 48 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/aquarium-tunnel.mp4', slug='deepseek-v4-1-flash-1214-aquarium-tunnel', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Aquarium Tunnel', prompt='aquarium-tunnel', session='2e03b015-6485-4cc9-bded-34c04678c071',
+         followups=7, date='16 Dec 2026', build_min=482, kb=19978,
+         blurb='4 h 12 m first pass, then 7 follow-ups — 8 h 2 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/castle-great-hall.mp4', slug='deepseek-v4-1-flash-1214-castle-great-hall', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Castle Great Hall', prompt='castle-great-hall', session='c570de86-283a-4956-a1dc-2893a8c53982',
+         followups=17, date='16 Dec 2026', build_min=559, kb=54431,
+         blurb='3 h 59 m first pass, then 17 follow-ups — 9 h 19 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/grand-railway-station.mp4', slug='deepseek-v4-1-flash-1214-grand-railway-station', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Grand Railway Station', prompt='grand-railway-station', session='35c3c2e6-5ea0-45fb-9e35-cafa8e370b5a',
+         followups=5, date='16 Dec 2026', build_min=327, kb=60603,
+         blurb='2 h 10 m first pass, then 5 follow-ups — 5 h 27 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/indoor-shopping-centre.mp4', slug='deepseek-v4-1-flash-1214-indoor-shopping-centre', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Indoor Shopping Centre', prompt='indoor-shopping-centre', session='20c4550c-bfae-467a-a338-c53598e99cf7',
+         followups=2, date='16 Dec 2026', build_min=471, kb=66911,
+         blurb='5 h 41 m first pass, then 2 follow-ups — 7 h 51 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/medieval-cloth-market.mp4', slug='deepseek-v4-1-flash-1214-medieval-cloth-market', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Medieval Cloth Market', prompt='medieval-cloth-market', session='92a819c3-742a-46bb-a09f-649427008232',
+         followups=2, date='16 Dec 2026', build_min=394, kb=71302,
+         blurb='3 h 6 m first pass, then 2 follow-ups — 6 h 34 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/restaurant-street.mp4', slug='deepseek-v4-1-flash-1214-restaurant-street', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Restaurant Street', prompt='restaurant-street', session='f4ce0eed-35c3-46cd-bd93-e491606b852c',
+         followups=3, date='16 Dec 2026', build_min=591, kb=69361,
+         blurb='5 h 37 m first pass, then 3 follow-ups — 9 h 51 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -1434,7 +1466,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'DeepSeek V4.1 Flash 1017 — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code']
+GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'DeepSeek V4.1 Flash 1017 — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code', 'DeepSeek 1214']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
