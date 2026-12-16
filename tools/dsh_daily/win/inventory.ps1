@@ -18,6 +18,15 @@ Get-ChildItem $root -Recurse -Filter *.html -File | Where-Object { $_.LastWriteT
   }
 }
 
+$vids = @()
+Get-ChildItem $root -Recurse -Filter *.mp4 -File | Where-Object { $_.LastWriteTime -gt $since } | ForEach-Object {
+  $vids += [pscustomobject]@{
+    rel   = $_.FullName.Substring($root.Length + 1)
+    bytes = $_.Length
+    mtime = $_.LastWriteTime.ToString('yyyy-MM-ddTHH:mm:ss')
+  }
+}
+
 $sess = @()
 Get-ChildItem $sessions -Recurse -Filter 'session.v4.jsonl.zstd' -File | Where-Object { $_.LastWriteTime -gt $since } | ForEach-Object {
   $sess += [pscustomobject]@{
@@ -33,5 +42,6 @@ Get-ChildItem $sessions -Recurse -Filter 'session.v4.jsonl.zstd' -File | Where-O
   now      = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
   desktop  = [Environment]::GetFolderPath('Desktop')
   builds   = $builds
+  videos   = $vids
   sessions = $sess
 } | ConvertTo-Json -Depth 4 -Compress
