@@ -1557,6 +1557,7 @@ a.gal-btn{border-bottom:1px solid var(--line-strong)}
 a.gal-btn:hover{border-bottom-color:var(--accent)}
 .gal-run{border-top:1px solid var(--line);background:#0f0d0a}
 .gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
+.gal-run video{display:block;width:100%;height:auto;max-height:78vh;background:#000}
 .gal-runhint{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--quiet);padding:10px 16px;border-top:1px solid var(--line)}
 
 /* prompt */
@@ -1589,6 +1590,7 @@ footer{border-top:1px solid var(--line);margin:84px 0 0;padding:26px 0 60px;disp
   .gal-grid{grid-template-columns:1fr}
   .gal-d{min-height:0}
   .gal-run iframe{height:60vh}
+  .gal-run video{max-height:60vh}
   .gal-rt{padding:20px}
   .gal-prompt{font-size:11.5px;padding:16px;max-height:none}
   .gal-dl{grid-template-columns:1fr}
@@ -1693,35 +1695,45 @@ def build_page(b):
         prompt_meta = "Prompt from the one-shot demo bench pack (v3.4)"
     note = f'<p class="gal-meta">{html.escape(b["note"])}</p>' if b.get("note") else ""
     thumb = ROOT / "demos" / "thumbs" / "model-testing" / f"{b['slug']}.jpg"
+    is_video = b["rel"].lower().endswith(".mp4")
+    size = f"{kb / 1024:.1f} MB" if is_video else f"{kb} KB"
+    kindtxt = "final render" if is_video else "preview"
+    alttxt = "final render" if is_video else "running"
     hero = ""
     if thumb.exists() and thumb.stat().st_size > 15000:
         hero = (f'<figure class="gal-hero"><img src="../../demos/thumbs/model-testing/{b["slug"]}.jpg{thumb_ver(b)}" '
-                f'alt="{html.escape(b["title"])} — {html.escape(b["model"])}, running" width="1280" height="800">'
-                f'<figcaption>{html.escape(b["model"])} &middot; {html.escape(mt)} &middot; preview</figcaption></figure>')
-    return HEAD.format(
-        title=f"{html.escape(b['title'])} &middot; {html.escape(b['model'])} &middot; Model testing gallery — Eamon McKiernan",
-        desc=html.escape(f"{b['title']} — {b['model']}. The one-shot prompt, verbatim, and the build it produced."),
-        ogtitle=html.escape(f"{b['title']} — {b['model']}"),
-        style=STYLE) + f"""
-  <div class="gal-top">
-    <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
-  </div>
-
-  <h1 class="gal-h1">{html.escape(b['title'])}</h1>
-  <p class="gal-lede">{html.escape(b['blurb'])}</p>
-  <p class="gal-meta">{html.escape(b['model'])}{(' &middot; ' + html.escape(b['harness'])) if b.get('harness') else ''}{(' &middot; ' + html.escape(b['variant'])) if b['variant'] else ''} &middot; {kb} KB &middot; {mt}</p>
-  {stats_block(b)}
-  {note}
-  {hero}
-
-  <section class="gal-sec">
-    <div class="gal-sec-h"><span class="gal-sec-n">01</span><div class="gal-sec-t">The build</div><span class="gal-sec-rule"></span></div>
-    <div class="gal-sec-s">One-shot output, unedited. Run it here or open it full size.</div>
-    <article class="gal-res">
+                f'alt="{html.escape(b["title"])} — {html.escape(b["model"])}, {alttxt}" width="1280" height="800">'
+                f'<figcaption>{html.escape(b["model"])} &middot; {html.escape(mt)} &middot; {kindtxt}</figcaption></figure>')
+    if is_video:
+        poster = ""
+        if thumb.exists():
+            poster = f' poster="../../demos/thumbs/model-testing/{b["slug"]}.jpg{thumb_ver(b)}"'
+        art = f"""<article class="gal-res">
       <div class="gal-rt">
         <div class="gal-rb">
           <div class="gal-rt-t">{html.escape(b['title'])}</div>
-          <div class="gal-rm">{html.escape(b['model'])} &middot; {kb} KB &middot; {mt}</div>
+          <div class="gal-rm">{html.escape(b['model'])} &middot; {size} &middot; {mt}</div>
+          <div class="gal-rd">{html.escape(b['blurb'])}</div>
+          <div class="gal-ra">
+            <a class="gal-btn go" href="{demo}" target="_blank" rel="noopener">open the film &#8599;</a>
+            <a class="gal-btn" href="{src}" target="_blank" rel="noopener">source &#8599;</a>
+          </div>
+        </div>
+      </div>
+      <div class="gal-run">
+        <video controls playsinline preload="metadata"{poster} width="1920" height="1080">
+          <source src="{demo}" type="video/mp4">
+          Your browser cannot play this MP4 — <a href="{demo}">download it</a>.
+        </video>
+      </div>
+    </article>"""
+        artnote = "The final render, unedited. 1920 &times; 1080, 24 fps, H.264."
+    else:
+        art = f"""<article class="gal-res">
+      <div class="gal-rt">
+        <div class="gal-rb">
+          <div class="gal-rt-t">{html.escape(b['title'])}</div>
+          <div class="gal-rm">{html.escape(b['model'])} &middot; {size} &middot; {mt}</div>
           <div class="gal-rd">{html.escape(b['blurb'])}</div>
           <div class="gal-ra">
             <button class="gal-btn" type="button" data-run>run in this page</button>
@@ -1734,7 +1746,28 @@ def build_page(b):
         <iframe src="about:blank" data-src="{demo}" title="{html.escape(b['title'])} — live demo" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
         <div class="gal-runhint">Runs sandboxed in this page — click inside to interact.</div>
       </div>
-    </article>
+    </article>"""
+        artnote = "One-shot output, unedited. Run it here or open it full size."
+    return HEAD.format(
+        title=f"{html.escape(b['title'])} &middot; {html.escape(b['model'])} &middot; Model testing gallery — Eamon McKiernan",
+        desc=html.escape(f"{b['title']} — {b['model']}. The one-shot prompt, verbatim, and the build it produced."),
+        ogtitle=html.escape(f"{b['title']} — {b['model']}"),
+        style=STYLE) + f"""
+  <div class="gal-top">
+    <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
+  </div>
+
+  <h1 class="gal-h1">{html.escape(b['title'])}</h1>
+  <p class="gal-lede">{html.escape(b['blurb'])}</p>
+  <p class="gal-meta">{html.escape(b['model'])}{(' &middot; ' + html.escape(b['harness'])) if b.get('harness') else ''}{(' &middot; ' + html.escape(b['variant'])) if b['variant'] else ''} &middot; {size} &middot; {mt}</p>
+  {stats_block(b)}
+  {note}
+  {hero}
+
+  <section class="gal-sec">
+    <div class="gal-sec-h"><span class="gal-sec-n">01</span><div class="gal-sec-t">The build</div><span class="gal-sec-rule"></span></div>
+    <div class="gal-sec-s">{artnote}</div>
+    {art}
   </section>
 
   <section class="gal-sec">

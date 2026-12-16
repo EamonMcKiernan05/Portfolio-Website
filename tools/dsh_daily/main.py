@@ -35,6 +35,8 @@ SESS_CACHE = STATE_DIR / "sessions"
 MIN_BYTES = 40_000
 SCAFFOLD = re.compile(r"(^|/)(template|shell|.*_head|.*_tail|_.*|build/.*|.*_shell|.*template.*|.*\.min|audio-test/.*|probe/.*|tests?/.*)\.html$", re.I)
 LOOKBACK = dt.timedelta(days=3)
+MIN_VIDEO_BYTES = 8_000_000
+VIDEO_CRF = "23"
 
 
 def log(msg: str) -> None:
@@ -66,6 +68,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 RECORD_PORT = 8098
+VIDEO_CAP = 95 * 1024 * 1024      # GitHub refuses any single file over 100 MB
 
 
 def free_port() -> int:
@@ -118,6 +121,104 @@ def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
             continue
         out.append(b)
     return out
+
+
+def video_candidates(inv: dict, published: dict[str, str]) -> list[dict]:
+    """Final renders: one <name>.mp4 at a workspace root. The -renders/ trees hold byte copies,
+    previews and test encodes, so only the root file counts — the same shape as the html candidates."""
+    out = []
+    for v in inv.get("videos") or []:
+        rel = v["rel"].replace("\\", "/")
+        parts = rel.split("/")
+        if len(parts) != 2:
+            continue
+        stem = parts[1].rsplit(".", 1)[0].lower()
+        if (stem.startswith("_") or "preview" in stem or "animatic" in stem
+                or stem.endswith(("-test", "_test")) or "smoke" in stem):
+            continue
+        if v["bytes"] < MIN_VIDEO_BYTES or rel in published:
+            continue
+        out.append(v)
+    return out
+
+
+def probe_video(path: pathlib.Path) -> tuple[int, int, float]:
+    p = subprocess.run([record.FFPROBE, "-v", "error", "-select_streams", "v:0",
+                        "-show_entries", "stream=width,height",
+                        "-show_entries", "format=duration", "-of", "json", str(path)],
+                       capture_output=True, text=True, timeout=120)
+    if p.returncode != 0:
+        raise RuntimeError(f"ffprobe failed: {p.stderr[-200:]}")
+    j = json.loads(p.stdout or "{}")
+    st = (j.get("streams") or [{}])[0]
+    return (int(st.get("width") or 0), int(st.get("height") or 0),
+            float((j.get("format") or {}).get("duration") or 0))
+
+
+def encode_web(src: pathlib.Path, dst: pathlib.Path) -> None:
+    """Re-encode the final render for the site: 1080p H.264 + AAC, moov first, under the git cap.
+
+    The originals are 50-210 MB and GitHub refuses a file over 100 MB, so every render is encoded
+    again (CRF 23, then 27 if a long one still lands over the cap); resolution and frame rate are
+    the render's own.
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    for crf in (VIDEO_CRF, "27"):
+        p = subprocess.run([record.FFMPEG, "-y", "-loglevel", "error", "-i", str(src),
+                            "-c:v", "libx264", "-preset", "medium", "-crf", crf, "-pix_fmt", "yuv420p",
+                            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(dst)],
+                           capture_output=True, text=True, timeout=5400)
+        if p.returncode != 0:
+            raise RuntimeError(f"ffmpeg failed: {p.stderr[-300:]}")
+        if dst.stat().st_size <= VIDEO_CAP:
+            return
+    raise RuntimeError(f"web encode is still over the 100 MB repo cap ({dst.stat().st_size} B)")
+
+
+def video_thumb(mp4: pathlib.Path, slug: str, seconds: float) -> int:
+    """One 1920x1080 still for the card: sample five points of the film, keep the most detailed."""
+    import io
+    from PIL import Image, ImageStat
+    tmp = STATE_DIR / "incoming" / "video_frames" / f"{slug}.jpg"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    best = None
+    for frac in (0.12, 0.3, 0.5, 0.7, 0.88):
+        t = max(0.5, seconds * frac)
+        p = subprocess.run([record.FFMPEG, "-y", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(mp4),
+                            "-frames:v", "1", "-q:v", "2", str(tmp)],
+                           capture_output=True, text=True, timeout=120)
+        if p.returncode != 0 or not tmp.exists():
+            continue
+        data = tmp.read_bytes()
+        score = ImageStat.Stat(Image.open(io.BytesIO(data)).convert("L")).stddev[0]
+        if best is None or score > best[1]:
+            best = (data, score)
+    if best is None:
+        raise RuntimeError("no frame could be read from the render")
+    record.THUMBS.mkdir(parents=True, exist_ok=True)
+    (record.THUMBS / f"{slug}.jpg").write_bytes(best[0])
+    return len(best[0])
+
+
+def ingest_video(c: dict, s: dict) -> dict:
+    """Pull one final render, check it is 1080p, make the web copy + its still, write the record."""
+    rel = c["rel"].replace("\\", "/")
+    orig = STATE_DIR / "incoming" / rel
+    if not orig.exists() or orig.stat().st_size != c["bytes"]:
+        win.pull("Desktop/Model Testing/" + rel, orig)
+    w, h, dur = probe_video(orig)
+    if (w, h) != (1920, 1080):
+        raise RuntimeError(f"not a 1080p render ({w}x{h}) — left alone")
+    web = STATE_DIR / "incoming" / "web" / rel
+    encode_web(orig, web)
+    rec = ingest.ingest(dict(rel=rel, bytes=web.stat().st_size, mtime=c["mtime"], local=web), s)
+    size = video_thumb(web, rec["slug"], dur)
+    log(f"   still {size // 1024} KB, {w}x{h}, {dur:.1f} s")
+    try:
+        orig.unlink()          # the 50-210 MB source is not kept; the web copy is what ships
+    except OSError:
+        pass
+    return rec
 
 
 def fetch_sessions(inv: dict) -> dict[str, str]:
@@ -295,6 +396,19 @@ def main() -> int:
     for c in cands:
         log(f"     {c['bytes']:>9} B  {c['mtime']}  {c['rel']}")
 
+    vcands = video_candidates(inv, published)
+    if ignored:
+        vhold = [c for c in vcands if is_held(c["rel"], ignored)]
+        vcands = [c for c in vcands if not is_held(c["rel"], ignored)]
+        for c in vhold:
+            log(f"   - {c['rel']} — held by the ignore list, not published")
+    if args.only:
+        want = {o.replace("\\", "/") for o in args.only}
+        vcands = [c for c in vcands if c["rel"].replace("\\", "/") in want]
+    log(f"   unpublished final renders: {len(vcands)}")
+    for c in vcands:
+        log(f"     {c['bytes']:>9} B  {c['mtime']}  {c['rel']}")
+
     new_paths = fetch_sessions(inv)
     globals()["WORKSPACE_INDEX"] = json.loads((SESS_CACHE / "index.json").read_text())
     pool = parsed_pool(new_paths)
@@ -338,7 +452,17 @@ def main() -> int:
         log(f"   + {c['rel']} <- {s['session'][:8]} "
             f"({s.get('model') or 'model?'}, {s.get('first_pass')} min first pass)")
 
-    if args.dry_run or not todo:
+    vtodo = []
+    for c in vcands:
+        s = attribute(c, pool)
+        if not s:
+            log(f"   ? {c['rel']} — no session names this render, leaving it alone")
+            continue
+        vtodo.append((c, s))
+        log(f"   + {c['rel']} <- {s['session'][:8]} "
+            f"({s.get('model') or 'model?'}, {s.get('first_pass')} min first pass)")
+
+    if args.dry_run or not (todo or vtodo):
         if args.dry_run:
             log("   dry run: stopping before ingest")
         else:
@@ -346,7 +470,7 @@ def main() -> int:
             state["watermark"] = dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
             run = {"at": dt.datetime.now().isoformat(timespec="seconds"),
                    "ingested": [], "videos": [], "publish": None,
-                   "skipped": [c["rel"] for c in cands]}
+                   "skipped": [c["rel"] for c in list(cands) + list(vcands)]}
             state["runs"] = (state.get("runs") or [])[-20:] + [run]
             save_state(state)
         return 0
@@ -373,6 +497,22 @@ def main() -> int:
     for rec in recs:
         ingest.mirror(rec, prs[rec["prompt"]])
 
+    # final renders (mp4): 1080p film -> web copy, still, record and its page
+    vrecs = []
+    for c, s in vtodo:
+        try:
+            rec = ingest_video(c, s)
+        except Exception as exc:
+            log(f"   ! {c['rel']} — {exc}")
+            continue
+        vrecs.append(rec)
+        log(f"   ingested render {rec['slug']} ({rec['kb']} KB web copy, prompt '{rec['prompt']}')")
+    if vrecs:
+        log("   " + ingest.rebuild())
+        prs = json.load(open(ingest.DOCS / "model-testing-prompts.json"))["spec_prompts"]
+        for rec in vrecs:
+            ingest.mirror(rec, prs[rec["prompt"]])
+
     # owner (28 Nov 2026, reaffirmed 5 Dec): the pipeline records no clips at all. Every build gets
     # one 1920x1080 still, and nothing is pushed to the Windows box's video folder.
     videos = []
@@ -385,20 +525,23 @@ def main() -> int:
             srv.shutdown()
         ingest.rebuild()
 
-    result = {"ingested": [r["slug"] for r in recs], "videos": videos, "publish": None}
+    result = {"ingested": [r["slug"] for r in recs], "renders": [r["slug"] for r in vrecs],
+              "videos": videos, "publish": None}
     if not args.no_publish:
-        msg = ("Gallery: " + ", ".join(r["slug"] for r in recs) if recs
+        names = [r["slug"] for r in list(recs) + list(vrecs)]
+        msg = ("Gallery: " + ", ".join(names) if names
                else "dsh daily pipeline: update") + " (daily dsh run)"
         result["publish"] = publish.ship(msg)
         result["live"] = publish.live_check()
         log(f"   live: {result['live']}")
 
     state["watermark"] = dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-    for r in recs:
+    for r in list(recs) + list(vrecs):
         state["published"][r["rel"]] = r["slug"]
     state["runs"] = (state.get("runs") or [])[-20:] + [{
         "at": dt.datetime.now().isoformat(timespec="seconds"),
         "ingested": result["ingested"],
+        "renders": [{"slug": r["slug"], "kb": r["kb"]} for r in vrecs],
         "videos": [{k: v.get(k) for k in ("slug", "seconds", "bytes", "cinematic", "motion", "desktop", "error")}
                    for v in videos],
         "publish": result["publish"],
