@@ -176,21 +176,24 @@ def encode_web(src: pathlib.Path, dst: pathlib.Path) -> None:
 
 
 def video_thumb(mp4: pathlib.Path, slug: str, seconds: float) -> int:
-    """One 1920x1080 still for the card: sample five points of the film, keep the most detailed."""
+    """One 1920x1080 still for the card: walk twelve points of the film and keep the busiest
+    frame by edge density. Luminance stddev picked a plain doorway wall for the cloth market
+    (16 Dec); edge density picked the street.""" 
     import io
-    from PIL import Image, ImageStat
+    from PIL import Image, ImageFilter, ImageStat
     tmp = STATE_DIR / "incoming" / "video_frames" / f"{slug}.jpg"
     tmp.parent.mkdir(parents=True, exist_ok=True)
     best = None
-    for frac in (0.12, 0.3, 0.5, 0.7, 0.88):
-        t = max(0.5, seconds * frac)
+    for k in range(1, 13):
+        t = max(0.5, seconds * k / 12 * 0.96)
         p = subprocess.run([record.FFMPEG, "-y", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(mp4),
                             "-frames:v", "1", "-q:v", "2", str(tmp)],
                            capture_output=True, text=True, timeout=120)
         if p.returncode != 0 or not tmp.exists():
             continue
         data = tmp.read_bytes()
-        score = ImageStat.Stat(Image.open(io.BytesIO(data)).convert("L")).stddev[0]
+        small = Image.open(io.BytesIO(data)).convert("L").resize((480, 270))
+        score = ImageStat.Stat(small.filter(ImageFilter.FIND_EDGES)).mean[0]
         if best is None or score > best[1]:
             best = (data, score)
     if best is None:
