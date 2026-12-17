@@ -1445,6 +1445,10 @@ BUILDS = [
          variant='', title='Restaurant Street', prompt='restaurant-street', session='f4ce0eed-35c3-46cd-bd93-e491606b852c',
          followups=3, date='16 Dec 2026', build_min=591, kb=69361,
          blurb='5 h 37 m first pass, then 3 follow-ups — 9 h 51 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/cyberpunk-city.mp4', slug='deepseek-v4-1-flash-1214-cyberpunk-city', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Cyberpunk City', prompt='cyberpunk-city', session='8cb95ba8-561c-4e1e-b9f6-ed59ac338437',
+         followups=4, date='17 Dec 2026', build_min=686, kb=40883,
+         blurb='6 h 44 m first pass, then 4 follow-ups — 11 h 26 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
