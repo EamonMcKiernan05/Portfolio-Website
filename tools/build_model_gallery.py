@@ -1457,6 +1457,14 @@ BUILDS = [
          variant='', title='Backstage at the Opera', prompt='backstage-at-the-opera', session='aafea967-44ba-445a-baac-82e7c3194170',
          followups=3, date='17 Dec 2026', build_min=524, kb=39762,
          blurb='2 h 58 m first pass, then 3 follow-ups — 8 h 44 m of working time.'),
+    dict(rel='Mistral 5 Flash/sky-temple.html', slug='mistral-5-flash-sky-temple', model='Mistral 5 Flash', group='Mistral 5 Flash', harness='DeepSeek Harness',
+         variant='', title='THE PAGODA', prompt='pagoda', session='89a461ce-4bce-4815-8565-ace733bb9095',
+         followups=0, date='17 Dec 2026', build_min=53, kb=687,
+         blurb='One pass, 53 minutes.'),
+    dict(rel='Mistral 5 Nano/sky-temple.html', slug='mistral-5-nano-sky-temple', model='Mistral 5 Nano', group='Mistral 5 Nano', harness='DeepSeek Harness',
+         variant='', title='THE PAGODA', prompt='pagoda', session='2920480c-5865-4bd7-bd7d-0dd22af76ef9',
+         followups=0, date='17 Dec 2026', build_min=89, kb=665,
+         blurb='One pass, 1 h 29 m.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -1478,7 +1486,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'DeepSeek V4.1 Flash 1017 — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code', 'DeepSeek 1214']
+GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'DeepSeek V4.1 Flash 1017 — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code', 'DeepSeek 1214', 'Mistral 5 Flash', 'Mistral 5 Nano']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
