@@ -1413,6 +1413,58 @@ BUILDS = [
          variant='', title='Wind Wheels at the Soda Flats', prompt='wind-wheels-at-the-soda-flats', session='403eb702-b54b-44f9-9165-dcb5104778f1',
          followups=0, date='15 Dec 2026', build_min=79, kb=848,
          blurb='One pass, 1 h 19 m.'),
+    dict(rel='DeepSeek 1214 Maya XS/sky-temple.html', slug='deepseek-1214-maya-xs-sky-temple', model='DeepSeek 1214', group='DeepSeek 1214', harness='DeepSeek Harness',
+         variant='Maya XS', title='THE PAGODA', prompt='pagoda', session='4cae89ca-a548-4b1a-87fd-8b9934919c16',
+         followups=0, date='16 Dec 2026', build_min=282, kb=811,
+         blurb='One pass, 4 h 42 m.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/airport-boarding-gates.mp4', slug='deepseek-v4-1-flash-1214-airport-boarding-gates', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Airport Boarding Gates', prompt='airport-boarding-gates', session='f6fb489c-2f99-4d48-8241-84df622d6043',
+         followups=4, date='16 Dec 2026', build_min=828, kb=58439,
+         blurb='9 h 11 m first pass, then 4 follow-ups — 13 h 48 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/aquarium-tunnel.mp4', slug='deepseek-v4-1-flash-1214-aquarium-tunnel', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Aquarium Tunnel', prompt='aquarium-tunnel', session='2e03b015-6485-4cc9-bded-34c04678c071',
+         followups=9, date='17 Dec 2026', build_min=672, kb=66918,
+         blurb='4 h 12 m first pass, then 9 follow-ups — 11 h 12 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/castle-great-hall.mp4', slug='deepseek-v4-1-flash-1214-castle-great-hall', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Castle Great Hall', prompt='castle-great-hall', session='c570de86-283a-4956-a1dc-2893a8c53982',
+         followups=17, date='16 Dec 2026', build_min=559, kb=54431,
+         blurb='3 h 59 m first pass, then 17 follow-ups — 9 h 19 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/grand-railway-station.mp4', slug='deepseek-v4-1-flash-1214-grand-railway-station', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Grand Railway Station', prompt='grand-railway-station', session='35c3c2e6-5ea0-45fb-9e35-cafa8e370b5a',
+         followups=6, date='17 Dec 2026', build_min=429, kb=44955,
+         blurb='2 h 10 m first pass, then 6 follow-ups — 7 h 9 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/indoor-shopping-centre.mp4', slug='deepseek-v4-1-flash-1214-indoor-shopping-centre', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Indoor Shopping Centre', prompt='indoor-shopping-centre', session='20c4550c-bfae-467a-a338-c53598e99cf7',
+         followups=3, date='17 Dec 2026', build_min=611, kb=48641,
+         blurb='5 h 41 m first pass, then 3 follow-ups — 10 h 11 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/medieval-cloth-market.mp4', slug='deepseek-v4-1-flash-1214-medieval-cloth-market', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Medieval Cloth Market', prompt='medieval-cloth-market', session='92a819c3-742a-46bb-a09f-649427008232',
+         followups=2, date='16 Dec 2026', build_min=394, kb=71302,
+         blurb='3 h 6 m first pass, then 2 follow-ups — 6 h 34 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/restaurant-street.mp4', slug='deepseek-v4-1-flash-1214-restaurant-street', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Restaurant Street', prompt='restaurant-street', session='f4ce0eed-35c3-46cd-bd93-e491606b852c',
+         followups=3, date='16 Dec 2026', build_min=591, kb=69361,
+         blurb='5 h 37 m first pass, then 3 follow-ups — 9 h 51 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/cyberpunk-city.mp4', slug='deepseek-v4-1-flash-1214-cyberpunk-city', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Cyberpunk City', prompt='cyberpunk-city', session='8cb95ba8-561c-4e1e-b9f6-ed59ac338437',
+         followups=5, date='17 Dec 2026', build_min=818, kb=35512,
+         blurb='6 h 44 m first pass, then 5 follow-ups — 13 h 38 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/army-base.mp4', slug='deepseek-v4-1-flash-1214-army-base', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Army Base', prompt='army-base', session='50e44715-beff-45e0-b1d3-d567284ad8b3',
+         followups=5, date='17 Dec 2026', build_min=610, kb=85690,
+         blurb='6 h 45 m first pass, then 5 follow-ups — 10 h 10 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/backstage-at-the-opera.mp4', slug='deepseek-v4-1-flash-1214-backstage-at-the-opera', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Backstage at the Opera', prompt='backstage-at-the-opera', session='aafea967-44ba-445a-baac-82e7c3194170',
+         followups=3, date='17 Dec 2026', build_min=524, kb=39762,
+         blurb='2 h 58 m first pass, then 3 follow-ups — 8 h 44 m of working time.'),
+    dict(rel='Mistral 5 Flash/sky-temple.html', slug='mistral-5-flash-sky-temple', model='Mistral 5 Flash', group='Mistral 5 Flash', harness='DeepSeek Harness',
+         variant='', title='THE PAGODA', prompt='pagoda', session='89a461ce-4bce-4815-8565-ace733bb9095',
+         followups=0, date='17 Dec 2026', build_min=53, kb=687,
+         blurb='One pass, 53 minutes.'),
+    dict(rel='Mistral 5 Nano/sky-temple.html', slug='mistral-5-nano-sky-temple', model='Mistral 5 Nano', group='Mistral 5 Nano', harness='DeepSeek Harness',
+         variant='', title='THE PAGODA', prompt='pagoda', session='2920480c-5865-4bd7-bd7d-0dd22af76ef9',
+         followups=0, date='17 Dec 2026', build_min=89, kb=665,
+         blurb='One pass, 1 h 29 m.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -1434,7 +1486,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'DeepSeek V4.1 Flash 1017 — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code']
+GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'DeepSeek V4.1 Flash 1017 — MiniMax Code', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Qwen 4 35B A3B — MiniMax Code', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'MiniMax M4 — MiniMax Code', 'MiniMax M4 — Qoder', 'GLM-5.4', 'GLM-5.4 — MiniMax Code', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code', 'DeepSeek 1214', 'Mistral 5 Flash', 'Mistral 5 Nano']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
@@ -1576,6 +1628,7 @@ code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;c
 .gal-btn.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
 .gal-run{border-top:1px solid var(--line);background:#0f0d0a}
 .gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
+.gal-run video{display:block;width:100%;height:auto;max-height:78vh;background:#000}
 .gal-runhint{font-size:12px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
 .gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:#1b1812;border:1px solid var(--line);padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
 .gal-prompt::selection{background:rgba(216,167,60,.3)}
@@ -1595,6 +1648,7 @@ footer{border-top:1px solid var(--line);margin:88px 0 0;padding:22px 0 50px;disp
   .gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}
   .gal-sec{margin-top:56px}
   .gal-run iframe{height:60vh}
+  .gal-run video{max-height:60vh}
   .gal-rt{padding:20px}
   .gal-prompt{font-size:11.5px;padding:16px;max-height:none}
   .gal-dl{grid-template-columns:1fr}
@@ -1762,35 +1816,45 @@ def build_page(b):
         prompt_meta = "Prompt from the one-shot demo bench pack (v3.4)"
     note = f'<p class="gal-meta">{html.escape(b["note"])}</p>' if b.get("note") else ""
     thumb = ROOT / "demos" / "thumbs" / "model-testing" / f"{b['slug']}.jpg"
+    is_video = b["rel"].lower().endswith(".mp4")
+    size = f"{kb / 1024:.1f} MB" if is_video else f"{kb} KB"
+    kindtxt = "final render" if is_video else "preview"
+    alttxt = "final render" if is_video else "running"
     hero = ""
     if thumb.exists() and thumb.stat().st_size > 15000:
         hero = (f'<figure class="gal-hero rev"><img src="../../demos/thumbs/model-testing/{b["slug"]}.jpg{thumb_ver(b)}" '
-                f'alt="{html.escape(b["title"])} — {html.escape(b["model"])}, running" width="1280" height="800">'
-                f'<figcaption>{html.escape(b["model"])} &middot; {html.escape(mt)} &middot; preview</figcaption></figure>')
-    return HEAD.format(
-        title=f"{html.escape(b['title'])} &middot; {html.escape(b['model'])} &middot; Model testing gallery — Eamon McKiernan",
-        desc=html.escape(f"{b['title']} — {b['model']}. The one-shot prompt, verbatim, and the build it produced."),
-        ogtitle=html.escape(f"{b['title']} — {b['model']}"),
-        style=STYLE) + f"""
-  <div class="gal-top">
-    <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
-  </div>
-
-  <h1 class="gal-h1">{html.escape(b['title'])}</h1>
-  <p class="gal-lede">{html.escape(b['blurb'])}</p>
-  <p class="gal-meta">{html.escape(b['model'])}{(' &middot; ' + html.escape(b['harness'])) if b.get('harness') else ''}{(' &middot; ' + html.escape(b['variant'])) if b['variant'] else ''} &middot; {kb} KB &middot; {mt}</p>
-  {stats_block(b)}
-  {note}
-  {hero}
-
-  <section class="gal-sec rev">
-    <h2 class="gal-sec-t">The build</h2>
-    <div class="gal-sec-s">One-shot output, unedited. Run it here or open it full size.</div>
-    <article class="gal-res">
+                f'alt="{html.escape(b["title"])} — {html.escape(b["model"])}, {alttxt}" width="1280" height="800">'
+                f'<figcaption>{html.escape(b["model"])} &middot; {html.escape(mt)} &middot; {kindtxt}</figcaption></figure>')
+    if is_video:
+        poster = ""
+        if thumb.exists():
+            poster = f' poster="../../demos/thumbs/model-testing/{b["slug"]}.jpg{thumb_ver(b)}"'
+        art = f"""<article class="gal-res">
       <div class="gal-rt">
         <div class="gal-rb">
           <div class="gal-rt-t">{html.escape(b['title'])}</div>
-          <div class="gal-rm">{html.escape(b['model'])} &middot; {kb} KB &middot; {mt}</div>
+          <div class="gal-rm">{html.escape(b['model'])} &middot; {size} &middot; {mt}</div>
+          <div class="gal-rd">{html.escape(b['blurb'])}</div>
+          <div class="gal-ra">
+            <a class="gal-btn go" href="{demo}" target="_blank" rel="noopener">open the film &#8599;</a>
+            <a class="gal-btn" href="{src}" target="_blank" rel="noopener">source &#8599;</a>
+          </div>
+        </div>
+      </div>
+      <div class="gal-run">
+        <video controls playsinline preload="metadata"{poster} width="1920" height="1080">
+          <source src="{demo}" type="video/mp4">
+          Your browser cannot play this MP4 — <a href="{demo}">download it</a>.
+        </video>
+      </div>
+    </article>"""
+        artnote = "The final render, unedited. 1920 &times; 1080, 24 fps, H.264."
+    else:
+        art = f"""<article class="gal-res">
+      <div class="gal-rt">
+        <div class="gal-rb">
+          <div class="gal-rt-t">{html.escape(b['title'])}</div>
+          <div class="gal-rm">{html.escape(b['model'])} &middot; {size} &middot; {mt}</div>
           <div class="gal-rd">{html.escape(b['blurb'])}</div>
           <div class="gal-ra">
             <button class="gal-btn" type="button" data-run>run in this page</button>
@@ -1803,7 +1867,28 @@ def build_page(b):
         <iframe src="about:blank" data-src="{demo}" title="{html.escape(b['title'])} — live demo" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
         <div class="gal-runhint">Runs sandboxed in this page — click inside to interact.</div>
       </div>
-    </article>
+    </article>"""
+        artnote = "One-shot output, unedited. Run it here or open it full size."
+    return HEAD.format(
+        title=f"{html.escape(b['title'])} &middot; {html.escape(b['model'])} &middot; Model testing gallery — Eamon McKiernan",
+        desc=html.escape(f"{b['title']} — {b['model']}. The one-shot prompt, verbatim, and the build it produced."),
+        ogtitle=html.escape(f"{b['title']} — {b['model']}"),
+        style=STYLE) + f"""
+  <div class="gal-top">
+    <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
+  </div>
+
+  <h1 class="gal-h1">{html.escape(b['title'])}</h1>
+  <p class="gal-lede">{html.escape(b['blurb'])}</p>
+  <p class="gal-meta">{html.escape(b['model'])}{(' &middot; ' + html.escape(b['harness'])) if b.get('harness') else ''}{(' &middot; ' + html.escape(b['variant'])) if b['variant'] else ''} &middot; {size} &middot; {mt}</p>
+  {stats_block(b)}
+  {note}
+  {hero}
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">The build</h2>
+    <div class="gal-sec-s">{artnote}</div>
+    {art}
   </section>
 
   <section class="gal-sec rev">
