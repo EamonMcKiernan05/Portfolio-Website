@@ -1494,7 +1494,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3', 'DeepSeek 1214', 'Mistral 5 Flash', 'Mistral 5 Nano']
+GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'Mistral 5 Flash', 'Mistral 5 Nano', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3', 'DeepSeek 1214']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
