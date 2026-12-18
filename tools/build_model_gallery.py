@@ -1189,19 +1189,19 @@ BUILDS = [
          variant='', title='Rain in the Dovecote Court', prompt='rain-in-the-dovecote-court', session='76028318-668d-43f6-b7f1-bced303fa2eb',
          followups=2, date='12 Dec 2026', build_min=10, kb=652,
          blurb='2 minutes first pass, then 2 follow-ups — 10 minutes of working time.'),
-    dict(rel='Astra 6.3/Blacksmith Shop.html', slug='astra-6-3-mmc-blacksmith-shop', model='Astra 6.3 — MiniMax Code', group='Astra 6.3 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Astra 6.3/Blacksmith Shop.html', slug='astra-6-3-mmc-blacksmith-shop', model='Astra 6.3', group='Astra 6.3', harness='MiniMax Code',
          variant='', title='Blacksmith Shop', prompt='blacksmith-shop', session='mvs_82b6a9003c96468383f85cfecdc6d231',
          followups=13, date='13 Dec 2026', build_min=9, kb=707,
          blurb='-1 minutes first pass, then 13 follow-ups — 9 minutes of working time.'),
-    dict(rel='Astra 6.3/Caldera City.html', slug='astra-6-3-mmc-caldera-city', model='Astra 6.3 — MiniMax Code', group='Astra 6.3 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Astra 6.3/Caldera City.html', slug='astra-6-3-mmc-caldera-city', model='Astra 6.3', group='Astra 6.3', harness='MiniMax Code',
          variant='', title='The Four Signals of Caldera City', prompt='caldera-city', session='mvs_d71eb74192bc4d109cc889db21ee2aa6',
          followups=2, date='12 Dec 2026', build_min=57, kb=707,
          blurb='38 minutes first pass, then 2 follow-ups — 57 minutes of working time.'),
-    dict(rel='Astra 6.3/Ice Yacht Club.html', slug='astra-6-3-mmc-ice-yacht-club', model='Astra 6.3 — MiniMax Code', group='Astra 6.3 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Astra 6.3/Ice Yacht Club.html', slug='astra-6-3-mmc-ice-yacht-club', model='Astra 6.3', group='Astra 6.3', harness='MiniMax Code',
          variant='', title='The Ice Yacht Club', prompt='ice-yacht-club', session='mvs_f80b141872bb4de0bdba94822ab1beeb',
          followups=3, date='12 Dec 2026', build_min=4, kb=667,
          blurb='0 minutes first pass, then 3 follow-ups — 4 minutes of working time.'),
-    dict(rel='Astra 6.3/Meadow.html', slug='astra-6-3-mmc-meadow', model='Astra 6.3 — MiniMax Code', group='Astra 6.3 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Astra 6.3/Meadow.html', slug='astra-6-3-mmc-meadow', model='Astra 6.3', group='Astra 6.3', harness='MiniMax Code',
          variant='', title='A Meadow on a Tortoise', prompt='meadow', session='mvs_0bc15191088c407989f890a8d61229ac',
          followups=0, date='12 Dec 2026', build_min=3, kb=666,
          blurb='One pass, 3 minutes.'),
@@ -1257,31 +1257,31 @@ BUILDS = [
          variant='', title='Watch Repair Shop', prompt='watch-repair-shop-minimax-m4-minimax-code', session='mvs_9276e38745cf4c939fc5b812ed061cd6',
          followups=0, date='11 Dec 2026', build_min=16, kb=254,
          blurb='One pass, 16 minutes.'),
-    dict(rel='Muse 1.1/bee-yard.html', slug='muse-ember-1-1-mmc-bee-yard', model='Muse Ember 1.1 — MiniMax Code', group='Muse Ember 1.1 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Muse 1.1/bee-yard.html', slug='muse-ember-1-1-mmc-bee-yard', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='MiniMax Code',
          variant='', title='The Bee Yard in Clover — 60-second loop', prompt='the-bee-yard-in-clover', session='mvs_b5c72c2ec46c4d5c91a627a6f38e152e',
          followups=3, date='09 Dec 2026', build_min=59, kb=725,
          blurb='45 minutes first pass, then 3 follow-ups — 59 minutes of working time.'),
-    dict(rel='Muse 1.1/blacksmith-shop.html', slug='muse-ember-1-1-mmc-blacksmith-shop', model='Muse Ember 1.1 — MiniMax Code', group='Muse Ember 1.1 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Muse 1.1/blacksmith-shop.html', slug='muse-ember-1-1-mmc-blacksmith-shop', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='MiniMax Code',
          variant='', title='Blacksmith Shop', prompt='blacksmith-shop-muse-ember-1-1-minimax-code', session='mvs_d1152a256f864bf6a130f0e69284c6dc',
          followups=3, date='12 Dec 2026', build_min=35, kb=732,
          blurb='29 minutes first pass, then 3 follow-ups — 35 minutes of working time.'),
-    dict(rel='Muse 1.1/caldera-city.html', slug='muse-ember-1-1-mmc-caldera-city', model='Muse Ember 1.1 — MiniMax Code', group='Muse Ember 1.1 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Muse 1.1/caldera-city.html', slug='muse-ember-1-1-mmc-caldera-city', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='MiniMax Code',
          variant='', title='The Four Signals of Caldera City', prompt='caldera-city', session='mvs_dd481ac3b89a4ab8be14a59e3dc15c63',
          followups=1, date='13 Dec 2026', build_min=36, kb=713,
          blurb='36 minutes first pass, then 1 follow-up — 36 minutes of working time.'),
-    dict(rel='Muse 1.1/flamingo-pink-lagoon.html', slug='muse-ember-1-1-mmc-flamingo-pink-lagoon', model='Muse Ember 1.1 — MiniMax Code', group='Muse Ember 1.1 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Muse 1.1/flamingo-pink-lagoon.html', slug='muse-ember-1-1-mmc-flamingo-pink-lagoon', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='MiniMax Code',
          variant='', title='The Flamingo’s Pink Lagoon', prompt='the-flamingo-s-pink-lagoon', session='mvs_412f352007dd4ec182a3728f4a10f7fe',
          followups=0, date='09 Dec 2026', build_min=15, kb=709,
          blurb='One pass, 15 minutes.'),
-    dict(rel='Muse 1.1/lavender-skep-yard.html', slug='muse-ember-1-1-mmc-lavender-skep-yard', model='Muse Ember 1.1 — MiniMax Code', group='Muse Ember 1.1 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Muse 1.1/lavender-skep-yard.html', slug='muse-ember-1-1-mmc-lavender-skep-yard', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='MiniMax Code',
          variant='', title='The Lavender Skep Yard — a hillside miniature', prompt='the-lavender-skep-yard', session='mvs_7c25b6d9a37b44e5a5816a10e9c12a67',
          followups=1, date='09 Dec 2026', build_min=28, kb=720,
          blurb='23 minutes first pass, then 1 follow-up — 28 minutes of working time.'),
-    dict(rel='Muse 1.1/library.html', slug='muse-ember-1-1-mmc-library', model='Muse Ember 1.1 — MiniMax Code', group='Muse Ember 1.1 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Muse 1.1/library.html', slug='muse-ember-1-1-mmc-library', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='MiniMax Code',
          variant='', title='Library — Reading Room Miniature', prompt='library-deepseek-v4-1-flash-minimax-code', session='mvs_93d7664b903c47ec8e9bb70b6c92d270',
          followups=3, date='09 Dec 2026', build_min=36, kb=754,
          blurb='29 minutes first pass, then 3 follow-ups — 36 minutes of working time.'),
-    dict(rel='Muse 1.1/sky-temple.html', slug='muse-ember-1-1-mmc-sky-temple', model='Muse Ember 1.1 — MiniMax Code', group='Muse Ember 1.1 — MiniMax Code', harness='MiniMax Code',
+    dict(rel='Muse 1.1/sky-temple.html', slug='muse-ember-1-1-mmc-sky-temple', model='Muse Ember 1.1', group='Muse Ember 1.1', harness='MiniMax Code',
          variant='', title='Sky Temple — A Floating Pagoda Garden', prompt='pagoda', session='mvs_73cc7f126e204bbaa9c6eef30d864db8',
          followups=4, date='09 Dec 2026', build_min=63, kb=748,
          blurb='45 minutes first pass, then 4 follow-ups — 1 h 3 m of working time.'),
@@ -1486,7 +1486,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'Muse Ember 1.1 — MiniMax Code', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3 — MiniMax Code', 'DeepSeek 1214', 'Mistral 5 Flash', 'Mistral 5 Nano']
+GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3', 'DeepSeek 1214', 'Mistral 5 Flash', 'Mistral 5 Nano']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
@@ -2023,8 +2023,10 @@ def index_page():
         n += 1
         # a model that ran under two harnesses gets a block per harness (Qwen 4 Preview: DeepSeek
         # Harness, then Qwen Code) — owner asked for that layout back on 30 Nov 2026
-        labels = {b.get("harness", "") for b in items}
-        split = len([x for x in labels if x]) >= 2
+        labels = {b.get("harness", "") for b in items} - {""}
+        # two or more harnesses → a block each; a single harness still gets a block when it is
+        # not the default DeepSeek Harness (Astra 6.3 ran only in MiniMax Code)
+        split = len(labels) >= 2 or (len(labels) == 1 and "DeepSeek Harness" not in labels)
         if split:
             first = {}
             for i, b in enumerate(BUILDS):
