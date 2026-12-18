@@ -1465,6 +1465,14 @@ BUILDS = [
          variant='', title='THE PAGODA', prompt='pagoda', session='2920480c-5865-4bd7-bd7d-0dd22af76ef9',
          followups=0, date='17 Dec 2026', build_min=89, kb=665,
          blurb='One pass, 1 h 29 m.'),
+    dict(rel='DeepSeek 1214 Maya XS/honeycomb-water-meadow.html', slug='deepseek-1214-maya-xs-honeycomb-water-meadow', model='DeepSeek 1214', group='DeepSeek 1214', harness='DeepSeek Harness',
+         variant='Maya XS', title='The Honeycomb Water Meadow', prompt='the-honeycomb-water-meadow', session='fe389811-e8db-4bdb-874f-c6027006c9fb',
+         followups=0, date='17 Dec 2026', build_min=193, kb=757,
+         blurb='One pass, 3 h 13 m.'),
+    dict(rel='DeepSeek 1214 Maya XS/tea-at-the-canoe-bivouac.html', slug='deepseek-1214-maya-xs-tea-at-the-canoe-bivouac', model='DeepSeek 1214', group='DeepSeek 1214', harness='DeepSeek Harness',
+         variant='Maya XS', title='Tea at the Canoe Bivouac', prompt='tea-at-the-canoe-bivouac', session='15bef22a-ee8c-4e3b-93a3-e5ab10756c64',
+         followups=0, date='17 Dec 2026', build_min=268, kb=787,
+         blurb='One pass, 4 h 28 m.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
