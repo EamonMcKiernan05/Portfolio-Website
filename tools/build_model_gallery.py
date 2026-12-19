@@ -17,6 +17,7 @@ DEMOS = ROOT / "demos" / "model-testing"
 OUT = ROOT / "gallery" / "model-testing"
 
 SITE = "https://eamonmckiernan05.github.io/Portfolio-Website"
+PUBLIC = "https://eamonmckiernan.im"
 REPO = "https://github.com/EamonMcKiernan05/Local-LLM-Testing/tree/main/Model%20Testing%20Gallery"
 
 # ---------------------------------------------------------------- build metadata
@@ -1711,7 +1712,11 @@ HEAD = """<!doctype html>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Eamon McKiernan">
 <meta property="og:locale" content="en_GB">
+<meta property="og:image" content="{ogimg}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{ogtitle}">
+<meta name="twitter:description" content="{desc}">
+<meta name="twitter:image" content="{ogimg}">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -1857,6 +1862,9 @@ def build_page(b):
         hero = (f'<figure class="gal-hero rev"><img src="../../demos/thumbs/model-testing/{b["slug"]}.jpg{thumb_ver(b)}" '
                 f'alt="{html.escape(b["title"])} — {html.escape(b["model"])}, {alttxt}" width="1280" height="800">'
                 f'<figcaption>{html.escape(b["model"])} &middot; {html.escape(mt)} &middot; {kindtxt}</figcaption></figure>')
+    ogimg = PUBLIC + "/og/gallery.jpg"
+    if thumb.exists() and thumb.stat().st_size > 15000:
+        ogimg = f'{PUBLIC}/demos/thumbs/model-testing/{b["slug"]}.jpg{thumb_ver(b)}'
     if is_video:
         poster = ""
         if thumb.exists():
@@ -1905,6 +1913,7 @@ def build_page(b):
         title=f"{html.escape(b['title'])} &middot; {html.escape(b['model'])} &middot; Model testing gallery — Eamon McKiernan",
         desc=html.escape(f"{b['title']} — {b['model']}. The one-shot prompt, verbatim, and the build it produced."),
         ogtitle=html.escape(f"{b['title']} — {b['model']}"),
+        ogimg=ogimg,
         style=STYLE) + f"""
   <div class="gal-top">
     <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
@@ -2089,6 +2098,7 @@ def index_page():
         title="Model testing gallery — Eamon McKiernan",
         desc="One-shot browser demos written by AI models — local and cloud — organised by model, with the harness and serving config behind each build.",
         ogtitle="Model testing gallery — one-shot demos, grouped by model",
+        ogimg=PUBLIC + "/og/gallery.jpg",
         style=STYLE) + f"""
   <div class="gal-top">
     <a class="gal-back" href="index.html">Eamon McKiernan</a>
