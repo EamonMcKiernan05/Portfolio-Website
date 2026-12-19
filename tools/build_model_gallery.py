@@ -2046,10 +2046,21 @@ def index_page():
     by_group = {}
     for b in BUILDS:
         by_group.setdefault(b["group"], []).append(b)
+    # Owner rule (19 Dec 2026): sections run newest model first — the section holding the latest
+    # build leads. Every run re-sorts, so a GLM-5.4 build made tonight moves GLM-5.4 to the top.
+    # Day-precision dates tie-break on record order; equal keys fall back to GROUP_ORDER.
+    newest = {}
+    for i, b in enumerate(BUILDS):
+        k = (_build_date(b).timestamp(), i)
+        if k > newest.get(b["group"], (-1, -1)):
+            newest[b["group"]] = k
+    rank = {g: i for i, g in enumerate(GROUP_ORDER)}
+    section_order = sorted([g for g in by_group if by_group[g]],
+                           key=lambda g: (-newest[g][0], -newest[g][1], rank.get(g, 10 ** 6)))
     sections = []
     n = 0
-    for g in GROUP_ORDER:
-        items = build_order(by_group.get(g, []))
+    for g in section_order:
+        items = build_order(by_group[g])
         if not items:
             continue
         n += 1
