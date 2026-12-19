@@ -59,6 +59,20 @@ def _merge(branch: str, repo: str) -> str:
     return sha
 
 
+def _delete_branch(branch: str, repo: str) -> bool:
+    """Drop the daily branch on GitHub once it is merged, so branches do not pile up (owner, 19 Dec)."""
+    out = subprocess.run(["gh", "api", "-X", "DELETE", f"repos/{repo}/git/refs/heads/{branch}"],
+                         capture_output=True, text=True, timeout=120, env=gh_env())
+    return out.returncode == 0
+
+
+def _back_to_main(path: pathlib.Path) -> None:
+    """Leave the checkout on main at the merged tip instead of on the daily branch."""
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=path, timeout=300)
+    subprocess.run(["git", "checkout", "-q", "main"], cwd=path, timeout=120)
+    subprocess.run(["git", "reset", "-q", "--hard", "origin/main"], cwd=path, timeout=300)
+
+
 def ship(commit_msg: str, *, deploy: bool = True) -> dict:
     # regenerate first: thumb URLs carry a ?v=<mtime>-<bytes> cache-buster, so replacing a thumb
     # without rebuilding leaves the old stamp in gallery.html and Cloudflare serves the old image
@@ -89,6 +103,10 @@ def ship(commit_msg: str, *, deploy: bool = True) -> dict:
             deploy_site()
     if out["mirror"].get("changed"):
         out["mirror"]["merge"] = _merge(branch, MIRROR_REPO)
+    for path, repo, label in ((SITE, SITE_REPO, "site"), (MIRROR, MIRROR_REPO, "mirror")):
+        if out[label].get("merge"):
+            out[label]["branch_deleted"] = _delete_branch(branch, repo)
+            _back_to_main(path)
     return out
 
 
