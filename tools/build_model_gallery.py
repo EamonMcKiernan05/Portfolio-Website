@@ -1837,7 +1837,7 @@ def serving_rows(b):
 def build_page(b):
     kb, mt = meta(b)
     prompt = prompt_for(b["prompt"])
-    demo = "../../demos/model-testing/" + b["rel"]
+    demo = "../../demos/model-testing/" + (b["rel"] if b["rel"].lower().endswith(".mp4") else b["rel"].rsplit(".", 1)[0])
     src = REPO + "/" + b["rel"].replace(" ", "%20")
     if prompt is None:
         prompt = "No prompt text was recorded for this build."
@@ -1916,7 +1916,7 @@ def build_page(b):
         ogimg=ogimg,
         style=STYLE) + f"""
   <div class="gal-top">
-    <a class="gal-back" href="../../gallery.html">&#8592;&nbsp;model testing gallery</a>
+    <a class="gal-back" href="../../gallery">&#8592;&nbsp;model testing gallery</a>
   </div>
 
   <h1 class="gal-h1">{html.escape(b['title'])}</h1>
@@ -1944,7 +1944,7 @@ def build_page(b):
   </section>
 
   <footer>
-    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery.html">model testing gallery</a></div>
+    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery">model testing gallery</a></div>
     <div class="gal-f2">Sources and prompts: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
   </footer>
 
@@ -2001,7 +2001,7 @@ def card_html(b):
            f'alt="{html.escape(b["title"])} — {html.escape(b["model"])}" loading="lazy"></span>'
            if thumb.exists() and thumb.stat().st_size > 15000 else
            '<span class="gal-thumbwrap empty" aria-hidden="true"></span>')
-    return f"""      <a class="gal-card" href="gallery/model-testing/{b['slug']}.html">
+    return f"""      <a class="gal-card" href="gallery/model-testing/{b['slug']}">
         {img}
         <div class="gal-body">
           <div class="gal-t">{html.escape(b['title'])}</div>
@@ -2101,7 +2101,7 @@ def index_page():
         ogimg=PUBLIC + "/og/gallery.jpg",
         style=STYLE) + f"""
   <div class="gal-top">
-    <a class="gal-back" href="index.html">Eamon McKiernan</a>
+    <a class="gal-back" href="/">Eamon McKiernan</a>
     <span class="gal-top-r">one prompt &middot; one build</span>
   </div>
 
@@ -2112,7 +2112,7 @@ def index_page():
 {chr(10).join(sections)}
 
   <footer>
-    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="index.html">back to the portfolio</a></div>
+    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="/">back to the portfolio</a></div>
     <div class="gal-f2">Prompts and sources: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
   </footer>
 
