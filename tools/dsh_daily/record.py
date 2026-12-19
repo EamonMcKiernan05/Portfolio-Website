@@ -542,7 +542,7 @@ def record_builds(pairs: list[tuple[str, str]], *, port: int = 9223,
         # The box does the capturing, so prove it can reach every page from over there first:
         # an unreachable page records the browser's error screen and reads as a black clip.
         for slug, rel in pairs:
-            got = win.ps("http_probe.ps1", base + rel, timeout=120).strip().splitlines()[-1]
+            got = win.ps("http_probe.ps1", base + urllib.parse.quote(rel), timeout=120).strip().splitlines()[-1]
             if not got.startswith("200|"):
                 raise RuntimeError(f"the box cannot load {rel}: {got}")
         results = asyncio.run(_run(pairs, port, base, outdir))
