@@ -104,6 +104,10 @@ def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
         if rel in published:
             continue
         parts = rel.split("/")
+        # hidden dirs inside a workspace (.kasbah-build/dynamic-tmp/...) hold the harness's own
+        # temp copies — instrumented-*.html — never builds; 80 of them were discovered on 19 Dec.
+        if any(p.startswith(".") for p in parts):
+            continue
         if len(parts) > 2:
             if any(p.lower().endswith(("-src", "_src")) for p in parts[1:-1]):
                 continue
