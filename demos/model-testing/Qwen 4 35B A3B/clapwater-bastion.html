@@ -577,22 +577,14 @@ const seaEdges = [
   linePts(-BX, BZ0, -BX, -4.19, 0.5),                   // west side
   linePts(BX, BZ0, BX, -4.19, 0.5)                      // east side
 ];
-const seaSkirt = new THREE.Mesh(buildSkirt(seaEdges, () => 0.02, -3.2), strataMat);
+/* strata only below the water skirt's bottom edge (-1.7); the water object
+   owns everything from the displaced surface down to there */
+const seaSkirt = new THREE.Mesh(buildSkirt(seaEdges, () => -1.7, -3.2), strataMat);
 seaSkirt.receiveShadow = true;
 world.add(seaSkirt);
 
-const bandMat = new THREE.MeshStandardMaterial({
-  map: TEX.waterBand, transparent: true, roughness: 0.35, metalness: 0.05,
-  side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.4
-});
-function addBand(w, x, y, z, ry) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.74), bandMat);
-  m.position.set(x, y, z); m.rotation.y = ry; m.renderOrder = 2;
-  world.add(m);
-}
-addBand(16, 0, -0.85, BZ0 - 0.012, Math.PI);             // front
-addBand(6.81, -BX - 0.012, -0.85, -7.595, Math.PI / 2);  // west
-addBand(6.81, BX + 0.012, -0.85, -7.595, -Math.PI / 2);  // east
+/* the volumetric water sides now hang from the water object itself
+   (see 30-sea.js), so cut edges always meet the displaced surface */
 
 /* seabed cap so the water reads as deep over the cut sides */
 const seabed = new THREE.Mesh(
@@ -1193,22 +1185,29 @@ const waterMat = new THREE.ShaderMaterial({
   uniforms: waterUniforms,
   transparent: true,
   depthWrite: true,
+  side: THREE.DoubleSide,
   vertexShader: [
     'uniform float uTime;',
+    'attribute float aSkirt;',
     'varying vec3 vWorld;',
     'varying float vH;',
     'varying vec3 vN;',
+    'varying float vSkirt;',
+    'varying float vTopY;',
     waveGLSL,
     'void main() {',
-    '  vec2 p = position.xz;',
+    '  vec3 pos = position;',
+    '  vSkirt = aSkirt;',
+    '  float h0 = waveH(pos.xz, uTime);',
+    '  vTopY = h0;',
+    '  if (aSkirt < 1.5) pos.y = h0;',
     '  float e = 0.14;',
-    '  float h0 = waveH(p, uTime);',
-    '  float hx = waveH(p + vec2(e, 0.0), uTime);',
-    '  float hz = waveH(p + vec2(0.0, e), uTime);',
+    '  float hx = waveH(pos.xz + vec2(e, 0.0), uTime);',
+    '  float hz = waveH(pos.xz + vec2(0.0, e), uTime);',
     '  vN = normalize(vec3(-(hx - h0) / e, 1.0, -(hz - h0) / e));',
     '  vH = h0;',
-    '  vWorld = vec3(p.x, h0, p.y);',
-    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(vWorld, 1.0);',
+    '  vWorld = pos;',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);',
     '}'
   ].join('\n'),
   fragmentShader: [
@@ -1220,6 +1219,8 @@ const waterMat = new THREE.ShaderMaterial({
     'varying vec3 vWorld;',
     'varying float vH;',
     'varying vec3 vN;',
+    'varying float vSkirt;',
+    'varying float vTopY;',
     'vec3 skyColor(vec3 d) {',
     '  float y = clamp(d.y, -1.0, 1.0);',
     '  vec3 zen = vec3(0.22, 0.46, 0.80);',
@@ -1230,6 +1231,14 @@ const waterMat = new THREE.ShaderMaterial({
     '  return col;',
     '}',
     'void main() {',
+    /* cut-side skirt: gradient band hanging from the displaced water edge */
+    '  if (vSkirt > 0.5) {',
+    '    float t = clamp((vTopY - vWorld.y) / 1.7, 0.0, 1.0);',
+    '    vec3 bcol = mix(vec3(0.25, 0.52, 0.57), vec3(0.03, 0.12, 0.17), t);',
+    '    bcol += vec3(0.75, 0.85, 0.86) * (1.0 - smoothstep(0.0, 0.06, t)) * 0.55;',
+    '    gl_FragColor = vec4(bcol, 0.96);',
+    '    return;',
+    '  }',
     '  vec3 N = normalize(vN);',
     '  vec3 V = normalize(cameraPosition - vWorld);',
     '  float ndv = max(dot(V, vec3(0.0, 1.0, 0.0)), 0.0);',
@@ -1257,9 +1266,44 @@ const waterMat = new THREE.ShaderMaterial({
   ].join('\n')
 });
 
-const waterGeo = new THREE.PlaneGeometry(16, 6.81, 224, 96);
-waterGeo.rotateX(-Math.PI / 2);
-waterGeo.translate(0, 0, -7.595);   // spans z -11 .. -4.19, tucked under the wall face
+/* One single fluid object: displaced top surface spanning the whole sea
+   footprint (under the wall and arms, up to the shore cliffs) merged with
+   hanging cut-side skirts whose top row is displaced by the same waveH, so
+   the water edge can never gap against the block sides or the shoreline. */
+const waterGeo = (function () {
+  const WNX = 224, WNZ = 96;
+  const g = new THREE.PlaneGeometry(16, 7.41, WNX, WNZ);
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, 0, -7.295);        // top spans z -11 .. -3.59
+  const P = Array.from(g.attributes.position.array);
+  const N = Array.from(g.attributes.normal.array);
+  const S = new Array(g.attributes.position.count).fill(0);
+  const idx = Array.from(g.index.array);
+  function pushStrip(axis, fixed, from, to, count, nx, nz) {
+    const base = P.length / 3;
+    for (let i = 0; i <= count; i++) {
+      const t = from + (to - from) * (i / count);
+      const x = axis === 'z' ? t : fixed;
+      const z = axis === 'z' ? fixed : t;
+      P.push(x, 0, z, x, -1.7, z);  // top row (displaced in shader), bottom row
+      S.push(1, 2);
+      N.push(nx, 0, nz, nx, 0, nz);
+    }
+    for (let i = 0; i < count; i++) {
+      const a = base + i * 2;
+      idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+    }
+  }
+  pushStrip('z', -11, -8, 8, WNX, 0, -1);            // front cut
+  pushStrip('x', -8, -11, -3.59, WNZ, -1, 0);        // west cut
+  pushStrip('x', 8, -11, -3.59, WNZ, 1, 0);          // east cut
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  out.setAttribute('aSkirt', new THREE.Float32BufferAttribute(S, 1));
+  out.setIndex(idx);
+  return out;
+})();
 const waterMesh = new THREE.Mesh(waterGeo, waterMat);
 waterMesh.frustumCulled = false;
 world.add(waterMesh);

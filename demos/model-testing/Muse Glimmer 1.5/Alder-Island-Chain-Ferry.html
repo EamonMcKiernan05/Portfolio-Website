@@ -58,14 +58,15 @@ function chanZ(x, north){
   const m = smoothstep(4.2, 6.2, Math.abs(x)); // merge both channels into one east & west
   return lerp(z, 0, m);
 }
-function chanHalfWidth(x){ return lerp(1.18, 1.70, smoothstep(4.2, 6.2, Math.abs(x))); }
+function chanHalfWidth(x){ return lerp(1.9, 2.3, smoothstep(4.2, 6.2, Math.abs(x))); }
+// Small gravel point downstream of the crossing (chain line passes ~4 units clear of it)
 function islandMask(x,z){
-  const xi = (x-0.2)/4.1, zi = z/1.72;
+  const xi = (x-3.4)/1.5, zi = z/0.85;
   const r = Math.pow(Math.abs(xi),2.6) + Math.pow(Math.abs(zi),2.6);
   return smoothstep(1.12, 0.66, r); // 1 deep inside, 0 outside (wide shoreline blend)
 }
-const CHAIN_A = new THREE.Vector3(-3.0, 0, -6.4); // north landing
-const CHAIN_B = new THREE.Vector3( 2.0, 0,  6.4); // south landing
+const CHAIN_A = new THREE.Vector3(-3.0, 0, -3.4); // north landing, at the water's edge
+const CHAIN_B = new THREE.Vector3( 2.0, 0,  3.4); // south landing, at the water's edge
 const CHAIN_DIR = new THREE.Vector3().subVectors(CHAIN_B, CHAIN_A); CHAIN_DIR.y = 0;
 const CHAIN_LEN = CHAIN_DIR.length(); CHAIN_DIR.normalize();
 const WATER_Y = -0.14;
@@ -74,17 +75,28 @@ function terrainHeight(x,z){
   h += 0.28*smoothstep(6.6, 9.0, Math.abs(x)) + 0.22*smoothstep(5.6, 7.0, Math.abs(z));
   const w = chanHalfWidth(x);
   const dN = Math.abs(z - chanZ(x,true)), dS = Math.abs(z - chanZ(x,false));
-  h -= (1 - smoothstep(w*0.58, w, dN)) * 1.08;
-  h -= (1 - smoothstep(w*0.58, w, dS)) * 1.08;
+  // smooth U-valley banks: full depth at centreline, feathering to grass at w
+  const prof = (d)=> 0.5*(1+Math.cos(Math.PI*Math.min(1, d/w)));
+  h -= prof(dN) * 1.30;
+  h -= prof(dS) * 1.30;
   const im = islandMask(x,z);
   if (im > 0){
-    const xi = (x-0.2)/4.1, zi = z/1.72;
-    const dome = 0.20 + 0.11*Math.max(0, 1-(xi*xi+zi*zi)) + 0.04*Math.sin(x*2.3+z*1.7);
+    const xi = (x-3.4)/1.5, zi = z/0.85;
+    const dome = 0.16 + 0.09*Math.max(0, 1-(xi*xi+zi*zi)) + 0.03*Math.sin(x*2.3+z*1.7);
     h = lerp(h, dome, im);
   }
+  // ferry cut: a water channel sliced through the inter-channel ridge along the chain line,
+  // so the punt stays in water for the whole crossing
+  {
+    const ax = x-CHAIN_A.x, az = z-CHAIN_A.z;
+    const along = clamp(ax*CHAIN_DIR.x + az*CHAIN_DIR.z, 0, CHAIN_LEN);
+    const cd = Math.hypot(ax - CHAIN_DIR.x*along, az - CHAIN_DIR.z*along);
+    if (cd < 1.35) h = lerp(-0.55, h, smoothstep(0.75, 1.35, cd));
+  }
   const da = Math.hypot(x-CHAIN_A.x, z-CHAIN_A.z), db = Math.hypot(x-CHAIN_B.x, z-CHAIN_B.z);
-  if (da < 1.9) h = lerp(0.48, h, smoothstep(0.7, 1.9, da));
-  if (db < 1.9) h = lerp(0.48, h, smoothstep(0.7, 1.9, db));
+  // open water at each landing so the docked punt floats, not on a dry shelf
+  if (da < 1.35) h = lerp(-0.22, h, smoothstep(0.55, 1.35, da));
+  if (db < 1.35) h = lerp(-0.22, h, smoothstep(0.55, 1.35, db));
   return h;
 }
 function flowSpeedAt(x,z){
@@ -278,8 +290,16 @@ const waterUniforms = {
   uTime:{ value:0 }, uSun:{ value:SUN_DIR }, uCam:{ value:new THREE.Vector3() },
   uFlow:{ value:0.85 }
 };
-const water = new THREE.Mesh(
-  new THREE.PlaneGeometry(18, 14, 1, 1).rotateX(-Math.PI/2),
+const waterGeo = new THREE.PlaneGeometry(17.92, 13.92, 60, 44).rotateX(-Math.PI/2); // inset 0.04 inside the skirt walls
+{ // conform the surface to the terrain: water level in the channels, tucked under the banks
+  const wp = waterGeo.attributes.position;
+  for (let i=0;i<wp.count;i++){
+    const h = terrainHeight(wp.getX(i), wp.getZ(i));
+    wp.setY(i, h < WATER_Y - 0.03 ? WATER_Y : h - 0.06);
+  }
+  waterGeo.computeVertexNormals();
+}
+const water = new THREE.Mesh(waterGeo,
   new THREE.ShaderMaterial({
     transparent:true, depthWrite:false,
     uniforms: waterUniforms,
@@ -297,7 +317,7 @@ const water = new THREE.Mesh(
         float n1 = noise(q*1.6 + vec2(0.0, uTime*0.15));
         float n2 = noise(q*4.2 - vec2(0.0, uTime*0.3));
         float n3 = noise(vec2(p.x*0.7 - uTime*0.25, p.y*2.0));
-        vec3 N = normalize(vec3((n1-0.5)*0.55 + (n2-0.5)*0.3, 1.0, (n3-0.5)*0.45 + (n2-0.5)*0.25));
+        vec3 N = normalize(vec3((n1-0.5)*0.95 + (n2-0.5)*0.55, 1.0, (n3-0.5)*0.8 + (n2-0.5)*0.5));
         vec3 V = normalize(uCam - vWorld);
         float fres = pow(1.0 - max(dot(V, vec3(0.0,1.0,0.0)), 0.0), 3.0);
         vec3 deep = vec3(0.07,0.22,0.25), shal = vec3(0.20,0.42,0.40);
@@ -312,13 +332,55 @@ const water = new THREE.Mesh(
         float glint = pow(max(dot(R, uSun), 0.0), 180.0);
         col += vec3(1.0,0.82,0.55)*glint*2.4;
         col += vec3(1.0,0.85,0.6)*pow(max(dot(R,uSun),0.0),24.0)*0.10;
-        gl_FragColor = vec4(col, 0.86);
+        gl_FragColor = vec4(col, 0.93);
       }`
   })
 );
-water.position.y = WATER_Y;
+water.position.y = 0; // vertex heights are absolute now (conforming mesh)
 water.renderOrder = 1;
 scene.add(water);
+
+/* water side texture: vertical cross-section faces where the river leaves the block */
+const waterSideTex = canvasTex(256, 256, (g,w,h)=>{
+  const gr = g.createLinearGradient(0,0,0,h);
+  gr.addColorStop(0.00, '#7fb2c9'); // bright at the surface
+  gr.addColorStop(0.25, '#4d8299');
+  gr.addColorStop(0.60, '#2c5a6e');
+  gr.addColorStop(1.00, '#183a4a'); // dark deep water
+  g.fillStyle = gr; g.fillRect(0,0,w,h);
+  // downstream streaks
+  for (let i=0;i<70;i++){
+    const x = rnd()*w;
+    g.strokeStyle = `rgba(255,255,255,${0.06+rnd()*0.14})`;
+    g.lineWidth = 1+rnd()*2.5;
+    g.beginPath(); g.moveTo(x, rnd()*h*0.3); g.lineTo(x + rr(-6,6), h*rr(0.4,0.95)); g.stroke();
+  }
+  // foam line along the top edge
+  for (let i=0;i<220;i++){ g.fillStyle=`rgba(255,255,255,${0.25+rnd()*0.5})`; g.beginPath(); g.arc(rnd()*w, rnd()*10, 1+rnd()*3, 0, 7); g.fill(); }
+});
+function waterExitFace(xEdge){
+  const verts=[], uvs=[], idx=[];
+  const N=56;
+  for (let i=0;i<=N;i++){
+    const z = -7 + (i/N)*14;
+    const bed = terrainHeight(xEdge, z);
+    const topY = WATER_Y, botY = bed < WATER_Y - 0.05 ? bed : WATER_Y; // degenerate quad on banks: no slivers
+    verts.push(xEdge, topY, z, xEdge, botY, z);
+    uvs.push(i/N, 1, i/N, 0);
+  }
+  for (let i=0;i<N;i++){
+    const a=i*2;
+    idx.push(a, a+1, a+2, a+1, a+3, a+2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts,3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map:waterSideTex, roughness:0.35, metalness:0.05, side:THREE.DoubleSide, envMapIntensity:0.8 }));
+  m.renderOrder = 1;
+  scene.add(m);
+}
+waterExitFace(8.96); waterExitFace(-8.96);
 
 /* ---------- landings, docks, guide wheel ---------- */
 const woodDark = stdMat(0x5a4126, 0.85), woodMid = stdMat(0x7a5a38, 0.8), woodLight = stdMat(0x9a7a4e, 0.75);
@@ -326,9 +388,9 @@ const metalMat = new THREE.MeshStandardMaterial({ color:0x3a3d40, roughness:0.45
 function dockAt(anchor, outward){
   const g = new THREE.Group();
   const gy = terrainHeight(anchor.x, anchor.z);
-  // planks running from bank into water along chain direction
-  for (let i=0;i<7;i++){
-    const d = 0.55 + i*0.42;
+  // planks running from bank out into the water along chain direction
+  for (let i=0;i<9;i++){
+    const d = -1.2 + i*0.42;
     const px = anchor.x + outward.x*d, pz = anchor.z + outward.z*d;
     const py = terrainHeight(px,pz);
     const plank = box(1.5, 0.09, 0.38, i%2? woodMid:woodLight, 0, 0, 0, g);
@@ -337,7 +399,7 @@ function dockAt(anchor, outward){
   }
   for (const side of [-0.7, 0.7]){
     for (let i=0;i<3;i++){
-      const d = 0.7 + i*0.9;
+      const d = -0.9 + i*1.0;
       const px = anchor.x + outward.x*d - outward.z*side, pz = anchor.z + outward.z*d + outward.x*side;
       const post = cyl(0.055, 0.065, 0.85, woodDark, px, Math.max(terrainHeight(px,pz), WATER_Y)+0.28, pz, g);
       post.rotation.x = 0.12*side;
@@ -349,7 +411,7 @@ scene.add(dockAt(CHAIN_A, CHAIN_DIR));       // north dock into water
 scene.add(dockAt(CHAIN_B, new THREE.Vector3().negate(CHAIN_DIR))); // south dock
 
 /* guide wheel at north landing: two posts + axle + spoked wheel */
-const WHEEL_POS = new THREE.Vector3().copy(CHAIN_A).addScaledVector(CHAIN_DIR, 0.55);
+const WHEEL_POS = new THREE.Vector3().copy(CHAIN_A).addScaledVector(CHAIN_DIR, -1.55); // on the bank, clear of the punt's bow
 WHEEL_POS.y = terrainHeight(WHEEL_POS.x, WHEEL_POS.z);
 const wheelGroup = new THREE.Group();
 wheelGroup.position.copy(WHEEL_POS);
@@ -501,9 +563,14 @@ const reeds = [];
     const x = rr(-5.5, 5.5);
     const side = (i % 4 < 2) ? 1 : -1;
     const z = chanZ(x, north) + side * (chanHalfWidth(x)*0.88 + rr(-0.08, 0.1));
+    // keep reeds out of the ferry cut
+    const ax = x-CHAIN_A.x, az = z-CHAIN_A.z;
+    const along = clamp(ax*CHAIN_DIR.x + az*CHAIN_DIR.z, 0, CHAIN_LEN);
+    if (Math.hypot(ax - CHAIN_DIR.x*along, az - CHAIN_DIR.z*along) < 1.05) continue;
     const h = terrainHeight(x,z);
-    reeds.push({ mesh:inst, idx:i, x, z, y: Math.max(h, WATER_Y-0.05), phase: rr(0,6.28), speed: north ? 0.45 : 1.0, lean: rr(-0.08,0.08) });
+    reeds.push({ mesh:inst, idx:reeds.length, x, z, y: Math.max(h, WATER_Y-0.05), phase: rr(0,6.28), speed: north ? 0.45 : 1.0, lean: rr(-0.08,0.08) });
   }
+  inst.count = reeds.length;
   window.__reeds = reeds; window.__reedDummy = d;
 }
 function alderTree(x, z, scale, rooty){
@@ -592,7 +659,7 @@ function updateWake(dt){
     _wd.rotation.set(0, Math.atan2(p.vz, p.vx), 0);
     _wd.scale.set(grow, 1, grow*0.75);
     _wd.updateMatrix(); wakeInst.setMatrixAt(i, _wd.matrix);
-    if (p.life <= 0 || Math.abs(p.x) > 8.8 || islandMask(p.x, p.z) > 0.45){ // hits the gravel point
+    if (p.life <= 0 || Math.abs(p.x) > 8.8 || islandMask(p.x, p.z) > 0.35){ // hits the gravel point
       p.active = false;
       _wd.position.set(0,-5,0); _wd.scale.setScalar(0.001); _wd.updateMatrix(); wakeInst.setMatrixAt(i,_wd.matrix);
     }
@@ -604,9 +671,10 @@ function updateWake(dt){
 const ferry = { t:0.0, vel:0, mode:'dwellN', dwell:2.2, dir:1, held:false, slack:0.15, spawnAcc:0, wheelAngle:0 };
 const STEP = 1/60;
 function puntPosition(t, out){
-  out.copy(CHAIN_A).addScaledVector(CHAIN_DIR, t*CHAIN_LEN);
-  const dockBlend = smoothstep(0.0, 0.07, t) * (1 - smoothstep(0.93, 1.0, t)); // 1 midstream
-  out.y = lerp(0.52, WATER_Y + 0.30, dockBlend);
+  // docked: nudge the punt into the water off the dock; midstream: on the chain line
+  const endF = Math.max(1 - smoothstep(0, 0.14, t), 1 - smoothstep(0.86, 1, t));
+  out.copy(CHAIN_A).addScaledVector(CHAIN_DIR, t*CHAIN_LEN + endF*0.7);
+  out.y = WATER_Y + 0.30; // always floating at the waterline, docked or midstream
   return out;
 }
 const _pp = new THREE.Vector3(), _prevT = { v:0 };
