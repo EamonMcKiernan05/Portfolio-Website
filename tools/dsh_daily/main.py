@@ -104,9 +104,10 @@ def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
         if rel in published:
             continue
         parts = rel.split("/")
-        # hidden dirs inside a workspace (.kasbah-build/dynamic-tmp/...) hold the harness's own
-        # temp copies — instrumented-*.html — never builds; 80 of them were discovered on 19 Dec.
-        if any(p.startswith(".") for p in parts):
+        # hidden dirs (.kasbah-build/dynamic-tmp/) and underscore dirs (_build/) inside a workspace
+        # hold the harness's or the model's own scratch copies — instrumented-*.html (80 found on
+        # 19 Dec), three-test-r149/r158.html (2 published on 20 Dec) — never builds.
+        if any(q.startswith((".", "_")) for q in parts[:-1]) or parts[-1].startswith("."):
             continue
         if len(parts) > 2:
             if any(p.lower().endswith(("-src", "_src")) for p in parts[1:-1]):
