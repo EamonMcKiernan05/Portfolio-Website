@@ -641,7 +641,7 @@
   // Set the finite length from the opening geometry, leaving a small initial pull.
   rope=solveCurrentRope();towLength=Math.max(1.8,rope.length-.15);rope=solveCurrentRope();
 
-  function enforceTowConstraint(dt=FIXED_DT) {
+  function enforceTowConstraint() {
     if(resumeLock)return;
     const returning=horse.dir<0||halted;
     for(let iteration=0;iteration<24;iteration++) {
@@ -658,7 +658,7 @@
       }
       ropeSide=oldSide;boat.s=oldS;boat.lateral=oldL;
       if(!best)break;
-      boat.s=best.s;boat.lateral=best.l;ropeSide=best.side;syncBoatPosition();
+      const correction=1-Math.exp(-FIXED_DT*18);boat.s+=(best.s-boat.s)*correction;boat.lateral+=(best.l-boat.lateral)*correction;ropeSide=best.side;syncBoatPosition();
     }
     solveCurrentRope();
   }
@@ -689,7 +689,7 @@
       const prev=solved.points[solved.points.length-2]||{x:e.h.x,z:e.h.z},dir=norm2({x:prev.x-e.b.x,z:prev.z-e.b.z});
       const fx=dir.x*tension,fz=dir.z*tension,rx=e.b.x-boat.x,rz=e.b.z-boat.z;
       boat.sDot+=(fx*frame.tx+fz*frame.tz)/boat.mass*dt;
-      boat.latDot+=(fx*frame.nx+fz*frame.nz)/boat.mass*dt*.35;
+      boat.latDot+=(fx*frame.nx+fz*frame.nz)/boat.mass*dt;
       boat.omega+=(rx*fz-rz*fx)/boat.inertia*dt*(horse.dir>0?1:.12);
     }
     // Keep the bow pointed along the canal's forward tangent. A reversing
@@ -705,12 +705,12 @@
       boat.sDot-=boat.sDot*.22*dt;
       boat.sDot*=Math.exp(-.08*dt);
     }
-    boat.latDot-=boat.latDot*4.0*dt;boat.latDot-=boat.lateral*2.0*dt;
+    boat.latDot-=boat.latDot*1.8*dt;boat.latDot-=boat.lateral*2.8*dt;
     boat.omega*=Math.exp(-2.0*dt);
-    boat.sDot=clamp(boat.sDot,-.68,.68);boat.latDot=clamp(boat.latDot,-.22,.22);
+    boat.sDot=clamp(boat.sDot,-.68,.68);boat.latDot=clamp(boat.latDot,-.35,.35);
     boat.s+=boat.sDot*dt;boat.lateral+=boat.latDot*dt;
-    if(boat.s<BOAT_MIN){boat.s=BOAT_MIN;boat.sDot*=-.1;}else if(boat.s>BOAT_MAX){boat.s=BOAT_MAX;boat.sDot*=-.1;}
-    if(Math.abs(boat.lateral)>.5){boat.lateral=Math.sign(boat.lateral)*.5;boat.latDot*=-.1;}
+    if(boat.s<BOAT_MIN){boat.s=BOAT_MIN;boat.sDot*=-.25;}else if(boat.s>BOAT_MAX){boat.s=BOAT_MAX;boat.sDot*=-.25;}
+    if(Math.abs(boat.lateral)>.5){boat.lateral=Math.sign(boat.lateral)*.5;boat.latDot*=-.25;}
     boat.heading+=boat.omega*dt;boat.heading=mod(boat.heading+Math.PI,TAU)-Math.PI;
     horse.heading=mod(horse.heading+Math.PI,TAU)-Math.PI;
     // Keep the hull clear of the pillar without turning the barge around.
@@ -718,10 +718,10 @@
     const clearance=Math.hypot(collisionP.x-PILLAR.x,collisionP.z-PILLAR.z),minimum=PILLAR.r+.55;
     if(clearance<minimum) {
       const away=norm2({x:collisionP.x-PILLAR.x,z:collisionP.z-PILLAR.z}),side=Math.sign(away.x*collisionFrame.nx+away.z*collisionFrame.nz)||-1,push=Math.min(.2,minimum-clearance);
-      boat.latDot=clamp(boat.latDot+side*push*2.5,-.22,.22);boat.lateral=clamp(boat.lateral+side*push*.1,-.5,.5);boat.sDot*=.995;boat.omega*=.98;
+      boat.lateral=clamp(boat.lateral+side*push,-.5,.5);boat.sDot*=.985;boat.omega*=.94;
     }
     syncBoatPosition();
-    enforceTowConstraint(dt);
+    enforceTowConstraint();
     solveCurrentRope();
     updateWake(dt);
   }
