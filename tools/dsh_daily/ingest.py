@@ -48,6 +48,7 @@ SERVING_BY_WORKSPACE = {
     # Step 5 is its own model, run on Step Plan (owner, 2 Dec 2026)
     "Step 5": ("Step Plan", "Step 5"),
     "Minimax M4": ("MiniMax M Plan", "MiniMax M4"),
+    "Kimi K3.2 Flash": ("Moonshot", "Kimi K3.2 Flash"),
 }
 
 
@@ -228,6 +229,7 @@ MODEL_LABEL = {
     "qwen/qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b-ud-q4_k_xl": "Qwen 4 35B A3B (UD Q4_K_XL)",
+    "k3d2-flash": "Kimi K3.2 Flash",
 }
 
 
@@ -237,6 +239,10 @@ MODEL_ALIASES = {
     "DeepSeek V4.1 Flash 1017": "DeepSeek V4.1 Flash 1017",
     "DeepSeek-V4.1-Flash-1214": "DeepSeek V4.1 Flash 1214",
     "DeepSeek V4.1 Flash 1214": "DeepSeek V4.1 Flash 1214",
+    "Kimi K3.2 Flash": "Kimi K3.2 Flash",
+    "Kimi K 3.2 Flash": "Kimi K3.2 Flash",
+    "Kimi-K3.2-Flash": "Kimi K3.2 Flash",
+    "kimi-k3.2-flash": "Kimi K3.2 Flash",
 }
 
 
