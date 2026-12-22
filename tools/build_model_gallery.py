@@ -1774,6 +1774,10 @@ BUILDS = [
          variant='', title='medieval-village', prompt='medieval-village', session='0e0847ebee30813a8b3ebf7d',
          followups=3, date='22 Dec 2026', build_min=253, kb=371,
          blurb='1 h 16 m first pass, then 3 follow-ups — 4 h 13 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/hail-at-the-sunflower-bowl.html', slug='kimi-k3-2-flash-hail-at-the-sunflower-bowl', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='Hail at the Sunflower Bowl', prompt='hail-at-the-sunflower-bowl', session='c0723a8e64a15b306f6dab3e',
+         followups=1, date='22 Dec 2026', build_min=64, kb=634,
+         blurb='4 minutes first pass, then 1 follow-up — 1 h 4 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
