@@ -107,6 +107,9 @@ def parse_wire(path):
     files = {}
     last_type = None
     last_seen_time = None
+    prompt_open = False          # a turn.prompt without a matching prompt.completed after it
+    completed_seen = False
+    finish_reason = None
 
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -129,6 +132,7 @@ def parse_wire(path):
                     workspace = v.replace("\\", "/").rstrip("/").split("/")[-1]
             elif t == "turn.prompt":
                 turns += 1
+                prompt_open = True
                 if t_goal is None and tm:
                     t_goal = int(tm)
                 org = (e.get("origin") or {}).get("kind")
@@ -148,6 +152,11 @@ def parse_wire(path):
                 if not provider and rm.get("provider"):
                     provider = rm.get("provider")
             elif t == "prompt.completed":
+                # the wire keeps bookkeeping records (file_history.checkpoint, usage.record)
+                # AFTER the last prompt.completed — never test the last line's type
+                prompt_open = False
+                completed_seen = True
+                finish_reason = e.get("reason")
                 if tm:
                     t_end = int(tm)
             elif t == "context.append_loop_event":
@@ -169,7 +178,7 @@ def parse_wire(path):
         except Exception:
             pass
 
-    finished = last_type == "prompt.completed"
+    finished = completed_seen and not prompt_open and finish_reason == "completed"
     durs = [d for _t, d, _tm in dur]
     return {
         "goal": goal or "",
@@ -189,6 +198,7 @@ def parse_wire(path):
         "tools": tools,
         "files": files,
         "finished": finished,
+        "finish_reason": finish_reason,
         "last_type": last_type,
     }
 
