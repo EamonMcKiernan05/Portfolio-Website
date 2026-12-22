@@ -1754,6 +1754,10 @@ BUILDS = [
          variant='', title='Great Wall of China', prompt='great-wall-of-china', session='0d0073baf76444d9e89a3f53',
          followups=1, date='22 Dec 2026', build_min=125, kb=63,
          blurb='1 h 38 m first pass, then 1 follow-up — 2 h 5 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/the-pagoda.html', slug='kimi-k3-2-flash-the-pagoda', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='THE PAGODA', prompt='pagoda', session='53ca535f5d17ba0454e4ac79',
+         followups=1, date='22 Dec 2026', build_min=153, kb=708,
+         blurb='1 h 38 m first pass, then 1 follow-up — 2 h 33 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
