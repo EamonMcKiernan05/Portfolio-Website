@@ -1770,6 +1770,10 @@ BUILDS = [
          variant='', title='The Island That Makes Its Own Weather', prompt='the-island-that-makes-its-own-weather', session='8e33d6cf-10d3-46de-9813-46bb4277830a',
          followups=0, date='22 Dec 2026', build_min=102, kb=964,
          blurb='One pass, 1 h 42 m.'),
+    dict(rel='Kimi K3.2 Flash/medieval-village.html', slug='kimi-k3-2-flash-medieval-village', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='medieval-village', prompt='medieval-village', session='0e0847ebee30813a8b3ebf7d',
+         followups=3, date='22 Dec 2026', build_min=253, kb=371,
+         blurb='1 h 16 m first pass, then 3 follow-ups — 4 h 13 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
