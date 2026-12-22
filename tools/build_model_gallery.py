@@ -1778,6 +1778,14 @@ BUILDS = [
          variant='', title='Hail at the Sunflower Bowl', prompt='hail-at-the-sunflower-bowl', session='c0723a8e64a15b306f6dab3e',
          followups=1, date='22 Dec 2026', build_min=64, kb=634,
          blurb='4 minutes first pass, then 1 follow-up — 1 h 4 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/apricot-cove.html', slug='deepseek-v4-1-flash-1214-apricot-cove', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='The Divers of Apricot Cove', prompt='the-divers-of-apricot-cove', session='ac658104-1df0-429f-8fe4-35a8187ed839',
+         followups=0, date='22 Dec 2026', build_min=104, kb=979,
+         blurb='One pass, 1 h 44 m.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/hail-at-the-sunflower-bowl.html', slug='deepseek-v4-1-flash-1214-hail-at-the-sunflower-bowl', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Hail at the Sunflower Bowl', prompt='hail-at-the-sunflower-bowl', session='8a56be37-3bfa-45c2-aa33-c15194bf9d58',
+         followups=0, date='22 Dec 2026', build_min=56, kb=912,
+         blurb='One pass, 56 minutes.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
