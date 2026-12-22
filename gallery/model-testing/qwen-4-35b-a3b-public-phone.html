@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Phone &middot; Qwen 4 35B A3B &middot; Model testing gallery — Eamon McKiernan</title>
+<meta name="description" content="Public Phone — Qwen 4 35B A3B. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="author" content="Eamon McKiernan">
+<meta name="theme-color" content="#15130F">
+<meta property="og:title" content="Public Phone — Qwen 4 35B A3B">
+<meta property="og:description" content="Public Phone — Qwen 4 35B A3B. The one-shot prompt, verbatim, and the build it produced.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eamon McKiernan">
+<meta property="og:locale" content="en_GB">
+<meta property="og:image" content="https://eamonmckiernan.im/demos/thumbs/model-testing/qwen-4-35b-a3b-public-phone.jpg?v=1797912782-167204">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Public Phone — Qwen 4 35B A3B">
+<meta name="twitter:description" content="Public Phone — Qwen 4 35B A3B. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="twitter:image" content="https://eamonmckiernan.im/demos/thumbs/model-testing/qwen-4-35b-a3b-public-phone.jpg?v=1797912782-167204">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#15130F; --ink:#EDE5D8; --dim:#9A9184; --mute:#8C8377;
+  --line:#332E27; --line-2:#4a4132; --accent:#D8A73C;
+  --display:'Franklin Gothic Demi Cond','Franklin Gothic Medium Cond','Franklin Gothic Medium','Franklin Gothic','Arial Narrow','Liberation Sans Narrow','Nimbus Sans Narrow',Arial,sans-serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mono:'DejaVu Sans Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;
+  --ease-out:cubic-bezier(.22,.61,.36,1);
+  --ease-out2:cubic-bezier(.16,1,.3,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;overflow-x:clip;scrollbar-color:var(--line-2) var(--bg)}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.62;font-size:16px;-webkit-font-smoothing:antialiased;overflow-x:clip;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.06;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  background-size:160px 160px}
+body>*{position:relative;z-index:1}
+.fx-bg{position:fixed;inset:0;z-index:0;pointer-events:none;background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIiB2aWV3Qm94PSIwIDAgNjAwIDYwMCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRDhBNzNDIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2Utb3BhY2l0eT0iLjE3Ij48cGF0aCBkPSJNMzYgNzAgSDEyMCBMMTYwIDExMCBIMjUwIi8+PHBhdGggZD0iTTM2IDkyIEgxMTIgTDE1MCAxMzAgSDIxNCIvPjxwYXRoIGQ9Ik0zMzAgNTIgSDQxMiBMNDU4IDk4IFYxODQiLz48cGF0aCBkPSJNNDg2IDQ2IFYxMzIgTDQ0NiAxNzIgSDM4NCIvPjxwYXRoIGQ9Ik01MjggMzAwIFYzOTYgTDQ4OCA0MzYgSDM4NiIvPjxwYXRoIGQ9Ik01NCAzMDAgSDE1MCBMMTk2IDM0NiBIMzEwIEwzNDQgMzgwIEg0NDgiLz48cGF0aCBkPSJNODIgNDg2IEgxOTAgTDIzMiA0NDQgSDMxOCIvPjxwYXRoIGQ9Ik00MDAgNTIwIEg0NzIgTDUxNiA0NzYgVjQxNCIvPjxjaXJjbGUgY3g9IjM2IiBjeT0iNzAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIyNTAiIGN5PSIxMTAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzNiIgY3k9IjkyIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMjE0IiBjeT0iMTMwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMzMwIiBjeT0iNTIiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0NTgiIGN5PSIxODQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0ODYiIGN5PSI0NiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NCIgY3k9IjE3MiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjUyOCIgY3k9IjMwMCIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NiIgY3k9IjQzNiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjU0IiBjeT0iMzAwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iNDQ4IiBjeT0iMzgwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iODIiIGN5PSI0ODYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzMTgiIGN5PSI0NDQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MDAiIGN5PSI1MjAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MTQiIGN5PSI0NzYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIxMjAiIGN5PSI3MCIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSI0MTIiIGN5PSI1MiIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIxOTYiIGN5PSIzNDYiIHI9IjMuNCIgZmlsbD0iI0Q4QTczQyIgc3Ryb2tlPSJub25lIi8+PGNpcmNsZSBjeD0iMjMyIiBjeT0iNDQ0IiByPSIzLjQiIGZpbGw9IiNEOEE3M0MiIHN0cm9rZT0ibm9uZSIvPjwvZz48L3N2Zz4=");background-size:600px 600px;background-repeat:repeat}
+::selection{background:rgba(216,167,60,.28);color:var(--ink)}
+a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;text-decoration-thickness:1px;transition:color .2s,text-decoration-color .2s}
+a:hover{color:var(--accent);text-decoration-color:var(--accent)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;color:var(--ink)}
+.skip{position:absolute;left:-9999px;top:0}
+.skip:focus{left:16px;top:12px;z-index:70;background:var(--bg);padding:8px 14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+.wrap.gal-wrap{background:#191611;border:1px solid var(--line-2);margin-top:24px;padding-bottom:34px}
+.progress{position:fixed;left:0;right:0;top:0;height:2px;z-index:60;pointer-events:none}
+.progress i{display:block;height:100%;background:var(--accent);transform:scaleX(0);transform-origin:0 50%}
+
+/* top + heading */
+.gal-top{padding:26px 0 0;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.gal-back{font-family:var(--display);font-size:17px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);text-decoration:none}
+.gal-back:hover{color:var(--accent)}
+.gal-top-r{font-size:12.5px;color:var(--mute)}
+.gal-h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,7.4vw,112px);line-height:.88;letter-spacing:.004em;text-transform:uppercase;color:var(--accent);margin-top:clamp(22px,5vh,56px)}
+.gal-lede{font-size:16.5px;line-height:1.6;color:var(--dim);margin-top:18px;max-width:68ch}
+.gal-meta{font-size:12.5px;color:var(--mute);margin-top:14px;line-height:1.8}
+
+/* sections (gallery index) */
+.gal-sec-m{border-top:1px solid var(--line)}
+.gal-sec-m:first-of-type{margin-top:46px}
+.gal-sec-m:last-of-type{border-bottom:1px solid var(--line)}
+.gal-sec-m>summary{display:flex;align-items:baseline;gap:18px;cursor:pointer;list-style:none;padding:16px 0}
+.gal-sec-m>summary::-webkit-details-marker{display:none}
+.gal-sec-t{font-family:var(--display);font-weight:600;font-size:clamp(24px,3.2vw,44px);line-height:1;letter-spacing:.005em;text-transform:uppercase;color:var(--ink);transition:color .2s}
+.gal-sec-m>summary:hover .gal-sec-t{color:var(--accent)}
+.gal-sec-c{font-size:13px;color:var(--mute);white-space:nowrap;margin-left:auto}
+.gal-sec-m>summary::after{content:"+";margin-left:8px;font-family:var(--sans);font-size:24px;font-weight:300;line-height:1;color:var(--accent);width:22px;text-align:right}
+.gal-sec-m[open]>summary::after{content:"\2212"}
+.gal-sec-s{font-size:14.5px;color:var(--dim);margin:0 0 22px;max-width:74ch}
+
+/* harness subsection */
+.gal-h{margin:26px 0 0}
+.gal-h>summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;list-style:none;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.gal-h>summary::-webkit-details-marker{display:none}
+.gal-h-t{font-size:13px;color:var(--dim)}
+.gal-h-c{font-size:12.5px;color:var(--mute);margin-left:auto}
+.gal-h>summary::after{content:"+";font-family:var(--sans);font-size:16px;line-height:1;color:var(--mute);width:13px;text-align:center}
+.gal-h[open]>summary::after{content:"\2212";color:var(--accent)}
+.gal-h .gal-grid{margin-top:22px}
+
+/* cards */
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px;padding:0 0 26px}
+.gal-card{display:flex;flex-direction:column;min-width:0;background:transparent;border:1px solid var(--line);color:inherit;transition:border-color .18s ease}
+.gal-card:hover{border-color:var(--accent)}
+.gal-card:focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-thumbwrap{display:block;aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--line);background:#0c0b08}
+.gal-thumbwrap img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.96) brightness(.94);transition:filter .25s var(--ease-out)}
+.gal-card:hover .gal-thumbwrap img{filter:saturate(1.04) brightness(1)}
+.gal-thumbwrap.empty{background:#12100c}
+.gal-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.gal-t{font-family:var(--display);font-size:19px;font-weight:600;line-height:1.15;letter-spacing:.005em;color:var(--ink)}
+.gal-m{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.gal-time{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.gal-go{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--accent);margin-top:auto;padding-top:12px;transition:transform .2s var(--ease-out)}
+.gal-card:hover .gal-go{transform:translateX(3px)}
+.gal-chip{align-self:flex-start;display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line-2);color:var(--dim);margin-top:2px}
+.gal-chip.local{color:var(--accent);border-color:rgba(216,167,60,.45)}
+.gal-chip.cloud{color:var(--mute)}
+.gal-chip.unknown{color:var(--mute);border-style:dashed}
+
+/* build page */
+.gal-sec{margin-top:84px}
+.gal-sec .gal-sec-t{display:block;margin-bottom:10px}
+.gal-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 24px;margin-top:26px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gal-stat{display:flex;flex-direction:column;gap:4px;min-width:0}
+.gal-stat-k{font-size:12px;color:var(--mute)}
+.gal-stat-v{font-family:var(--mono);font-size:12.5px;color:var(--ink);white-space:nowrap}
+.gal-hero{margin:34px 0 6px;border:1px solid var(--line);background:#0c0b08;overflow:hidden}
+.gal-hero img{display:block;width:100%;height:auto;transition:transform 1.2s var(--ease-out2)}
+.gal-hero:hover img{transform:scale(1.02)}
+.gal-hero figcaption{font-size:12.5px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
+.gal-dl{display:grid;grid-template-columns:170px 1fr;margin-top:10px;border-top:1px solid var(--line)}
+.gal-dl dt{font-size:12.5px;color:var(--mute);padding:13px 18px 13px 0;border-bottom:1px solid var(--line)}
+.gal-dl dd{font-size:14px;color:var(--dim);padding:13px 0;border-bottom:1px solid var(--line);line-height:1.6}
+.gal-res{border:1px solid var(--line);background:#17140f}
+.gal-rt{padding:26px}
+.gal-rt-t{font-family:var(--display);font-weight:600;font-size:26px;line-height:1.05}
+.gal-rm{font-size:12.5px;color:var(--mute);margin-top:8px}
+.gal-rd{font-size:15px;color:var(--dim);margin-top:12px;max-width:70ch}
+.gal-ra{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.gal-btn{font-family:var(--sans);font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line-2);padding:9px 14px;cursor:pointer;text-decoration:none;transition:border-color .2s,color .2s}
+.gal-btn:hover{color:var(--accent);border-color:var(--accent)}
+.gal-btn.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.gal-run{border-top:1px solid var(--line);background:#0f0d0a}
+.gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
+.gal-run video{display:block;width:100%;height:auto;max-height:78vh;background:#000}
+.gal-runhint{font-size:12px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
+.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:#1b1812;border:1px solid var(--line);padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
+.gal-prompt::selection{background:rgba(216,167,60,.3)}
+
+/* footer */
+footer{border-top:1px solid var(--line);margin:88px 0 0;padding:22px 0 50px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.gal-f1,.gal-f2{font-size:12.5px;color:var(--mute)}
+.gal-f2 a{color:var(--mute)}
+.gal-f2 a:hover{color:var(--accent)}
+
+/* reveal: transform only — content is always visible */
+.anim .rev{transform:translateY(18px);transition:transform .75s var(--ease-out2) var(--rd,0ms)}
+.anim .rev.in{transform:none}
+
+@media(max-width:760px){
+  .wrap{padding:0 20px}
+  .gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}
+  .gal-sec{margin-top:56px}
+  .gal-run iframe{height:60vh}
+  .gal-run video{max-height:60vh}
+  .gal-rt{padding:20px}
+  .gal-prompt{font-size:11.5px;padding:16px;max-height:none}
+  .gal-dl{grid-template-columns:1fr}
+  .gal-dl dt{padding:12px 0 0;border-bottom:0}
+  .gal-dl dd{padding:6px 0 14px}
+  footer{flex-direction:column;gap:10px}
+  .gal-sec-m>summary{gap:12px}
+}
+@media(max-width:460px){.gal-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+<script>if(!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.classList.add('anim');</script>
+</head>
+<body>
+<div class="fx-bg" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"><i id="progbar"></i></div>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+<div class="wrap gal-wrap">
+
+  <div class="gal-top">
+    <a class="gal-back" href="../../gallery">&#8592;&nbsp;model testing gallery</a>
+  </div>
+
+  <h1 class="gal-h1">Public Phone</h1>
+  <p class="gal-lede">One pass, 1 h 7 m.</p>
+  <p class="gal-meta">Qwen 4 35B A3B &middot; DeepSeek Harness &middot; 755 KB &middot; 21 Dec 2026</p>
+  <div class="gal-stats rev"><div class="gal-stat"><span class="gal-stat-k">goal sent</span><span class="gal-stat-v">21 Dec 2026 22:33</span></div><div class="gal-stat"><span class="gal-stat-k">build finished</span><span class="gal-stat-v">21 Dec 2026 23:40</span></div><div class="gal-stat"><span class="gal-stat-k">time working</span><span class="gal-stat-v">1 h 07 m</span></div><div class="gal-stat"><span class="gal-stat-k">follow-ups</span><span class="gal-stat-v">0</span></div><div class="gal-stat"><span class="gal-stat-k">model steps</span><span class="gal-stat-v">151</span></div><div class="gal-stat"><span class="gal-stat-k">tool calls</span><span class="gal-stat-v">175</span></div></div>
+  
+  <figure class="gal-hero rev"><img src="../../demos/thumbs/model-testing/qwen-4-35b-a3b-public-phone.jpg?v=1797912782-167204" alt="Public Phone — Qwen 4 35B A3B, running" width="1280" height="800"><figcaption>Qwen 4 35B A3B &middot; 21 Dec 2026 &middot; preview</figcaption></figure>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">The build</h2>
+    <div class="gal-sec-s">One-shot output, unedited. Run it here or open it full size.</div>
+    <article class="gal-res">
+      <div class="gal-rt">
+        <div class="gal-rb">
+          <div class="gal-rt-t">Public Phone</div>
+          <div class="gal-rm">Qwen 4 35B A3B &middot; 755 KB &middot; 21 Dec 2026</div>
+          <div class="gal-rd">One pass, 1 h 7 m.</div>
+          <div class="gal-ra">
+            <button class="gal-btn" type="button" data-run>run in this page</button>
+            <a class="gal-btn go" href="../../demos/model-testing/Qwen 4 35B A3B/public-phone" target="_blank" rel="noopener">open in new tab &#8599;</a>
+            <a class="gal-btn" href="https://github.com/EamonMcKiernan05/Local-LLM-Testing/tree/main/Model%20Testing%20Gallery/Qwen%204%2035B%20A3B/public-phone.html" target="_blank" rel="noopener">source &#8599;</a>
+          </div>
+        </div>
+      </div>
+      <div class="gal-run" hidden>
+        <iframe src="about:blank" data-src="../../demos/model-testing/Qwen 4 35B A3B/public-phone" title="Public Phone — live demo" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
+        <div class="gal-runhint">Runs sandboxed in this page — click inside to interact.</div>
+      </div>
+    </article>
+  </section>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">How it was served</h2>
+    <p class="gal-sec-s">Session captured from the harness. Model id as configured there; not checked against the vendor&#x27;s own model list.</p><dl class="gal-dl">
+      <dt>Provider</dt><dd>Qwen token plan</dd>
+      <dt>Harness</dt><dd>DeepSeek Harness</dd>
+      <dt>Model</dt><dd>Qwen 4 35B A3B</dd>
+    </dl>
+  </section>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">The prompt</h2>
+    <div class="gal-sec-s">Prompt captured from DeepSeek Harness session <code>df373865-290d-4b91-8a4f-637ab03f79e0</code>, one shot, no follow-ups.</div>
+    <pre class="gal-prompt"># Public Phone
+
+Create one complete, self-contained HTML file rendering **Public Phone** as a photorealistic, real-time 3D miniature in daylight. Open on the fixed composition described below. Build the entire scene in code. Use the suggested dimensions as modelling targets and keep proportions, material scale and clearances consistent from every angle.
+
+## Furnish the scene
+
+Make the red phone box a piece of a lived-in British high street. A stationer&#x27;s window and the entrance to a little courtyard give it neighbours. Keep the telephone door&#x27;s moving grid clear against a light strip of pavement, with the box itself the strongest colour.
+
+Build all six groups below as part of the miniature. In the fixed opening shot, show the first five in overlapping foreground, middle-distance and background layers. Give each a recognisable silhouette. Use the last group to furnish the reverse side seen during the orbit. Place the dominant subject and the largest piece in each group before adding material effects. Have every group in place on the first fully rendered frame. Keep the named fittings, stock and loose objects physically present when seen from the side. If the build budget gets tight, simplify repeated meshes and instance stock while retaining the different silhouettes and occupied surfaces.
+
+- **Near kerb.** Place a granite kerbstone with a chipped corner, a narrow road gully, a row of pale crossing studs, a cast utility cover, and a shopping bag with two folded handles. Tuck the shopping bag beyond the maximum swing. Align the kerb joints, gutter and studs so the street surface has a readable direction.
+
+- **Inside the kiosk.** Include a recessed coin return, a narrow directory shelf, a chained directory in a protective cover, a small instruction card behind glass, and a writing ledge worn along its front edge. Keep the handset visible in its cradle above these items. Hang the directory short of the door closer and its moving shadows.
+
+- **Stationer&#x27;s display.** Model a bow-front shop window, a rotating pen stand parked on the sill, a stepped row of notebooks, a hanging paper-roll blind, and a recessed entrance mat. Give the notebooks solid spines and vary their heights. Put the shop wall beside the kiosk so its warm interior is visible through a side pane on the orbit.
+
+- **Courtyard mouth.** Build a low wrought gate, a brick gate pier with a stone cap, a bicycle leaning in a wall rack, a bin-store door in the return, and a climbing plant on fixed wires. Keep the gate latched and the climber on the masonry. The courtyard&#x27;s small depth should reveal another surface through the ironwork.
+
+- **Far side of the street.** Show a ground-floor bay with lace curtains, a slate shop sign on brackets, a chimney stack with two pots, a short terrace roofline, and a small tree in a square tree pit. Model these features as shapes that are both seen along the street and reflected at grazing angles in the kiosk. Keep their colours quieter than the red enamel.
+
+- **Behind the kiosk.** Include a bolted service plate, a small cast pavement box, a wall-mounted letter slot, a cast-iron downpipe with a shoe, and a hinged cellar grate flush with the paving. Run a narrow strip of stone between the kiosk and shop wall. Let the orbit expose the wall fixtures and the junction between the grate and the building.
+
+**Evidence of use.** Let the same blue-topped notebook appear in the stationer&#x27;s window and peek from the folded paper bag outside the box. Add one worn semicircle where the directory cover rests on the interior shelf. The relationship between shopping street and telephone should be visible in the objects without another actor. Ground any supporting figures or parked equipment at their actual contact points. Keep additional activity within the original closed loop.
+
+## Fixed camera and composition
+
+Build a single red public telephone box on a sunny street corner. Look through its partly open door toward a black handset on its cradle. Build the kerb, folded shopping bag, stationer&#x27;s frontage and courtyard mouth described above. Run a continuous pavement through all three parts of the block so the door and grid shadows have a clear place to land.
+
+Use a 26° elevated orthographic view looking toward the hinge side. Keep the door&#x27;s outer edge against a pale section of street so the arc stays readable. Give the terrain or street slice a readable cut edge. Preserve a narrow border outside the populated site. Compose for 16:9 and preserve the full shot when the window is resized.
+
+Set the telephone box back from the kerb on a paved corner. Leave a clear wedge of paving beyond its ajar door so the shadow has somewhere to fall. Place the folded bag beyond maximum swing and leave space inside for the handset shelf. Give the street a narrow gutter and a contrasting joint across the intended path of the door shadow.
+
+Keep parallel edges parallel. Fit the orthographic vertical span from the projected bounds of the complete slice at the specified elevation. Save the resulting span, target and camera quaternion as the reset pose. Compose the full 16:9 picture first. On a narrow screen reserve the missing aspect space outside the populated 16:9 composition. Keep the same sightline, contact points and cut edges visible.
+
+Fit the populated footprint close to the opening frame, roughly 82–90% of its limiting dimension at 16:9, with a narrow border outside the set. Hold the prescribed camera angle and the subject’s apparent size. Bring adjacent scenery inward, step down tall foreground props, or place the next bay through a real opening if all the stock initially forces a wider lens. Reserve clear space for the specified action, sightline and paths. Group the perimeter stock at multiple heights. Give storage racks side panels, intermediate shelves and occupied lower levels. Keep daylight strong enough to distinguish their contents. Use instanced meshes and varied profiles for repeated stock while preserving the six distinct groups.
+
+## Geometry, supports and surroundings
+
+Model the cast frame with recessed panel faces, glazing beads, separate upper sign panels and a rounded roof that sheds rain. Give the door real thickness and a top-mounted closer. Draw the dial or keypad procedurally and hang a helical handset cord with both ends attached.
+
+Build the hinges as pins through fixed brackets. Cast fine frame shadows from geometry and filter the window transmission independently of the opaque grid.
+
+Fit the painted door within a deep rebate and hinge it about true fixed pins outside the leaf thickness. Make the closer as two constant-length links with pivots on leaf and jamb. Form the cord from a helical sweep with short strain reliefs at both ends. Support the handset in two solid cradle forks.
+
+## Materials and surface detail
+
+Run narrow chips down the lower kick area of the old red enamel and leave the top arch cleaner. Thicken glazing beads on surviving original panes, add one slightly milkier pane and keep the black handset satin. Give the pavement joints a separate rough mineral finish.
+
+Make each visible pane a bounded optical surface with an identifiable edge and a physical seat. Resolve the opaque room first, then the transmitted scene and exterior reflection. Count glass thickness once at a shared boundary. Use view-angle reflectance, with modest face-on reflections and stronger ones near grazing angles. Keep opaque mullions and near objects in front of transmitted content. During the side orbit, fall back to an offscreen rendering of the procedural room or analytic scene intersection if a reflected object leaves the screen. Avoid black borders at the viewport edge. A useful starting glass index is about 1.5. Keep clean, face-on panes close to smooth and broaden only the dirty or deliberately frosted regions. Thickness belongs in the scene&#x27;s length units.
+
+## Daylight and reflections
+
+Use clear midafternoon sun across the street. Let the panes cast their mullion grid onto the paving, with weaker glass transmission where an old pane is slightly milky. A broad sky reflection should run along the surviving enamel, breaking around chips that expose dark iron.
+
+Set the afternoon sun obliquely enough for the door grid and the fixed back grid to cast distinct patterns. Glass transmits a softer patch between the opaque bars. Let a blue-white reflection stay attached to the curvature of the roof as the near grid moves.
+
+Work in linear light. Give the sun a finite angular size and use the stated openings, roof or outdoor sky to shape the daylight. Where direct sun is specified, let shadow edges sharpen near their caster and widen with distance. Use restrained contact darkening only at real joins. Match the generated outside world in reflections to the direction and colour of the actual daylight. Lock exposure and white balance for the full loop and orbit, then tone-map once for display.
+
+## Motion, contacts and timing
+
+Over 12 seconds a steady breeze pushes the already ajar door a few degrees wider, then the closer draws it back to the original angle. Use one hinge axis and compute the two closer-arm angles from their fixed mounts. Keep the shopping bag beyond the entire swing.
+
+Make the door oscillate gently from an initial opening of roughly 20° to a few degrees wider during 12 s. Let the closer&#x27;s return differ subtly in timing from the gust-driven opening. Derive its elbow from the intersection of two circles centred on the moving and fixed pins, retaining the same solution branch. Keep hinge, handset and cord mounts fixed.
+
+Give the fixed frame and moving door distinct shadow casters. At shallow sun angles use a tight light-space range around this street slice so the two superimposed grids hold their separate edges on the paving.
+
+Build a little working skeleton before dressing the joints. Give every pin a centre, an axis and a parent transform in model units. Evaluate the driving coordinate first, then the dependent links, then hands, sleeves and flexible covers. Use one consistent solution branch at a reversal. Compare fixed lengths at both limits and at two intermediate angles. A link can be the right length in the end poses and still cut through its frame halfway. Size the collision envelope to include the head of a pin, a turned cuff and the thickness of each moving plate.
+
+Use a single deterministic elapsed-time source. Evaluate the action with u = (elapsed modulo 12) / 12. Bind transforms, deformation, material phase and event timing to that value. Evaluate each pose directly or replay a precomputed periodic solution. Pausing or throttling the tab must not introduce integration drift. At the wrap, match both pose and velocity, including child transforms and shader normals. An endpoint reached at nonzero speed continues into the next frame without an extra hold.
+
+## Three frames to design around
+
+- 0 s — the door starts ajar, casting a second mullion grid beside the fixed frame shadow.
+- 6 s — it reaches its widest pose with the closer&#x27;s elbow outside the header and the bag untouched.
+- 12 s — the spring restores its original angle without latching.
+
+## Camera, cinematic mode and controls
+
+At the kerb-side part of the orbit show the full outer edge and the handle silhouetted against pale street. On the opposite side rise enough to see the closer&#x27;s arm configuration. Keep the folded shopping bag distinct from the moving door corner.
+
+Start playback immediately in the saved fixed view. Hold the camera perfectly still until a deliberate camera input. **C / Cinematic** starts a slow 360° orbit around the entire miniature, taking exactly 24 seconds, or two 12-second action loops. Use a stable up vector and a camera phase independent of the wrapped action phase. Keep the complete moving envelope in frame. Start the orbit from the current view with smooth easing, and restore the exact saved composition when Cinematic is switched off.
+
+A deliberate drag or scroll enters manual inspection. Orbit about the same subject and clamp zoom before the near plane cuts the foreground. Return to a steady view on release. **Space** pauses or resumes scene and cinematic time together. **R / Reset View** restores time zero, the opening lens, the saved pose and fixed-camera playback. Place the orbit outside the full terrain footprint, with a small elevation change if a foreground structure would otherwise hide the subject for an entire quadrant. Keep physical occlusion for ordinary passes behind posts or scenery. Anchor the horizon to the world.
+
+Put small **CINEMATIC** and **RESET VIEW** controls in the lower right, with keyboard equivalents and a discreet “Click for sound” hint. Fade the controls after about ten seconds of inactivity and wake them on pointer movement or keyboard focus. Keep the title in the browser tab and the picture clear of captions. Let only actual buttons consume pointer events.
+
+## Original sound
+
+Use sparse mellow music with light street air, a quiet hinge rub during opening and a closer hiss on return. The door is ajar at both endpoints, so it never slams or latches. Leave the phone on the cradle without a ringer sound.
+
+Generate the score, ambience and effects with Web Audio oscillators, filtered seeded noise and shaped gain envelopes. Start or resume the AudioContext on the first click or tap and join the current scene phase. Place local action cues at the part making the sound and use the rendered camera orientation for stereo position. Fit the complete musical phrase into the 12 s action loop using whole bars. Repeat that score twice during each cinematic circuit. Crossfade noise beds at their boundary. Pause or reset the audio transport with the scene, allow a short gain ramp to prevent clicks, and do not create a second set of voices after a reset. Log sound activation and timestamped action cues once per actual event, never once per animation frame.
+
+## Rendered checks
+
+**Opening-frame check.** At thumbnail size identify the phone box, bow window and courtyard gate. At full size distinguish the directory from the loose shopping bag. The fixed paving joint across which the grid shadow travels must remain visible for the entire sweep.
+
+Capture the fixed opening frame with the interface faded, before using zoom or Cinematic. At a 480 × 270 thumbnail, identify the subject and the two supporting shapes named in the check above. At 1280 × 720 verify that at least three specified objects from each of the first five groups can be picked out in that same shot. During the orbit, check all five items in each of the six groups, their contact with the set, and their clearance from the animated subject. If an area reads as bare flooring, a blank wall or a closed box when its furnishings should be visible, re-stage the pieces, open the shelving or improve the daylight, then render and inspect the fixed shot again.
+
+Watch the door-grid shadow pivot over a straight pavement joint. The booth&#x27;s fixed grid shadow should stay put. The handset and cord must remain inside the booth, clear of both the moving door and the path of the closer.
+
+Pause at widest opening and trace the closer through both links and three pivots. At both extremes inspect the front edge relative to the folded bag and the cord inside. Use the same straight pavement joint to compare where the moving grid crosses it and where the fixed grid stays.
+
+You must test the actual rendered HTML in **local headed Chromium**, using browser MCP or Playwright with a visible browser. Open the file directly from disk. Disable network access before reload and watch for page errors, missing resources, shader compile failures and WebGL errors. Wait for a painted frame. Inspect the composition at 1280 × 720 and at a portrait size such as 390 × 844. Verify the original shot stays still while the subject moves, all important shapes fit, and a foreground control never obscures the action after fading.
+
+Inspect the three reference states above and watch a complete 12 s action cycle. Compare fixed-camera renders at 0 and 12 s under identical conditions, then inspect one frame on either side of the seam to catch a repeated frame, velocity jump or flickering surface. A paused test clock may expose exact times to the browser tools. Run **Cinematic** for its full 24 s circuit, inspect the back quarter and check that it passes the starting azimuth once. Exercise pause/resume, a manual inspection, Cinematic exit and Reset View. After the first click, check event logs against the visible actions and make sure a second click does not start a duplicate soundtrack. Correct visible failures and repeat the affected check. Claim only checks actually observed.
+
+## Single-file HTML delivery
+
+Draw everything in code, including reflections, environment, textures, markings, geometry, light and sound. You may use any rendering library or native browser graphics API, with the complete runtime, shaders, styles and dependencies embedded in the delivered HTML. Generate all visual and audio assets at runtime from code. Exclude CDNs, URL imports, network fetches, downloaded fonts and prebuilt images, HDRIs, models or recordings, including base64 copies. Keep procedurally generated detail repeatable with a fixed seed. Render at antialiased display resolution with a full-window canvas. Keep materials continuous on resize and exclude pixelation, dithering filters, watermarks and postprocessing that obscures the miniature.
+
+Deliver only the complete, offline HTML source beginning with `&lt;!doctype html&gt;` and ending with `&lt;/html&gt;`, with zero startup console errors.</pre>
+  </section>
+
+  <footer>
+    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery">model testing gallery</a></div>
+    <div class="gal-f2">Sources and prompts: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
+  </footer>
+
+</div>
+<script>
+document.querySelectorAll('[data-run]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var art = btn.closest('.gal-res');
+    var box = art.querySelector('.gal-run');
+    var fr = box.querySelector('iframe');
+    if (box.hidden) {
+      fr.src = fr.getAttribute('data-src');
+      box.hidden = false;
+      btn.textContent = 'stop';
+      btn.classList.add('on');
+    } else {
+      fr.src = 'about:blank';
+      box.hidden = true;
+      btn.textContent = 'run in this page';
+      btn.classList.remove('on');
+    }
+  });
+});
+</script>
+<script>
+(function(){
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var bar = document.getElementById('progbar');
+  function fmt(n){ return n.toLocaleString('en-GB'); }
+  function animateCount(el){
+    var target = parseFloat(el.dataset.count);
+    if (isNaN(target)) return;
+    if (reduce) { el.textContent = fmt(target); return; }
+    var dur = 1200, t0 = null;
+    function tick(t){
+      if (t0 === null) t0 = t;
+      var p = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 4);
+      el.textContent = fmt(Math.round(e * target));
+      if (p < 1) requestAnimationFrame(tick); else el.textContent = fmt(target);
+    }
+    requestAnimationFrame(tick);
+  }
+  var nums = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
+  var revs = Array.prototype.slice.call(document.querySelectorAll('.rev'));
+  if (reduce || !('IntersectionObserver' in window)) {
+    revs.forEach(function(el){ el.classList.add('in'); });
+    nums.forEach(animateCount);
+  } else {
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+    revs.forEach(function(el){ io.observe(el); });
+    var cio = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { animateCount(e.target); cio.unobserve(e.target); } });
+    }, { threshold: 0.5 });
+    nums.forEach(function(n){ cio.observe(n); });
+  }
+  var ticking = false;
+  var fx = document.querySelector('.fx-bg');
+  var gh1 = document.querySelector('.gal-h1');
+  function frame(){
+    ticking = false;
+    var doc = document.documentElement;
+    var sy = window.pageYOffset;
+    var max = doc.scrollHeight - window.innerHeight;
+    if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, sy / max) : 0) + ')';
+    if (!reduce) {
+      if (fx) fx.style.backgroundPositionY = (-sy * 0.32).toFixed(1) + 'px';
+      if (gh1) gh1.style.transform = 'translate3d(0,' + (-Math.min(sy, window.innerHeight) * 0.16).toFixed(1) + 'px,0)';
+    }
+  }
+  window.addEventListener('scroll', function(){ if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, { passive: true });
+  window.addEventListener('resize', frame);
+  frame();
+})();
+</script></main>
+</body>
+</html>
