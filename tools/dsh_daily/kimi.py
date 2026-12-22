@@ -95,7 +95,9 @@ def attribute(build: dict, pool: list[dict]) -> dict | None:
 def resolve_goal(build: dict, s: dict, prompts: dict) -> tuple[str | None, str]:
     """The brief: the session's own first prompt, else the known prompt with this build's title."""
     g = (s.get("goal") or "").strip()
-    if g and len(g) > 120 and "self-contained" in g.lower() or (g and g.lstrip().startswith("# ") and len(g) > 120):
+    # any substantive first-prompt text is the brief (not only "# …" or "self-contained" ones:
+    # the medieval-village brief opens "Create an interactive 3D scene in Three.js: …")
+    if len(g) >= 120:
         return g, "session"
     want = mmc._core_title(mmc.clean_title(build.get("title") or ""))
     if not want:
