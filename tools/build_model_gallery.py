@@ -1762,6 +1762,14 @@ BUILDS = [
          variant='', title='The Island That Makes Its Own Weather', prompt='the-island-that-makes-its-own-weather', session='0f01290c32eaea5bbbdc2dc7',
          followups=2, date='22 Dec 2026', build_min=397, kb=712,
          blurb='55 minutes first pass, then 2 follow-ups — 6 h 37 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/alderwick-village.html', slug='deepseek-v4-1-flash-1214-alderwick-village', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='alderwick-village', prompt='medieval-village', session='471c1836-a248-4a7a-a098-fea6138bc66c',
+         followups=0, date='22 Dec 2026', build_min=105, kb=289,
+         blurb='One pass, 1 h 45 m.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/the-island-that-makes-its-own-weather.html', slug='deepseek-v4-1-flash-1214-the-island-that-makes-its-own-weather', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='The Island That Makes Its Own Weather', prompt='the-island-that-makes-its-own-weather', session='8e33d6cf-10d3-46de-9813-46bb4277830a',
+         followups=0, date='22 Dec 2026', build_min=102, kb=964,
+         blurb='One pass, 1 h 42 m.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
