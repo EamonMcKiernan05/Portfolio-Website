@@ -1746,6 +1746,10 @@ BUILDS = [
          variant='', title='Great Wall of China', prompt='great-wall', session='a49fadd7-e846-4310-9ebe-31a6b811a932',
          followups=3, date='21 Dec 2026', build_min=257, kb=667,
          blurb='1 h 26 m first pass, then 3 follow-ups — 4 h 17 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/sunflower-labyrinth.html', slug='kimi-k3-2-flash-sunflower-labyrinth', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='The Sunflower Labyrinth', prompt='sunflower-labyrinth', session='428368391ca7c733d6e960de',
+         followups=1, date='22 Dec 2026', build_min=78, kb=761,
+         blurb='2 minutes first pass, then 1 follow-up — 1 h 18 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
@@ -1767,7 +1771,7 @@ BUILDS = _unique
 # slugs stay exactly as they are
 GROUP_LABEL = {"HungerG": "HungerG (Step 5)"}
 
-GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'Mistral 5 Flash', 'Mistral 5 Nano', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3', 'DeepSeek 1214', 'Muse Glimmer 1.5']
+GROUP_ORDER = ['DeepSeek V4.1 Flash 1214', 'DeepSeek V4.1 Flash 1214 — MiniMax Code', 'DeepSeek V4.1 Flash 1017', 'Mistral 5 Flash', 'Mistral 5 Nano', 'Qwen 4 Max', 'Qwen 4 35B A3B', 'Muse Ember 1.1', 'MiniMax M4', 'GLM-5.4', 'Step 5', 'Inkling-2-Mini', 'Ling-3.2-Air', 'Hy4 Flash - API', 'Hy4 Flash - Maya', 'Qwen3.8 Flash-Next', 'Qwen3.8-27B', 'HY4', 'Qwen 4 Preview', 'HungerG', 'SubQ Savant 1.4', 'Tinsel Alpha', 'Astra 6.3', 'DeepSeek 1214', 'Muse Glimmer 1.5', 'Kimi K3.2 Flash']
 
 sess = json.load(open(DOCS / "model-testing-prompts.json"))
 pack = json.load(open(DOCS / "pack-prompts.json"))
@@ -2266,7 +2270,7 @@ def grid(items):
 
 
 # harness block order inside a model that ran under several harnesses (owner, 17 Dec 2026)
-HARNESS_ORDER = ['DeepSeek Harness', 'MiniMax Code', 'Qoder', 'Qwen Code']
+HARNESS_ORDER = ['DeepSeek Harness', 'MiniMax Code', 'Kimi Code', 'Qoder', 'Qwen Code']
 
 
 def harness_block(name, items):

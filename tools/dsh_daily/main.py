@@ -456,6 +456,11 @@ def main() -> int:
             todo.append((c, {"unattributed": True, "prompt_key": key}))
             log(f"   + {c['rel']} — no session; prompt '{key}', stats left unrecorded")
             continue
+        if not s.get("t_end"):
+            # the session has not logged a turn/end: it is still mid-turn, so the build can
+            # still change.  Not published (checked again next run) — owner rule, 22 Dec 2026.
+            log(f"   ~ {c['rel']} — session {s['session'][:8]} is still running, holding")
+            continue
         todo.append((c, s))
         log(f"   + {c['rel']} <- {s['session'][:8]} "
             f"({s.get('model') or 'model?'}, {s.get('first_pass')} min first pass)")
