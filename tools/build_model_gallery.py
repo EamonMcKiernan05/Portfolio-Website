@@ -1758,6 +1758,10 @@ BUILDS = [
          variant='', title='THE PAGODA', prompt='pagoda', session='53ca535f5d17ba0454e4ac79',
          followups=1, date='22 Dec 2026', build_min=153, kb=708,
          blurb='1 h 38 m first pass, then 1 follow-up — 2 h 33 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/the-island-that-makes-its-own-weather.html', slug='kimi-k3-2-flash-the-island-that-makes-its-own-weather', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='The Island That Makes Its Own Weather', prompt='the-island-that-makes-its-own-weather', session='0f01290c32eaea5bbbdc2dc7',
+         followups=2, date='22 Dec 2026', build_min=397, kb=712,
+         blurb='55 minutes first pass, then 2 follow-ups — 6 h 37 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,

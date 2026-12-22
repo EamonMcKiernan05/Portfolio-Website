@@ -188,7 +188,7 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
         if dry_run:
             made.append(dict(rel=b["rel"], slug=slug, session=s["session"], minutes=mins,
                              first_pass=s.get("first_pass"), steps=s.get("steps"),
-                             tools=s.get("tools"), title=title))
+                             tools=s.get("tools")))
             continue
         local = CACHE / "builds" / b["rel"].replace("/", "__")
         win.pull("Documents/kimi/workspace/Model Testing/" + b["rel"].replace("\\", "/"), local)
