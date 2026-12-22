@@ -150,7 +150,7 @@ fill.position.set(20, 16, -22); scene.add(fill);
 // A warm studio floor is visible only beyond the rounded model footprint.
 const floorMat = new THREE.MeshStandardMaterial({ color: color(0xe8e1d4), roughness: .94, metalness: 0 });
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), floorMat);
-floor.rotation.x = -Math.PI / 2; floor.position.y = -2.65; floor.receiveShadow = true; scene.add(floor);
+floor.rotation.x = -Math.PI / 2; floor.position.y = -2.65; floor.receiveShadow = false; scene.add(floor);
 
 function texture(size, painter, repeat = true) {
   const c = document.createElement('canvas'); c.width = c.height = size;
@@ -214,8 +214,9 @@ function pbr(params) { const m = new THREE.MeshStandardMaterial(params); if (env
 const wallBodyMat = pbr({ color: 0xffffff, map: wallTex, vertexColors: true, roughness: .91, metalness: 0 });
 const brickMat = pbr({ color: 0xffffff, map: wallTex, roughness: .88, metalness: 0 });
 const stoneMat = pbr({ color: 0xffffff, map: stoneTex, roughness: .91, metalness: 0 });
-const pavingMat = pbr({ color: 0xffffff, map: stoneTex, roughness: .84, metalness: 0 });
-const nosingMat = pbr({ color: color(0xb9b09a), map: stoneTex, roughness: .38, metalness: 0 });
+const foundationMat = pbr({ color: 0xffffff, roughness: .95, metalness: 0 });
+const pavingMat = pbr({ color: 0xffffff, roughness: .84, metalness: 0 });
+const nosingMat = pbr({ color: color(0xb9b09a), roughness: .38, metalness: 0 });
 const darkStoneMat = pbr({ color: color(0x4e554f), map: stoneTex, roughness: .96, metalness: 0 });
 const roofMat = pbr({ color: 0xffffff, map: roofTex, roughness: .82, metalness: .04, side: THREE.DoubleSide });
 const roofBaseMat = pbr({ color: color(0x3e4945), map: roofTex, roughness: .86, metalness: .03, side: THREE.DoubleSide });
@@ -347,7 +348,7 @@ function buildBase() {
   const topMat = pbr({ color: 0xffffff, map: groundTex, vertexColors: true, roughness: .97, metalness: 0 });
   const sideMat = pbr({ color: 0xffffff, map: stoneTex, vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
   const bottomMat = pbr({ color: 0x292d29, roughness: 1, metalness: 0 });
-  const mesh = new THREE.Mesh(g, [topMat, sideMat, bottomMat]); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+  const mesh = new THREE.Mesh(g, [topMat, sideMat, bottomMat]); mesh.castShadow = false; mesh.receiveShadow = false; scene.add(mesh);
   return mesh;
 }
 const baseMesh = buildBase();
@@ -359,8 +360,9 @@ bevelShape.moveTo(-.46, -.46); bevelShape.lineTo(.46, -.46); bevelShape.lineTo(.
 const bevelBox = new THREE.ExtrudeGeometry(bevelShape, { depth: .92, bevelEnabled: true, bevelSegments: 1, steps: 1, bevelSize: .04, bevelThickness: .04, curveSegments: 1 });
 bevelBox.translate(0, 0, -.46); bevelBox.computeVertexNormals();
 wallBodyMat.side = THREE.DoubleSide; pavingMat.side = THREE.DoubleSide;
+const platformPavingMat = pavingMat.clone(), merlonMat = stoneMat.clone();
 function batch() { return { matrices: [], colors: [] }; }
-const brickBatch = batch(), stoneBatch = batch(), pavingBatch = batch(), nosingBatch = batch(), darkBatch = batch(), roofBatch = batch(), metalBatch = batch();
+const brickBatch = batch(), stoneBatch = batch(), foundationBatch = batch(), merlonBatch = batch(), pavingBatch = batch(), platformPavingBatch = batch(), nosingBatch = batch(), darkBatch = batch(), roofBatch = batch(), metalBatch = batch();
 function queue(target, parent, x, y, z, sx, sy, sz, ry = 0, rz = 0, tint = 0xffffff) {
   if (parent.updateWorldMatrix) parent.updateWorldMatrix(true, false); else scene.updateMatrixWorld(true);
   const d = new THREE.Object3D(); d.position.set(x, y, z); d.rotation.set(0, ry, rz); d.scale.set(sx, sy, sz); d.updateMatrix();
@@ -403,10 +405,11 @@ function buildWallBody() {
       const off = points[j][0], y = points[j][1];
       positions.push(p.x + side.x * off, y, p.z + side.z * off);
       const c = color(j === 0 || j === 1 ? 0x5f6258 : j === 3 || j === 4 ? 0xa39b86 : 0x8b8879);
-      c.multiplyScalar(.88 + .12 * Math.sin(i * .37 + j)); colors.push(c.r, c.g, c.b); uvs.push(j / section, s * .32);
+      c.multiplyScalar(.97 + .03 * Math.sin(i * .37 + j)); colors.push(c.r, c.g, c.b); uvs.push(j / section, s * .32);
     }
   }
   for (let i = 0; i < N; i++) for (let j = 0; j < section; j++) {
+    if (j === 3) continue;
     const a = i * section + j, b = i * section + (j + 1) % section, c = (i + 1) * section + j, d = (i + 1) * section + (j + 1) % section;
     indices.push(a, c, b, b, c, d);
   }
@@ -415,7 +418,7 @@ function buildWallBody() {
     for (let j = 1; j < section - 1; j++) indices.push(base, base + j, base + j + 1);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(indices); g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, wallBodyMat); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); return mesh;
+  const mesh = new THREE.Mesh(g, wallBodyMat); mesh.castShadow = false; mesh.receiveShadow = false; scene.add(mesh); return mesh;
 }
 const wallBody = buildWallBody();
 
@@ -425,7 +428,7 @@ function addRampSegment(a, b) {
   for (const e of ends) for (const [off, dy] of [[-.82, 0], [.82, 0], [-.82, -.12], [.82, -.12]]) positions.push(e.p.x + e.side.x * off, e.y + dy, e.p.z + e.side.z * off);
   indices.push(0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3, 0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setIndex(indices); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, pavingMat); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+  const m = new THREE.Mesh(g, pavingMat); m.castShadow = false; m.receiveShadow = false; scene.add(m);
 }
 function buildWalkway() {
   const step = .46;
@@ -434,13 +437,13 @@ function buildWalkway() {
     const shallow = Math.abs(rawWalk(b) - rawWalk(a)) / Math.max(.01, b - a) < .075 && levelWeight(mid) < .15;
     if (shallow) addRampSegment(a, b);
     else queue(pavingBatch, scene, p.x, wy - .06, p.z, 1.64, .12, b - a + .025, yaw, 0, new THREE.Color(0xa9a18e).convertSRGBToLinear());
-    queue(nosingBatch, scene, p.x, wy + .012, p.z, 1.68, .035, .075, yaw, 0, color(0xc2b8a0));
+    queue(nosingBatch, scene, p.x, wy + .018, p.z, 1.68, .02, .06, yaw, 0, color(0xc2b8a0));
   }
   for (let s = step; s < ROUTE_LENGTH; s += step) {
     const a = pathHeight(s - .025), b = pathHeight(s + .025), diff = b - a;
     if (Math.abs(diff) > .045 && levelWeight(s) < .2) {
       const p = routeAt(s), t = tangentAt(s), yaw = Math.atan2(t.x, t.z);
-      queue(stoneBatch, scene, p.x, (a + b) * .5 - .06, p.z, 1.65, Math.abs(diff) + .08, .085, yaw, 0, color(0x777b72));
+      queue(stoneBatch, scene, p.x, (a + b) * .5 - .01, p.z, 1.65, Math.abs(diff) + .02, .035, yaw, 0, color(0x777b72));
     }
   }
   // Parapet bases, drain edges and separate merlons share the same section heights.
@@ -451,7 +454,7 @@ function buildWalkway() {
       const x = p.x + side.x * sign * 1.02, z = p.z + side.z * sign * 1.02;
       queue(stoneBatch, scene, x, wy + .22, z, .20, .44, .45, yaw, 0, color(sign < 0 ? 0x8d8b7d : 0x999382));
       queue(darkBatch, scene, p.x + side.x * sign * 1.20, wy - .07, p.z + side.z * sign * 1.20, .11, .10, .43, yaw, 0, color(0x4c554f));
-      if (Math.floor(a / .82) % 2 === 0) queue(stoneBatch, scene, x, wy + .62, z, .25, .42, .38, yaw, 0, color(0xa39b86));
+      if (Math.floor(a / .82) % 2 === 0) queue(merlonBatch, scene, x, wy + .62, z, .25, .42, .38, yaw, 0, color(0xa39b86));
     }
   }
 }
@@ -459,8 +462,8 @@ buildWalkway();
 
 function addLanding(s, width = 2.55, depth = 1.65) {
   const g = routeGroup(s);
-  queue(stoneBatch, g, 0, -.58, 0, width * .92, 1.16, depth * .92, 0, 0, color(0x6f7468));
-  queue(pavingBatch, g, 0, -.06, 0, width, .12, depth, 0, 0, color(0xaaa28e));
+  queue(foundationBatch, g, 0, -.67, 0, width * .92, 1.16, depth * .92, 0, 0, color(0x6f7468));
+  queue(platformPavingBatch, g, 0, -.11, 0, width, .12, depth, 0, 0, color(0xaaa28e));
   return g;
 }
 addLanding(HIKER_S0); addLanding(HIKER_S1); addLanding(0, 2.8, 1.8); addLanding(ROUTE_LENGTH, 2.8, 1.8);
@@ -489,11 +492,11 @@ function makeGableRoof(w, d, h) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0,0, 1,0, 1,1, 0,1, .5,0, .5,1], 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function addRoof(parent, w, d, h, base, S) {
-  const roof = new THREE.Mesh(makeGableRoof(w, d, h), roofBaseMat); roof.position.y = base; roof.castShadow = true; roof.receiveShadow = true; parent.add(roof);
+  const roof = new THREE.Mesh(makeGableRoof(w, d, h), roofBaseMat); roof.position.y = base; roof.castShadow = false; roof.receiveShadow = true; parent.add(roof);
   const angle = Math.atan2(h, w / 2);
   for (const sign of [-1, 1]) for (let row = 0; row < 10; row++) {
     const u = (row + .5) / 10, x = sign * w * .5 * (1 - u), y = base + h * u + .060;
-    for (let j = 0; j < 11; j++) queue(roofBatch, parent, x, y, -d * .44 + j * d * .88 / 10, .28 * S, .065 * S, d * .105, 0, -sign * angle, color(j % 2 ? 0x7a827a : 0x6b756e));
+    for (let j = 0; j < 11; j++) queue(roofBatch, parent, x, y, -d * .44 + j * d * .88 / 10, .18 * S, .065 * S, d * .082, 0, -sign * angle, color(j % 2 ? 0x7a827a : 0x6b756e));
   }
   queue(roofBatch, parent, 0, base + h + .035, 0, .13 * S, .13 * S, d * 1.04, 0, 0, color(0x3d4944));
   for (const z of [-d / 2, d / 2]) queue(roofBatch, parent, 0, base + .02, z, w * 1.03, .10 * S, .12 * S, 0, 0, color(0x3d4944));
@@ -510,28 +513,28 @@ const lanterns = [];
 function buildTower(parent, S = 1, foundation = true) {
   parent.updateWorldMatrix(true, false);
   const w = 3.0 * S, d = 2.8 * S, h = 1.85 * S, upper = 1.0 * S, courseH = .155 * S;
-  if (foundation) queue(stoneBatch, parent, 0, -.66 * S, 0, w + .48 * S, 1.32 * S, d + .48 * S, 0, 0, color(0x686e64));
-  queue(pavingBatch, parent, 0, -.06 * S, 0, w * .78, .12 * S, d * .90, 0, 0, color(0xa9a18d));
+  if (foundation) queue(foundationBatch, parent, 0, -.80 * S, 0, w + .48 * S, 1.32 * S, d + .48 * S, 0, 0, color(0x686e64));
+  queue(platformPavingBatch, parent, 0, -.14 * S, 0, w * .78, .12 * S, d * .90, 0, 0, color(0xa9a18d));
   const lowerCourses = Math.ceil(h / courseH), actualCourse = h / lowerCourses;
   for (let c = 0; c < lowerCourses; c++) {
     const y = (c + .5) * actualCourse, batter = 1.10 - .10 * (c / lowerCourses), ww = w * batter, dd = d * batter;
-    const tint = color(c % 3 === 0 ? 0x8b897d : c % 3 === 1 ? 0xa09a87 : 0x777e76); tint.multiplyScalar(.90 + .10 * Math.sin(c * 2.1));
+    const tint = color(0x9a9588).multiplyScalar(.98 + .02 * Math.sin(c * 2.1));
     for (const face of [-1, 1]) {
       const count = Math.max(3, Math.ceil(ww / (.38 * S))), bw = ww / count;
       for (let j = 0; j < count; j++) {
         const x = -ww / 2 + (j + .5) * bw;
         if (archInside(x, y, S)) continue;
-        queue(brickBatch, parent, x, y, face * dd / 2, bw * .94, actualCourse * .88, .22 * S, 0, 0, tint);
+        queue(brickBatch, parent, x, y, face * dd / 2, bw * .98, actualCourse * .95, .22 * S, 0, 0, tint);
       }
       const sideCount = Math.max(3, Math.ceil(dd / (.38 * S))), bw2 = dd / sideCount;
       for (let j = 0; j < sideCount; j++) {
         const z = -dd / 2 + (j + .5) * bw2;
         const firing = Math.abs(y - 1.35 * S) < .18 * S && Math.abs(z) < .25 * S;
         if (firing) continue;
-        queue(brickBatch, parent, face * ww / 2, y, z, .22 * S, actualCourse * .88, bw2 * .94, 0, 0, tint);
+        queue(brickBatch, parent, face * ww / 2, y, z, .22 * S, actualCourse * .95, bw2 * .98, 0, 0, tint);
       }
     }
-    for (const x of [-ww / 2, ww / 2]) for (const z of [-dd / 2, dd / 2]) queue(brickBatch, parent, x, y, z, .24 * S, actualCourse * .90, .24 * S, 0, 0, tint);
+    for (const x of [-ww / 2, ww / 2]) for (const z of [-dd / 2, dd / 2]) queue(brickBatch, parent, x, y, z, .24 * S, actualCourse * .95, .24 * S, 0, 0, tint);
   }
   // Recessed arch rings have an outer and an inner reveal, leaving a real passage.
   for (const face of [-1, 1]) {
@@ -553,23 +556,23 @@ function buildTower(parent, S = 1, foundation = true) {
   // Low guards protect both exposed sides of the lower floor.
   for (const side of [-1, 1]) {
     queue(stoneBatch, parent, side * (w * .46), .25 * S, 0, .18 * S, .50 * S, d * .78, 0, 0, color(0x858779));
-    for (let j = 0; j < 5; j++) queue(stoneBatch, parent, side * (w * .46), .60 * S, -d * .32 + j * d * .16, .22 * S, .22 * S, .22 * S, 0, 0, color(0x9b9582));
+    for (let j = 0; j < 5; j++) queue(merlonBatch, parent, side * (w * .46), .60 * S, -d * .32 + j * d * .16, .22 * S, .22 * S, .22 * S, 0, 0, color(0x9b9582));
   }
   // Upper brick room with small windows and a continuous belt course.
   queue(stoneBatch, parent, 0, h, 0, w + .16 * S, .12 * S, d + .16 * S, 0, 0, color(0x8d8b7c));
   const upperCourses = Math.ceil(upper / courseH), upperCourse = upper / upperCourses;
   for (let c = 0; c < upperCourses; c++) {
-    const y = h + (c + .5) * upperCourse, tint = color(c % 2 ? 0x9b9582 : 0x858779);
+    const y = h + (c + .5) * upperCourse, tint = color(0x9a9588).multiplyScalar(.98 + .02 * Math.sin(c * 2.1));
     for (const face of [-1, 1]) {
       const count = Math.max(3, Math.ceil(w / (.38 * S))), bw = w / count;
       for (let j = 0; j < count; j++) {
         const x = -w / 2 + (j + .5) * bw, window = Math.abs(y - (h + .50 * S)) < .20 * S && Math.abs(x) < .28 * S;
-        if (!window) queue(brickBatch, parent, x, y, face * d / 2, bw * .94, upperCourse * .88, .22 * S, 0, 0, tint);
+        if (!window) queue(brickBatch, parent, x, y, face * d / 2, bw * .98, upperCourse * .95, .22 * S, 0, 0, tint);
       }
       const count2 = Math.max(3, Math.ceil(d / (.38 * S))), bd = d / count2;
-      for (let j = 0; j < count2; j++) { const z = -d / 2 + (j + .5) * bd; queue(brickBatch, parent, face * w / 2, y, z, .22 * S, upperCourse * .88, bd * .94, 0, 0, tint); }
+      for (let j = 0; j < count2; j++) { const z = -d / 2 + (j + .5) * bd; queue(brickBatch, parent, face * w / 2, y, z, .22 * S, upperCourse * .95, bd * .98, 0, 0, tint); }
     }
-    for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) queue(brickBatch, parent, x, y, z, .24 * S, upperCourse * .90, .24 * S, 0, 0, tint);
+    for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) queue(brickBatch, parent, x, y, z, .24 * S, upperCourse * .95, .24 * S, 0, 0, tint);
   }
   for (const face of [-1, 1]) queue(darkBatch, parent, 0, h + .50 * S, face * (d / 2 - .13 * S), .42 * S, .38 * S, .04 * S, 0, 0, color(0x354441));
   addRoof(parent, w * 1.18, d * 1.18, .62 * S, h + upper, S);
@@ -582,16 +585,16 @@ const farTower = buildSeparateTower(STATIONS[2], .96);
 
 // Zhengguan Terrace: one level platform physically joining a large central tower and two smaller towers.
 const zhengguan = routeGroup(STATIONS[1]);
-queue(stoneBatch, zhengguan, 0, -.88, 0, 9.35, 1.76, 4.75, 0, 0, color(0x626a60));
-queue(pavingBatch, zhengguan, 0, -.06, 0, 9.15, .12, 4.55, 0, 0, color(0xa39d89));
+queue(foundationBatch, zhengguan, 0, -.99, 0, 9.35, 1.76, 4.75, 0, 0, color(0x626a60));
+queue(platformPavingBatch, zhengguan, 0, -.11, 0, 9.15, .12, 4.55, 0, 0, color(0xa39d89));
 for (const z of [-2.20, 2.20]) for (let j = 0; j < 15; j++) {
   const x = -4.25 + j * .61; if (Math.abs(x) < .85) continue;
   queue(stoneBatch, zhengguan, x, .23, z, .56, .46, .20, 0, 0, color(0x969080));
-  if (j % 2 === 0) queue(stoneBatch, zhengguan, x, .62, z, .34, .34, .24, 0, 0, color(0xa79e88));
+  if (j % 2 === 0) queue(merlonBatch, zhengguan, x, .62, z, .34, .34, .24, 0, 0, color(0xa79e88));
 }
 for (const x of [-4.48, 4.48]) for (let j = 0; j < 7; j++) {
   const z = -1.85 + j * .62; queue(stoneBatch, zhengguan, x, .23, z, .20, .46, .56, 0, 0, color(0x969080));
-  if (j % 2 === 0) queue(stoneBatch, zhengguan, x, .62, z, .24, .34, .34, 0, 0, color(0xa79e88));
+  if (j % 2 === 0) queue(merlonBatch, zhengguan, x, .62, z, .24, .34, .34, 0, 0, color(0xa79e88));
 }
 const centralTower = new THREE.Group(); zhengguan.add(centralTower); buildTower(centralTower, 1.13, false);
 const leftTower = new THREE.Group(); leftTower.position.x = -3.12; zhengguan.add(leftTower); buildTower(leftTower, .74, false);
@@ -604,13 +607,16 @@ for (const side of [-1, 1]) {
 
 // Flush all static masonry batches after every tower has registered its courses.
 scene.updateMatrixWorld(true);
-flush(brickBatch, bevelBox, brickMat);
-flush(stoneBatch, bevelBox, stoneMat);
-flush(pavingBatch, bevelBox, pavingMat);
-flush(nosingBatch, bevelBox, nosingMat);
-flush(darkBatch, bevelBox, darkStoneMat);
-flush(roofBatch, bevelBox, roofMat);
-flush(metalBatch, bevelBox, metalMat);
+flush(brickBatch, bevelBox, brickMat, false, false);
+flush(stoneBatch, bevelBox, stoneMat, false, false);
+flush(foundationBatch, bevelBox, foundationMat, false, false);
+flush(merlonBatch, bevelBox, merlonMat, true, false);
+flush(pavingBatch, bevelBox, pavingMat, false);
+flush(platformPavingBatch, bevelBox, platformPavingMat, false, false);
+flush(nosingBatch, bevelBox, nosingMat, false, false);
+flush(darkBatch, bevelBox, darkStoneMat, false, false);
+flush(roofBatch, bevelBox, roofMat, false, false);
+flush(metalBatch, bevelBox, metalMat, false, false);
 
 // Dense, elevation- and slope-grouped woodland, with a clear wall-footing strip.
 const treeData = [];
