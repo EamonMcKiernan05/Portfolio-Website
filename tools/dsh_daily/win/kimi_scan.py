@@ -171,7 +171,7 @@ def parse_wire(path):
                 if n and not n.startswith("."):
                     files[n] = files.get(n, 0) + 1
 
-    if goal is None and goal_att and os.path.isfile(goal_att):
+    if not goal and goal_att and os.path.isfile(goal_att):
         try:
             with open(goal_att, encoding="utf-8", errors="replace") as fh:
                 goal = fh.read().strip()
