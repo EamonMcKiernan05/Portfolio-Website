@@ -1786,6 +1786,10 @@ BUILDS = [
          variant='', title='Hail at the Sunflower Bowl', prompt='hail-at-the-sunflower-bowl', session='8a56be37-3bfa-45c2-aa33-c15194bf9d58',
          followups=0, date='22 Dec 2026', build_min=56, kb=912,
          blurb='One pass, 56 minutes.'),
+    dict(rel='Kimi K3.2 Flash/the-divers-of-apricot-cove.html', slug='kimi-k3-2-flash-the-divers-of-apricot-cove', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='The Divers of Apricot Cove', prompt='the-divers-of-apricot-cove', session='baf6f6a519d320f3ab5130f8',
+         followups=2, date='22 Dec 2026', build_min=269, kb=886,
+         blurb='35 minutes first pass, then 2 follow-ups — 4 h 29 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
