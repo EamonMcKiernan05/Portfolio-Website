@@ -1802,6 +1802,10 @@ BUILDS = [
          variant='', title='Butterfly Winter Garden', prompt='butterfly-winter-garden', session='7324cdf0-9ecc-4160-a2d2-15ce1e451b10',
          followups=2, date='23 Dec 2026', build_min=312, kb=49286,
          blurb='2 h 37 m first pass, then 2 follow-ups — 5 h 12 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/attic-railway.mp4', slug='kimi-k3-2-flash-attic-railway', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='attic-railway', prompt='attic-railway-kimi-k3-2-flash', session='012b2a92ca28b4861ab4e4d1',
+         followups=10, date='23 Dec 2026', build_min=951, kb=37365,
+         blurb='14 minutes first pass, then 10 follow-ups — 15 h 51 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,

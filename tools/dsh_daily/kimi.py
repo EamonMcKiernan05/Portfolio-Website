@@ -195,6 +195,32 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
                              first_pass=s.get("first_pass"), steps=s.get("steps"),
                              tools=s.get("tools")))
             continue
+        if b["rel"].lower().endswith(".mp4"):
+            # a final render: 1080p only, re-encoded to the <100 MB web copy, thumb from a frame
+            orig = CACHE / "videos" / b["rel"].replace("/", "__")
+            if not orig.exists() or orig.stat().st_size != b["bytes"]:
+                win.pull("Documents/kimi/workspace/Model Testing/" + b["rel"].replace("\\", "/"), orig)
+            w, h, dur = dsh_main.probe_video(orig)
+            if (w, h) != (1920, 1080):
+                log(f"  ! {b['rel']} is {w}x{h}, not a 1920x1080 render — left alone")
+                continue
+            web = CACHE / "videos" / "web" / b["rel"].replace("/", "__")
+            dsh_main.encode_web(orig, web)
+            rec = ingest.ingest(dict(rel=b["rel"], bytes=web.stat().st_size,
+                                     mtime=dt.datetime.fromtimestamp(b["mtime_ms"] / 1000).isoformat(),
+                                     local=str(web)), s, slug=slug, group=model, harness=HARNESS,
+                                replace=(b["rel"] in pubs))
+            size = dsh_main.video_thumb(web, rec["slug"], dur)
+            log(f"  render {rec['slug']}: {w}x{h}, {dur:.1f} s, web {rec['kb']} KB, still {size // 1024} KB")
+            try:
+                orig.unlink()
+            except OSError:
+                pass
+            text = json.load(open(ingest.DOCS / "model-testing-prompts.json"))["spec_prompts"][rec["prompt"]]
+            ingest.mirror(rec, text)
+            made.append(rec)
+            continue
+
         local = CACHE / "builds" / b["rel"].replace("/", "__")
         win.pull("Documents/kimi/workspace/Model Testing/" + b["rel"].replace("\\", "/"), local)
         b = dict(b, local=str(local), mtime=dt.datetime.fromtimestamp(b["mtime_ms"] / 1000).isoformat())
