@@ -23,8 +23,10 @@ SESS = os.path.join(os.environ["APPDATA"], "kimi-desktop", "daimon-share", "daim
                     "runtime", "kimi-code", "home", "sessions")
 DAYS = float(os.environ.get("KIMI_DAYS", "7"))
 MIN_BYTES = 40000
+MIN_VIDEO_BYTES = 8000000
 
 HTML = re.compile(r"([A-Za-z0-9 _\-.()+&']{3,80}\.html)", re.I)
+MEDIA = re.compile(r"([A-Za-z0-9 _\-.()+&']{3,80}\.(?:mp4|py))", re.I)
 JUNK_STEM = re.compile(
     r"^(dbg|test|index|shell|template|_.*)|(_template|-template|_src|-src|_head|-head|_shell|-shell|-backup|_backup|\.before-.*)$",
     re.I)
@@ -52,7 +54,22 @@ def builds():
             continue
         for name in sorted(os.listdir(wdir)):
             p = os.path.join(wdir, name)
-            if not name.lower().endswith(".html") or not os.path.isfile(p):
+            if not os.path.isfile(p):
+                continue
+            low = name.lower()
+            if low.endswith(".mp4"):
+                # a Blender final render beside the html builds: same rule as the dsh lane,
+                # only a root-level <name>.mp4 of real size counts as a build
+                try:
+                    size = os.path.getsize(p)
+                    if size >= MIN_VIDEO_BYTES and not JUNK_STEM.search(name.rsplit(".", 1)[0]):
+                        out.append({"rel": ws + "/" + name, "workspace": ws, "file": name,
+                                    "bytes": size, "mtime_ms": int(os.path.getmtime(p) * 1000),
+                                    "title": "", "kind": "video"})
+                except Exception:
+                    pass
+                continue
+            if not low.endswith(".html"):
                 continue
             try:
                 size = os.path.getsize(p)
@@ -65,7 +82,7 @@ def builds():
                 m = re.search(r"<title>([^<]*)</title>", head, re.S)
                 out.append({"rel": ws + "/" + name, "workspace": ws, "file": name,
                             "bytes": size, "mtime_ms": int(os.path.getmtime(p) * 1000),
-                            "title": (m.group(1).strip() if m else "")})
+                            "title": (m.group(1).strip() if m else ""), "kind": "html"})
             except Exception:
                 continue
     return out
@@ -167,6 +184,10 @@ def parse_wire(path):
                 elif et == "tool.call":
                     tools += 1
             for h in HTML.finditer(line):
+                n = h.group(1).replace("\\\\", "/").split("/")[-1].strip()
+                if n and not n.startswith("."):
+                    files[n] = files.get(n, 0) + 1
+            for h in MEDIA.finditer(line):
                 n = h.group(1).replace("\\\\", "/").split("/")[-1].strip()
                 if n and not n.startswith("."):
                     files[n] = files.get(n, 0) + 1
