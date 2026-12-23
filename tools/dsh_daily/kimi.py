@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import pathlib
 import re
@@ -141,7 +142,8 @@ def place_groups(groups: list[str]) -> None:
 
 # ---------------------------------------------------------------- run
 
-def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: bool = False) -> int:
+def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: bool = False,
+        update: bool = False) -> int:
     data = scan()
     pubs = published()
     ignore = held()
@@ -153,7 +155,7 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
     todo = []
     for b in builds:
         rel = b["rel"]
-        if rel in pubs:
+        if rel in pubs and not update:
             continue
         if only and rel not in only:
             continue
@@ -168,6 +170,7 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
     log(f"to ingest: {len(todo)}")
 
     made = []
+    shot: set[str] = set()
     for b in todo:
         s = attribute(b, data["sessions"])
         if not s:
@@ -195,9 +198,15 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
         local = CACHE / "builds" / b["rel"].replace("/", "__")
         win.pull("Documents/kimi/workspace/Model Testing/" + b["rel"].replace("\\", "/"), local)
         b = dict(b, local=str(local), mtime=dt.datetime.fromtimestamp(b["mtime_ms"] / 1000).isoformat())
+        # a --update refresh only re-shoots the still when the html bytes actually changed
+        dst = ingest.DEMOS / b["rel"].replace("\\", "/")
+        changed = (not dst.exists()) or (hashlib.sha256(dst.read_bytes()).digest()
+                                         != hashlib.sha256(pathlib.Path(local).read_bytes()).digest())
         # no title arg: ingest derives it from the brief, the way the dsh lane does
-        rec = ingest.ingest(b, s, slug=slug, group=model, harness=HARNESS)
+        rec = ingest.ingest(b, s, slug=slug, group=model, harness=HARNESS, replace=(b["rel"] in pubs))
         made.append(rec)
+        if changed or not (ingest.ROOT / "demos/thumbs/model-testing" / (rec["slug"] + ".jpg")).exists():
+            shot.add(rec["slug"])
         text = json.load(open(ingest.DOCS / "model-testing-prompts.json"))["spec_prompts"][rec["prompt"]]
         ingest.mirror(rec, text)
 
@@ -208,7 +217,7 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
         log("nothing new")
         return 0
 
-    pairs = [(r["slug"], r["rel"]) for r in made]
+    pairs = [(r["slug"], r["rel"]) for r in made if r["slug"] in shot]
     log(f"stills for {len(pairs)}")
     for r in record.still_builds(pairs):
         log(f"  {r}")
@@ -216,7 +225,8 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
     place_groups([r["group"] for r in made])
     log(ingest.rebuild())
     if not no_publish:
-        msg = ("Gallery: add Kimi Code builds - " + ", ".join(r["slug"] for r in made[:6])
+        msg = (("Gallery: refresh Kimi Code builds - " if update else "Gallery: add Kimi Code builds - ")
+               + ", ".join(r["slug"] for r in made[:6])
                + (" ..." if len(made) > 6 else ""))
         log(json.dumps(publish.ship(msg), indent=1))
     return 0
@@ -228,10 +238,12 @@ def main() -> int:
     ap.add_argument("--only", action="append", default=[])
     ap.add_argument("--no-publish", action="store_true")
     ap.add_argument("--rescan", action="store_true")
+    ap.add_argument("--update", action="store_true",
+                    help="refresh already-published builds from the latest files and session logs")
     a = ap.parse_args()
     if a.rescan:
         scan(force=True)
-    return run(dry_run=a.dry_run, only=a.only, no_publish=a.no_publish)
+    return run(dry_run=a.dry_run, only=a.only, no_publish=a.no_publish, update=a.update)
 
 
 if __name__ == "__main__":
