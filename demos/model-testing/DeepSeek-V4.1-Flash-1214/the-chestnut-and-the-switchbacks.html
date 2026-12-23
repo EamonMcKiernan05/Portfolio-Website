@@ -2544,14 +2544,42 @@ function createChestnutGroup(opts = {}) {
 }
 
 /* ---------------- dynamic hero branch with stored bend ---------------- */
+// Exact trunk centreline of the hero tree (must match the 'hero' treeDef below).
+// The spring branch is rooted inside this trunk so its base never floats free
+// when the stored bend is released.
+function heroTrunkCurve() {
+  const x = -2.25, z = -1.22, h = 3.46, leanX = -0.14, leanZ = 0.10, phase = 0.3;
+  const baseY = terrainHeight(x, z);
+  const pts = [
+    V3(x, baseY - 0.20, z),
+    V3(x + leanX * 0.20, baseY + h * 0.28, z + leanZ * 0.22),
+    V3(x + leanX * 0.62 + 0.08 * Math.sin(phase), baseY + h * 0.62, z + leanZ * 0.62),
+    V3(x + leanX, baseY + h, z + leanZ)
+  ];
+  return { pts, curve: new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5) };
+}
 function buildHeroBranch(parent) {
-  const base = V3(-1.78, terrainHeight(-1.78, -1.3) + 3.38, -1.3);
+  // Keep the original tip path (and therefore every physics launch) unchanged,
+  // but move the branch root sideways into the trunk centreline.
+  const oldBase = V3(-1.78, terrainHeight(-1.78, -1.3) + 3.38, -1.3);
+  const trunk = heroTrunkCurve();
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 28; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (trunk.curve.getPointAt(mid).y < oldBase.y) lo = mid; else hi = mid;
+  }
+  const hit = trunk.curve.getPointAt((lo + hi) * 0.5);
+  const inward = V3(hit.x - oldBase.x, 0, hit.z - oldBase.z).normalize();
+  // seat the root just inside the centreline of the trunk
+  const base = V3(hit.x + inward.x * 0.045, oldBase.y, hit.z + inward.z * 0.045);
+  const dx = oldBase.x - base.x, dz = oldBase.z - base.z;
   const rest = [
-    [0.00, 0.00, 0.00],
-    [0.44, 0.36, -0.20],
-    [1.04, 0.32, -0.54],
-    [1.64, 0.00, -0.82],
-    [2.20, -0.42, -1.00]
+    [0.00, 0.00, 0.00],             // buried inside the trunk
+    [dx, 0.02, dz],                 // old root / visible shoulder at the bark
+    [dx + 0.44, 0.36, dz - 0.20],
+    [dx + 1.04, 0.32, dz - 0.54],
+    [dx + 1.64, 0.00, dz - 0.82],
+    [dx + 2.20, -0.42, dz - 1.00]   // identical world tip to the previous rig
   ];
   const SEG = 38, RAD = 9;
   const nV = (SEG + 1) * (RAD + 1);

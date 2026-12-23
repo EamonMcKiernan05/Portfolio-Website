@@ -374,6 +374,8 @@ def main() -> int:
     ap.add_argument("--no-video", action="store_true",
                     help="accepted and ignored: stills are the only output (no clips since 28 Nov)")
     ap.add_argument("--no-publish", action="store_true")
+    ap.add_argument("--update", action="store_true",
+                    help="refresh already-published builds from the latest files and session logs")
     args = ap.parse_args()
 
     state = load_state()
@@ -390,7 +392,7 @@ def main() -> int:
 
     gen_text = ingest.read_text()
     published = ingest.existing_slugs(gen_text)
-    cands = candidate_builds(inv, published)
+    cands = candidate_builds(inv, {} if args.update else published)
     ignored = {r.replace("\\", "/") for r in (state.get("ignored") or [])}
     if ignored:
         held = [c for c in cands if is_held(c["rel"], ignored)]
@@ -501,7 +503,7 @@ def main() -> int:
             prs = json.load(open(ingest.DOCS / "model-testing-prompts.json"))["spec_prompts"]
             rec = ingest.ingest_unattributed(c, s["prompt_key"], prs[s["prompt_key"]])
         else:
-            rec = ingest.ingest(c, s)
+            rec = ingest.ingest(c, s, replace=args.update)
         recs.append(rec)
         log(f"   ingested {rec['slug']} ({rec['kb']} KB, prompt '{rec['prompt']}')")
 
