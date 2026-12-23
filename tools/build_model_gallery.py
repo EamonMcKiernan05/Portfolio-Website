@@ -1790,6 +1790,18 @@ BUILDS = [
          variant='', title='The Divers of Apricot Cove', prompt='the-divers-of-apricot-cove', session='baf6f6a519d320f3ab5130f8',
          followups=2, date='22 Dec 2026', build_min=269, kb=886,
          blurb='35 minutes first pass, then 2 follow-ups — 4 h 29 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/the-chestnut-and-the-switchbacks.html', slug='deepseek-v4-1-flash-1214-the-chestnut-and-the-switchbacks', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='The Chestnut and the Switchbacks', prompt='the-chestnut-and-the-switchbacks', session='6c2ddc2a-5a5a-486a-b97e-db2127a73ca3',
+         followups=1, date='23 Dec 2026', build_min=88, kb=885,
+         blurb='21 minutes first pass, then 1 follow-up — 1 h 28 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/The-Chestnut-and-the-Switchbacks.html', slug='kimi-k3-2-flash-the-chestnut-and-the-switchbacks', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='DeepSeek Harness',
+         variant='', title='The Chestnut and the Switchbacks', prompt='the-chestnut-and-the-switchbacks', session='98332c65-4464-4f4c-b8c2-3c2ff9593e27',
+         followups=1, date='23 Dec 2026', build_min=54, kb=889,
+         blurb='21 minutes first pass, then 1 follow-up — 54 minutes of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/butterfly-winter-garden.mp4', slug='deepseek-v4-1-flash-1214-butterfly-winter-garden', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Butterfly Winter Garden', prompt='butterfly-winter-garden', session='7324cdf0-9ecc-4160-a2d2-15ce1e451b10',
+         followups=2, date='23 Dec 2026', build_min=312, kb=49286,
+         blurb='2 h 37 m first pass, then 2 follow-ups — 5 h 12 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
