@@ -19,6 +19,7 @@ import re
 import sys
 
 ROOT = os.path.join(os.environ["USERPROFILE"], "Documents", "kimi", "workspace", "Model Testing")
+TASKS = os.path.join(os.environ["USERPROFILE"], "Documents", "kimi", "tasks")
 SESS = os.path.join(os.environ["APPDATA"], "kimi-desktop", "daimon-share", "daimon",
                     "runtime", "kimi-code", "home", "sessions")
 DAYS = float(os.environ.get("KIMI_DAYS", "7"))
@@ -85,6 +86,38 @@ def builds():
                             "title": (m.group(1).strip() if m else ""), "kind": "html"})
             except Exception:
                 continue
+    # Kimi Code "tasks" keep their output in Documents/kimi/tasks/<date>/<task-id>/ — the
+    # session's workspace name is that task id, not a model folder (the 6th build of 23-24 Dec
+    # sat there: .../tasks/2026-12-24/00-13-50-83287461/the-four-signals-of-caldera-city.html)
+    if os.path.isdir(TASKS):
+        for day in sorted(os.listdir(TASKS)):
+            ddir = os.path.join(TASKS, day)
+            if not os.path.isdir(ddir):
+                continue
+            for ws in sorted(os.listdir(ddir)):
+                wdir = os.path.join(ddir, ws)
+                if not os.path.isdir(wdir):
+                    continue
+                for name in sorted(os.listdir(wdir)):
+                    p = os.path.join(wdir, name)
+                    if not name.lower().endswith(".html") or not os.path.isfile(p):
+                        continue
+                    try:
+                        size = os.path.getsize(p)
+                        if size < MIN_BYTES or JUNK_STEM.search(name.rsplit(".", 1)[0]):
+                            continue
+                        with open(p, "rb") as fh:
+                            head = fh.read(6000).decode("utf-8", "replace")
+                        if "<!doctype" not in head[:400].lower():
+                            continue
+                        m = re.search(r"<title>([^<]*)</title>", head, re.S)
+                        out.append({"rel": "", "workspace": "", "file": name, "bytes": size,
+                                    "mtime_ms": int(os.path.getmtime(p) * 1000),
+                                    "title": (m.group(1).strip() if m else ""), "kind": "html",
+                                    "task_ws": ws,
+                                    "src": "Documents/kimi/tasks/%s/%s/%s" % (day, ws, name)})
+                    except Exception:
+                        continue
     return out
 
 
@@ -261,10 +294,27 @@ def main():
     if log_path:
         LOG_FH = open(log_path, "w", encoding="utf-8", buffering=1)
     b = builds()
+    ss = sessions()
+    # a tasks build takes the model of the session whose workspace is that task id
+    by_ws = {s.get("workspace"): s for s in ss if s.get("workspace")}
+    alias = {"k3d2-flash": "Kimi K3.2 Flash"}
+    keep = []
+    for x in b:
+        if x.get("task_ws"):
+            model = alias.get((by_ws.get(x["task_ws"]) or {}).get("model") or "")
+            if not model:
+                log("  task build without a model: %s" % x.get("src"))
+                continue
+            x["workspace"] = model
+            # -kc suffix: a dsh build of the same title already owns the plain slug (caldera city)
+            x["rel"] = model + "/" + x["file"].rsplit(".", 1)[0] + "-kc.html"
+            x["file"] = x["rel"].split("/", 1)[1]
+        keep.append(x)
+    b = keep
     log("builds: %d" % len(b))
     for x in b:
         log("  build %s %d %s | %s" % (x["rel"], x["bytes"], x["mtime_ms"], x["title"]))
-    data = {"root": ROOT, "builds": b, "sessions": sessions()}
+    data = {"root": ROOT, "builds": b, "sessions": ss}
     blob = json.dumps(data, ensure_ascii=False)
     if out_path:
         with open(out_path, "w", encoding="utf-8") as fh:

@@ -80,7 +80,7 @@ def attribute(build: dict, pool: list[dict]) -> dict | None:
     ws = build.get("workspace") or ""
     best = None
     for s in pool:
-        if s.get("workspace") != ws:
+        if s.get("workspace") != ws and s.get("workspace") != build.get("task_ws"):
             continue
         hits = mmc.hit_count(s.get("files") or {}, name)
         overlap = len(want & dsh_main._words(s.get("goal")))
@@ -199,7 +199,8 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
             # a final render: 1080p only, re-encoded to the <100 MB web copy, thumb from a frame
             orig = CACHE / "videos" / b["rel"].replace("/", "__")
             if not orig.exists() or orig.stat().st_size != b["bytes"]:
-                win.pull("Documents/kimi/workspace/Model Testing/" + b["rel"].replace("\\", "/"), orig)
+                win.pull(b.get("src") or "Documents/kimi/workspace/Model Testing/"
+                         + b["rel"].replace("\\", "/"), orig)
             w, h, dur = dsh_main.probe_video(orig)
             if (w, h) != (1920, 1080):
                 log(f"  ! {b['rel']} is {w}x{h}, not a 1920x1080 render — left alone")
@@ -222,7 +223,8 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
             continue
 
         local = CACHE / "builds" / b["rel"].replace("/", "__")
-        win.pull("Documents/kimi/workspace/Model Testing/" + b["rel"].replace("\\", "/"), local)
+        win.pull(b.get("src") or "Documents/kimi/workspace/Model Testing/"
+                 + b["rel"].replace("\\", "/"), local)
         b = dict(b, local=str(local), mtime=dt.datetime.fromtimestamp(b["mtime_ms"] / 1000).isoformat())
         # a --update refresh only re-shoots the still when the html bytes actually changed
         dst = ingest.DEMOS / b["rel"].replace("\\", "/")
