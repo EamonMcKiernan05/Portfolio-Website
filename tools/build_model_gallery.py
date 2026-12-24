@@ -1645,7 +1645,7 @@ BUILDS = [
     dict(rel='Mistral 5 Nano/public-phone.html', slug='mistral-5-nano-public-phone', model='Mistral 5 Nano', group='Mistral 5 Nano', harness='DeepSeek Harness',
          variant='', title='Public Phone', prompt='public-phone', session='baed98fc-1497-463e-b66f-81b3a7213f02',
          followups=2, date='21 Dec 2026', build_min=30, kb=682,
-         blurb='1 minutes first pass, then 2 follow-ups — 30 minutes of working time.'),
+         blurb='1 minute first pass, then 2 follow-ups — 30 minutes of working time.'),
     dict(rel='Mistral 5 Nano/satellite-dish.html', slug='mistral-5-nano-satellite-dish', model='Mistral 5 Nano', group='Mistral 5 Nano', harness='DeepSeek Harness',
          variant='', title='Satellite Dish', prompt='satellite-dish', session='6effd079-397c-413b-9707-47900c13022e',
          followups=1, date='21 Dec 2026', build_min=58, kb=659,
@@ -1653,7 +1653,7 @@ BUILDS = [
     dict(rel='Mistral 5 Nano/signal-box.html', slug='mistral-5-nano-signal-box', model='Mistral 5 Nano', group='Mistral 5 Nano', harness='DeepSeek Harness',
          variant='', title='Signal Box', prompt='signal-box', session='e7b65ba7-d4e1-4b9d-b08b-1e47196a17ce',
          followups=3, date='21 Dec 2026', build_min=54, kb=721,
-         blurb='1 minutes first pass, then 3 follow-ups — 54 minutes of working time.'),
+         blurb='1 minute first pass, then 3 follow-ups — 54 minutes of working time.'),
     dict(rel='Mistral 5 Nano/steam-under-the-chestnuts.html', slug='mistral-5-nano-steam-under-the-chestnuts', model='Mistral 5 Nano', group='Mistral 5 Nano', harness='DeepSeek Harness',
          variant='', title='Steam Under the Chestnuts', prompt='steam-under-the-chestnuts', session='a1b1a37c-a2a2-4edc-a000-064bc7a84131',
          followups=0, date='21 Dec 2026', build_min=19, kb=636,
@@ -1849,7 +1849,7 @@ BUILDS = [
     dict(rel='Kimi K3.2 Flash/the-croft-at-the-wrack-line.html', slug='kimi-k3-2-flash-the-croft-at-the-wrack-line', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
          variant='', title='The Croft at the Wrack Line', prompt='croft-at-the-wrack-line', session='5c1727c2a86e8ddcf3b75c41',
          followups=1, date='24 Dec 2026', build_min=75, kb=1419,
-         blurb='1 minutes first pass, then 1 follow-up — 1 h 15 m of working time.'),
+         blurb='1 minute first pass, then 1 follow-up — 1 h 15 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
