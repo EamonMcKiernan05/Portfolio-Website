@@ -273,7 +273,7 @@ def human_minutes(mins: int | None) -> str:
     if mins is None:
         return "unrecorded"
     if mins < 60:
-        return f"{mins} minutes"
+        return f"{mins} minute" if mins == 1 else f"{mins} minutes"
     h, m = divmod(int(mins), 60)
     return f"{h} h {m} m" if m else f"{h} h"
 
