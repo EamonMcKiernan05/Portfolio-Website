@@ -363,8 +363,8 @@ def is_held(rel: str, ignored: set[str]) -> bool:
             return True
         if i.endswith("/") and rel.startswith(i):
             return True
-    # owner embargo (24 Dec 2026): nothing from an Hy4 Flash / Hy4.1 Flash workspace, in ANY harness
-    if rel.split("/", 1)[0].startswith("hy4"):
+    # owner embargo (24 Dec 2026): nothing from an Hy4.1 Flash workspace, in ANY harness
+    if rel.split("/", 1)[0].startswith("hy4.1"):
         return True
     return False
 
