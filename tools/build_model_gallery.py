@@ -1850,6 +1850,10 @@ BUILDS = [
          variant='', title='The Croft at the Wrack Line', prompt='croft-at-the-wrack-line', session='5c1727c2a86e8ddcf3b75c41',
          followups=1, date='24 Dec 2026', build_min=75, kb=1419,
          blurb='1 minute first pass, then 1 follow-up — 1 h 15 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/the-four-signals-of-caldera-city-kc.html', slug='kimi-k3-2-flash-the-four-signals-of-caldera-city-kc', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='The Four Signals of Caldera City', prompt='caldera-city', session='fe9d351c0cbdfe64b7e0bba9',
+         followups=1, date='24 Dec 2026', build_min=130, kb=1046,
+         blurb='1 minute first pass, then 1 follow-up — 2 h 10 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,

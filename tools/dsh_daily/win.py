@@ -29,7 +29,8 @@ def _clean(txt: str) -> str:
 
 
 def ssh(cmd: str, timeout: int = 300) -> str:
-    p = subprocess.run(["ssh", *SSH_OPTS, HOST, cmd], capture_output=True, text=True, timeout=timeout)
+    p = subprocess.run(["ssh", *SSH_OPTS, HOST, cmd], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=timeout)
     if p.returncode != 0:
         raise RuntimeError(f"ssh failed ({p.returncode}): {_clean(p.stderr)[-800:]}")
     return _clean(p.stdout)
