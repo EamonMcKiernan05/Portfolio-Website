@@ -355,14 +355,17 @@ def attribute(build: dict, pool: list[dict]) -> dict | None:
 def is_held(rel: str, ignored: set[str]) -> bool:
     """True when a build is on the ignore list. `Workspace/*` holds every build in that workspace,
     including ones that do not exist yet — an early-access model must stay out of the gallery."""
-    rel = rel.replace("\\", "/")
-    for i in (x.replace("\\", "/") for x in ignored):
+    rel = rel.replace("\\", "/").lower()
+    for i in (x.replace("\\", "/").lower() for x in ignored):
         if rel == i:
             return True
         if i.endswith("/*") and rel.startswith(i[:-1]):
             return True
         if i.endswith("/") and rel.startswith(i):
             return True
+    # owner embargo (24 Dec 2026): nothing from an Hy4 Flash / Hy4.1 Flash workspace, in ANY harness
+    if rel.split("/", 1)[0].startswith("hy4"):
+        return True
     return False
 
 
