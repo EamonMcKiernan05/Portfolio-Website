@@ -122,7 +122,7 @@ def replace_records(text: str, rec: dict) -> str:
         # the record ends at the ")," that is followed by another record or the list close
         for m in re.finditer(r"\),\n", part):
             tail = part[m.end():]
-            if not tail.strip() or re.match(r"\s{4}dict\(rel=", tail):
+            if not tail.strip() or re.match(r"\s{4}dict\(rel=", tail) or tail.lstrip().startswith("]"):
                 end = m.end()
                 break
         else:
