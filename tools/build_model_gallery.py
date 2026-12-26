@@ -1870,6 +1870,18 @@ BUILDS = [
          variant='', title='Victorian Mill Town', prompt='victorian-mill-town', session='b9f156dc1638565c4716ede0',
          followups=1, date='26 Dec 2026', build_min=318, kb=23885,
          blurb='44 minutes first pass, then 1 follow-up — 5 h 18 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/mars-settlement.mp4', slug='deepseek-v4-1-flash-1214-mars-settlement', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Mars Settlement', prompt='mars-settlement', session='e8816f74-874e-41c9-8574-ae85c4c57a0c',
+         followups=0, date='26 Dec 2026', build_min=168, kb=21394,
+         blurb='One pass, 2 h 48 m.'),
+    dict(rel='Qwen 4 35B A3B/mars-settlement.mp4', slug='qwen-4-35b-a3b-mars-settlement', model='Qwen 4 35B A3B', group='Qwen 4 35B A3B', harness='DeepSeek Harness',
+         variant='', title='Mars Settlement', prompt='mars-settlement', session='dec90532-162c-4aa6-9cc1-9cbb045d6c01',
+         followups=5, date='26 Dec 2026', build_min=200, kb=17780,
+         blurb='30 minutes first pass, then 5 follow-ups — 3 h 20 m of working time.'),
+    dict(rel='Qwen 4 35B A3B/victorian-mill-town.mp4', slug='qwen-4-35b-a3b-victorian-mill-town', model='Qwen 4 35B A3B', group='Qwen 4 35B A3B', harness='DeepSeek Harness',
+         variant='', title='Victorian Mill Town', prompt='victorian-mill-town', session='f0739026-f9a0-4383-8116-33d750931e1d',
+         followups=1, date='26 Dec 2026', build_min=308, kb=15736,
+         blurb='2 h 50 m first pass, then 1 follow-up — 5 h 8 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
