@@ -1854,6 +1854,14 @@ BUILDS = [
          variant='', title='The Four Signals of Caldera City', prompt='caldera-city', session='fe9d351c0cbdfe64b7e0bba9',
          followups=2, date='24 Dec 2026', build_min=226, kb=1078,
          blurb='1 minute first pass, then 2 follow-ups — 3 h 46 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/cyberpunk-alley.mp4', slug='deepseek-v4-1-flash-1214-cyberpunk-alley', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Cyberpunk Alley', prompt='cyberpunk-alley', session='8199cfd3-4058-478b-937a-6164f05629a8',
+         followups=3, date='26 Dec 2026', build_min=142, kb=30802,
+         blurb='10 minutes first pass, then 3 follow-ups — 2 h 22 m of working time.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/victorian-mill-town.mp4', slug='deepseek-v4-1-flash-1214-victorian-mill-town', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='Victorian Mill Town', prompt='victorian-mill-town', session='4731683a-110e-4378-b476-6c088b6d892f',
+         followups=0, date='26 Dec 2026', build_min=156, kb=27334,
+         blurb='One pass, 2 h 36 m.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
