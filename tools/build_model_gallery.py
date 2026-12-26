@@ -1862,6 +1862,14 @@ BUILDS = [
          variant='', title='Victorian Mill Town', prompt='victorian-mill-town', session='4731683a-110e-4378-b476-6c088b6d892f',
          followups=0, date='26 Dec 2026', build_min=156, kb=27334,
          blurb='One pass, 2 h 36 m.'),
+    dict(rel='Kimi K3.2 Flash/cyberpunk-alley.mp4', slug='kimi-k3-2-flash-cyberpunk-alley', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='cyberpunk-alley', prompt='cyberpunk-alley-kimi-k3-2-flash', session='ae010acf3f88189e39abd364',
+         followups=1, date='26 Dec 2026', build_min=306, kb=27371,
+         blurb='1 h 9 m first pass, then 1 follow-up — 5 h 6 m of working time.'),
+    dict(rel='Kimi K3.2 Flash/victorian-mill-town.mp4', slug='kimi-k3-2-flash-victorian-mill-town', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='Victorian Mill Town', prompt='victorian-mill-town', session='b9f156dc1638565c4716ede0',
+         followups=1, date='26 Dec 2026', build_min=318, kb=23885,
+         blurb='44 minutes first pass, then 1 follow-up — 5 h 18 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
