@@ -28,7 +28,7 @@ PROVIDER_LABEL = {
     "openrouter": "OpenRouter",
     "opencode-go": "OpenCode Go",
     "hungerg-free": "OpenCode Go",
-    "hy41-flash": "OpenRouter",
+    "hy41-flash": "Tencent API",
     "deepinfra": "DeepInfra",
 }
 MODEL_NOTE = ("Session captured from the harness. Model id as configured there; "
