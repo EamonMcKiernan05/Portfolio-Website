@@ -59,7 +59,10 @@ def parse(path: pathlib.Path) -> dict | None:
         ty = ev.get("type")
         data = ev.get("data") or {}
         t = ev.get("time")
-        if ty == "model/selection" and sel is None:
+        if ty == "model/selection":
+            # the session's last selection is the model that did the work: a session can switch
+            # model mid-run (Hy4.1 flash 26 Dec: first selection was a 1-second probe on another
+            # provider, the build ran on the next one)
             sel = (data.get("provider"), data.get("model"))
         if sel is None and ty == "request/header":
             cfg = ((data.get("header") or {}).get("config") or {})

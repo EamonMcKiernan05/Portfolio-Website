@@ -28,6 +28,8 @@ PROVIDER_LABEL = {
     "openrouter": "OpenRouter",
     "opencode-go": "OpenCode Go",
     "hungerg-free": "OpenCode Go",
+    "hy41-flash": "OpenRouter",
+    "deepinfra": "DeepInfra",
 }
 MODEL_NOTE = ("Session captured from the harness. Model id as configured there; "
               "not checked against the vendor's own model list.")
@@ -230,6 +232,9 @@ MODEL_LABEL = {
     "qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b-ud-q4_k_xl": "Qwen 4 35B A3B (UD Q4_K_XL)",
     "k3d2-flash": "Kimi K3.2 Flash",
+    "hy4-flash-dev-1215": "Hy4.1 flash",
+    "hy4.1-flash": "Hy4.1 flash",
+    "tencent/hy4.1-flash": "Hy4.1 flash",
 }
 
 
@@ -243,6 +248,8 @@ MODEL_ALIASES = {
     "Kimi K 3.2 Flash": "Kimi K3.2 Flash",
     "Kimi-K3.2-Flash": "Kimi K3.2 Flash",
     "kimi-k3.2-flash": "Kimi K3.2 Flash",
+    "Hy4.1 flash (sanitised)": "Hy4.1 flash",
+    "Hy4.1 flash": "Hy4.1 flash",
 }
 
 
