@@ -129,7 +129,12 @@ code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;c
 .gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
 .gal-run video{display:block;width:100%;height:auto;max-height:78vh;background:#000}
 .gal-runhint{font-size:12px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
-.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:#1b1812;border:1px solid var(--line);padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
+.gal-promptbox{border:1px solid var(--line);background:#1b1812}
+.gal-promptbar{display:flex;justify-content:flex-end;padding:8px 10px;border-bottom:1px solid var(--line);background:#17140f}
+.gal-copy{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);background:transparent;border:1px solid var(--line-2);padding:5px 10px;cursor:pointer;transition:color .2s,border-color .2s}
+.gal-copy:hover,.gal-copy:focus-visible{color:var(--accent);border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-copy.done{color:var(--accent);border-color:var(--accent)}
+.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:transparent;border:0;margin:0;padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
 .gal-prompt::selection{background:rgba(216,167,60,.3)}
 
 /* footer */
@@ -218,7 +223,9 @@ footer{border-top:1px solid var(--line);margin:88px 0 0;padding:22px 0 50px;disp
   <section class="gal-sec rev">
     <h2 class="gal-sec-t">The prompt</h2>
     <div class="gal-sec-s">Prompt captured from DeepSeek Harness session <code>92a819c3-742a-46bb-a09f-649427008232</code>, 2 follow-ups.</div>
-    <pre class="gal-prompt"># Medieval Cloth Market
+    <div class="gal-promptbox">
+      <div class="gal-promptbar"><button class="gal-copy" type="button" data-copy>Copy prompt</button></div>
+      <pre class="gal-prompt"># Medieval Cloth Market
 
 Create **Medieval Cloth Market** as a photorealistic, full-scale 3D cinematic fly-through. Build the complete environment procedurally in a single Python script named `medieval-cloth-market.py` using Blender’s `bpy` API. Run it headlessly from the command line and deliver the script and a finished **60-second, 1920 × 1080 film at 24 fps**. The film is one continuous, seamless take with a level horizon.
 
@@ -379,6 +386,7 @@ blender --background --factory-startup --python-exit-code 1 --python medieval-cl
 Render all **1,440 unique frames** natively at 1920 × 1080 in Cycles with sufficient sampling for stable moving detail. Begin with a ceiling of 256 samples and a noise threshold near 0.01, then use the 720p evidence to tune both. Test any denoising on moving texture before committing the sequence. Preserve the approved scene and framing. Write a recoverable lossless image sequence with padded frame numbers. Resume only from complete frames matching the current build and settings. Inspect the sequence for missing numbers, incorrect sizes and corrupt files. Encode the image sequence and generated sound into `medieval-cloth-market.mp4` at constant 24 fps using Blender’s video sequencer or a local encoder invoked by the script. Apply the display transform once. Keep all auxiliary frames and inspection cameras out of the master.
 
 Reopen the encoded movie, verify 1920 × 1080, 24 fps, 1,440 video frames and a 60.000-second picture duration. Watch it through twice across the join, checking the sound against the action and looking for a repeated end frame, black flash or camera hitch. Deliver `medieval-cloth-market.py` and the finished `medieval-cloth-market.mp4`. Keep review images and logs available to substantiate the checks.</pre>
+    </div>
   </section>
 
   <footer>
@@ -403,6 +411,38 @@ document.querySelectorAll('[data-run]').forEach(function(btn){
       box.hidden = true;
       btn.textContent = 'run in this page';
       btn.classList.remove('on');
+    }
+  });
+});
+function galCopyFallback(text, done){
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+  if (ok) done();
+}
+document.querySelectorAll('[data-copy]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var box = btn.closest('.gal-promptbox');
+    var pre = box ? box.querySelector('.gal-prompt') : null;
+    if (!pre) return;
+    var text = pre.textContent;
+    var label = btn.textContent;
+    function done(){
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function(){ btn.textContent = label; btn.classList.remove('done'); }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ galCopyFallback(text, done); });
+    } else {
+      galCopyFallback(text, done);
     }
   });
 });
