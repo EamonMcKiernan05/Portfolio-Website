@@ -1950,6 +1950,14 @@ BUILDS = [
          variant='', title='Wizard’s Market', prompt='wizard-s-market', session='386fe1ad-ded5-4519-8d95-e315346d4c55',
          followups=0, date='27 Dec 2026', build_min=216, kb=17315,
          blurb='One pass, 3 h 36 m.'),
+    dict(rel='Kimi K3.2 Flash (new)/the_ceibas_blue_window.html', slug='kimi-k3-2-flash-the-ceibas-blue-window', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='The Ceiba’s Blue Window', prompt='the-ceiba-s-blue-window', session='306d7d3825c4981c54489d84',
+         followups=2, date='28 Dec 2026', build_min=288, kb=811,
+         blurb='20 minutes first pass, then 2 follow-ups — 4 h 48 m of working time.'),
+    dict(rel='Kimi K3.2 Flash - Kimi Code/great-wall-native.html', slug='kimi-k3-2-flash-great-wall-native', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='Kimi Code',
+         variant='', title='Great Wall of China', prompt='great-wall-of-china', session='0d0073baf76444d9e89a3f53',
+         followups=1, date='22 Dec 2026', build_min=125, kb=63,
+         blurb='1 h 38 m first pass, then 1 follow-up — 2 h 5 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
