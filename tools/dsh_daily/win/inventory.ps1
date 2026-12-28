@@ -1,6 +1,6 @@
 # Inventory of dsh builds and sessions on the Windows box.
 # Emits one JSON object on stdout. Reads no state.
-$root      = 'C:\Users\Eamon\Desktop\Model Testing'
+$root      = 'C:\Users\Eamon\Documents\deepseek-harness\Model Testing'
 $sessions  = 'C:\Users\Eamon\.dsh\sessions'
 $sinceTxt  = if ($args.Count -gt 0 -and $args[0]) { $args[0] } else { '2000-01-01T00:00:00' }
 $since     = [datetime]::Parse($sinceTxt)

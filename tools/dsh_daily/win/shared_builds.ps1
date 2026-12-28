@@ -3,7 +3,7 @@
 #   shared_builds.ps1 apply <zip> <json>   -> refresh the folder in place
 # Runs are cheap when nothing changed: clips are only copied when the size differs, and files
 # that no longer belong to a build (withdrawn builds, replaced takes) are pruned.
-$vids = 'C:\Users\eamon\Desktop\Model Testing Videos'
+$vids = 'D:\Model Testing Videos'
 $dest = 'C:\Users\eamon\Desktop\Model Testing - Shared Builds'
 $mode = if ($args.Count -gt 0 -and $args[0]) { $args[0] } else { 'list' }
 

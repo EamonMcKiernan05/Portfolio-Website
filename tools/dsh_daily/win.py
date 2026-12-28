@@ -57,9 +57,12 @@ def ps(file_name: str, *args: str, timeout: int = 300) -> str:
 
 
 def decode_workspace(encoded: str) -> str:
-    """--C-Users-Eamon-Desktop-Model~0020Testing-<name>--  ->  <name>"""
+    """--C-Users-Eamon-Documents-deepseek-harness-Model~0020Testing-<name>--  ->  <name>"""
     name = encoded.strip("-")
-    name = name.split("-Desktop-Model~0020Testing-", 1)[-1]
+    for mark in ("-Documents-deepseek-harness-Model~0020Testing-", "-Desktop-Model~0020Testing-"):
+        if mark in name:
+            name = name.split(mark, 1)[-1]
+            break
     return name.replace("~0020", " ").replace("~0028", "(").replace("~0029", ")").strip()
 
 
@@ -82,9 +85,14 @@ def pull(remote_rel: str, dest: pathlib.Path) -> int:
 
 def push(local: pathlib.Path, remote_rel: str) -> None:
     import shutil as _sh
-    remote = "C:/Users/eamon/" + remote_rel.replace("\\", "/")
-    parts = remote_rel.replace("\\", "/").split("/")[:-1]
-    win_dir = WIN_HOME + "\\" + "\\".join(parts)
+    r = remote_rel.replace("\\", "/")
+    if ":" in r:
+        # an absolute path on another drive, e.g. "D:/Model Testing Videos/<workspace>/x.mp4"
+        remote = r
+        win_dir = r.rsplit("/", 1)[0].replace("/", "\\")
+    else:
+        remote = "C:/Users/eamon/" + r
+        win_dir = WIN_HOME + "\\" + "\\".join(r.split("/")[:-1])
     ssh(f'if not exist "{win_dir}" mkdir "{win_dir}"')
     subprocess.run(["scp", *SSH_OPTS, "-q", str(local), f"{HOST}:{remote}"], check=True, timeout=1800)
 
