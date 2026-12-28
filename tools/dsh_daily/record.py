@@ -30,7 +30,7 @@ FFPROBE = "/home/eamon/.hermes/tools/ffmpeg-9.0.1-linux-x64/bin/ffprobe"
 SCRATCH = pathlib.Path.home() / ".hermes/profiles/dev/cache/scratch/dsh_daily"
 THUMBS = pathlib.Path.home() / "portfolio-website/demos/thumbs/model-testing"
 LOCAL_VIDEOS = pathlib.Path.home() / "video-demos/dsh-daily"
-DESKTOP_SUBDIR = "Desktop/Model Testing Videos"
+DESKTOP_SUBDIR = "D:/Model Testing Videos"
 DURATION = float(os.environ.get("DSH_DURATION", "60.0"))
 
 LOADER = """(()=>{const l=document.querySelector('#loader,#loading,.loader,.loading,.preloader');

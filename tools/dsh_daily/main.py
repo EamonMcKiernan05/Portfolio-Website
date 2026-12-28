@@ -116,7 +116,7 @@ def candidate_builds(inv: dict, published: dict[str, str]) -> list[dict]:
                 continue
         if not b.get("doctype") or b["bytes"] < MIN_BYTES:
             continue
-        if SCAFFOLD.match(rel):
+        if SCAFFOLD.search(rel):   # match() only ever looked at the start of the rel; rels are workspace-prefixed
             continue
         # source fragments the harness leaves beside a build: _scene.html, great-wall-src.html,
         # parthenon_head.html, 074-shell.html. They carry the real build's <title> and got published
@@ -213,7 +213,7 @@ def ingest_video(c: dict, s: dict) -> dict:
     rel = c["rel"].replace("\\", "/")
     orig = STATE_DIR / "incoming" / rel
     if not orig.exists() or orig.stat().st_size != c["bytes"]:
-        win.pull("Desktop/Model Testing/" + rel, orig)
+        win.pull("Documents/deepseek-harness/Model Testing/" + rel, orig)
     w, h, dur = probe_video(orig)
     if (w, h) != (1920, 1080):
         raise RuntimeError(f"not a 1080p render ({w}x{h}) — left alone")
@@ -445,7 +445,7 @@ def main() -> int:
             rel = c["rel"].replace("\\", "/")
             local = STATE_DIR / "incoming" / rel
             try:
-                win.pull("Desktop/Model Testing/" + rel, local)
+                win.pull("Documents/deepseek-harness/Model Testing/" + rel, local)
                 key = spec_key_for_html(local)
             except Exception as exc:
                 log(f"   ? {c['rel']} — could not read it: {exc}")
@@ -497,7 +497,7 @@ def main() -> int:
         rel = c["rel"].replace("\\", "/")
         local = work / rel
         if not c.get("local"):
-            win.pull("Desktop/Model Testing/" + rel, local)
+            win.pull("Documents/deepseek-harness/Model Testing/" + rel, local)
         c["local"] = local
         if s.get("unattributed"):
             prs = json.load(open(ingest.DOCS / "model-testing-prompts.json"))["spec_prompts"]
