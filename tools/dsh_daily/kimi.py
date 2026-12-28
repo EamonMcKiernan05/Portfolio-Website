@@ -39,6 +39,8 @@ HARNESS = "Kimi Code"
 # workspace folder -> gallery model name
 MODEL_MAP = {
     "Kimi K3.2 Flash": "Kimi K3.2 Flash",
+    "Kimi K3.2 Flash - Kimi Code": "Kimi K3.2 Flash",
+    "Kimi K3.2 Flash (new)": "Kimi K3.2 Flash",
 }
 
 
@@ -78,9 +80,11 @@ def attribute(build: dict, pool: list[dict]) -> dict | None:
     name = pathlib.Path(build["rel"]).name.lower()
     want = dsh_main._words(pathlib.Path(name).stem) | dsh_main._words(build.get("title") or "")
     ws = build.get("workspace") or ""
+    # the Kimi workspace was renamed to "... - Kimi Code"; the sessions still carry the old name
+    ws_keys = {ws, ws.removesuffix(" - Kimi Code").strip()} if ws else set()
     best = None
     for s in pool:
-        if s.get("workspace") != ws and s.get("workspace") != build.get("task_ws"):
+        if s.get("workspace") not in ws_keys and s.get("workspace") != build.get("task_ws"):
             continue
         hits = mmc.hit_count(s.get("files") or {}, name)
         overlap = len(want & dsh_main._words(s.get("goal")))
@@ -188,6 +192,10 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
         model = MODEL_MAP[b["workspace"]]
         mins = s.get("minutes")
         slug = "-".join(filter(None, [ingest.slugify(model), ingest.slugify(pathlib.Path(b["rel"]).stem)]))
+        if not update and slug in set(pubs.values()):
+            # the workspace folder was renamed; its files are the builds already on the gallery
+            log(f"  = {b['rel']} — slug {slug} is already on the gallery, skipping")
+            continue
         log(f"  {b['rel']}: session {s['session'][:12]} {mins} min, {s.get('followups')} follow-ups, "
             f"brief via {src}")
         if dry_run:
