@@ -1986,6 +1986,10 @@ BUILDS = [
          variant='', title='The Bakery Blind on Market Street', prompt='bakery-blind-deepseek-v4-1-flash-1017', session='',
          followups=None, date='01 Dec 2026', build_min=None, kb=696,
          blurb='Session log for this build is not in the harness store, so its timings, step counts and follow-ups are not recorded.'),
+    dict(rel='Qwen 4 35B A3B/science-lab.html', slug='qwen-4-35b-a3b-science-lab', model='Qwen 4 35B A3B', group='Qwen 4 35B A3B', harness='DeepSeek Harness',
+         variant='', title='Science Lab', prompt='science-lab', session='',
+         followups=None, date='07 Dec 2026', build_min=None, kb=676,
+         blurb='Session log for this build is not in the harness store, so its timings, step counts and follow-ups are not recorded.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
