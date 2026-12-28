@@ -129,7 +129,12 @@ code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;c
 .gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
 .gal-run video{display:block;width:100%;height:auto;max-height:78vh;background:#000}
 .gal-runhint{font-size:12px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
-.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:#1b1812;border:1px solid var(--line);padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
+.gal-promptbox{border:1px solid var(--line);background:#1b1812}
+.gal-promptbar{display:flex;justify-content:flex-end;padding:8px 10px;border-bottom:1px solid var(--line);background:#17140f}
+.gal-copy{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);background:transparent;border:1px solid var(--line-2);padding:5px 10px;cursor:pointer;transition:color .2s,border-color .2s}
+.gal-copy:hover,.gal-copy:focus-visible{color:var(--accent);border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-copy.done{color:var(--accent);border-color:var(--accent)}
+.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:transparent;border:0;margin:0;padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
 .gal-prompt::selection{background:rgba(216,167,60,.3)}
 
 /* footer */
@@ -217,7 +222,9 @@ footer{border-top:1px solid var(--line);margin:88px 0 0;padding:22px 0 50px;disp
   <section class="gal-sec rev">
     <h2 class="gal-sec-t">The prompt</h2>
     <div class="gal-sec-s">Prompt captured from MiniMax Code session <code>mvs_d71eb74192bc4d109cc889db21ee2aa6</code>, 2 follow-ups.</div>
-    <pre class="gal-prompt"># The Four Signals of Caldera City
+    <div class="gal-promptbox">
+      <div class="gal-promptbar"><button class="gal-copy" type="button" data-copy>Copy prompt</button></div>
+      <pre class="gal-prompt"># The Four Signals of Caldera City
 
 Create a complete coastal city built inside a breached caldera. Relay one visual signal from a harbour mast through a garden semaphore and a ridge tower to a custom-house shutter above the sea gate.
 
@@ -256,6 +263,7 @@ Check the camera’s near plane at its widest lens and each actor’s full swept
 ## Output
 
 Return only one complete, self-contained HTML file that opens locally and runs offline. Inline the actual Three.js runtime, JavaScript, shaders, styles and controls. Generate all meshes, textures, skies and any sound procedurally from a fixed seed. Use no external assets, downloads or companion files. Fill the window, handle resize, instance repeated details and cap pixel ratio for smooth playback.</pre>
+    </div>
   </section>
 
   <footer>
@@ -280,6 +288,38 @@ document.querySelectorAll('[data-run]').forEach(function(btn){
       box.hidden = true;
       btn.textContent = 'run in this page';
       btn.classList.remove('on');
+    }
+  });
+});
+function galCopyFallback(text, done){
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+  if (ok) done();
+}
+document.querySelectorAll('[data-copy]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var box = btn.closest('.gal-promptbox');
+    var pre = box ? box.querySelector('.gal-prompt') : null;
+    if (!pre) return;
+    var text = pre.textContent;
+    var label = btn.textContent;
+    function done(){
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function(){ btn.textContent = label; btn.classList.remove('done'); }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ galCopyFallback(text, done); });
+    } else {
+      galCopyFallback(text, done);
     }
   });
 });
