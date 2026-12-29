@@ -2046,6 +2046,18 @@ BUILDS = [
          variant='', title='The Mound with Two Horizons', prompt='the-mound-with-two-horizons', session='01a2bea0-7294-78a2-bed7-a8b454887619',
          followups=0, date='28 Dec 2026', build_min=64, kb=743,
          blurb='One pass, 1 h 4 m.'),
+    dict(rel='Step 5/factory-line.html', slug='step-5-factory-line', model='Step 5', group='Step 5', harness='Step Code',
+         variant='', title='Factory Line', prompt='factory-line', session='01a2c237-e838-705d-b3ce-c4b004cbea63',
+         followups=0, date='29 Dec 2026', build_min=21, kb=724,
+         blurb='One pass, 21 minutes.'),
+    dict(rel='Step 5/ship-engine-room.html', slug='step-5-ship-engine-room', model='Step 5', group='Step 5', harness='Step Code',
+         variant='', title='Ship Engine Room', prompt='ship-engine-room', session='01a2c240-4ecf-758f-80e0-280161c56d11',
+         followups=0, date='29 Dec 2026', build_min=69, kb=735,
+         blurb='One pass, 1 h 9 m.'),
+    dict(rel='Step 5/shoe-repair-shop.html', slug='step-5-shoe-repair-shop', model='Step 5', group='Step 5', harness='Step Code',
+         variant='', title='Shoe Repair Shop', prompt='shoe-repair-shop', session='01a2c241-97ed-7d71-942c-a2dc8d9bc27e',
+         followups=2, date='29 Dec 2026', build_min=66, kb=714,
+         blurb='43 minutes first pass, then 2 follow-ups — 1 h 6 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
