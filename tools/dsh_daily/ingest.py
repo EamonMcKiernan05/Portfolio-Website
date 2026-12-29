@@ -30,6 +30,9 @@ PROVIDER_LABEL = {
     "hungerg-free": "OpenCode Go",
     "hy41-flash": "Tencent API",
     "deepinfra": "DeepInfra",
+    # Step Code's default provider id is "step" (the Step Plan platform, owner 28 Dec 2026)
+    "step": "Step Plan",
+    "step-api": "Step Plan",
 }
 MODEL_NOTE = ("Session captured from the harness. Model id as configured there; "
               "not checked against the vendor's own model list.")
