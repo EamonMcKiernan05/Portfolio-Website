@@ -2070,6 +2070,10 @@ BUILDS = [
          variant='', title='The Organ Under Gale Promenade', prompt='the-organ-under-gale-promenade', session='ce044511-0fe4-4099-b051-6dd4a73440db',
          followups=0, date='29 Dec 2026', build_min=48, kb=711,
          blurb='One pass, 48 minutes.'),
+    dict(rel='DeepSeek V4.1 Flash 1214/index.html', slug='deepseek-v4-1-flash-1214-index', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='Step Code',
+         variant='', title='The Organ Under Gale Promenade', prompt='the-organ-under-gale-promenade', session='01a2c234-b12c-7366-a4ae-f63512bcdd2e',
+         followups=2, date='29 Dec 2026', build_min=121, kb=925,
+         blurb='1 h 40 m first pass, then 2 follow-ups — 2 h 1 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
