@@ -2058,6 +2058,10 @@ BUILDS = [
          variant='', title='Shoe Repair Shop', prompt='shoe-repair-shop', session='01a2c241-97ed-7d71-942c-a2dc8d9bc27e',
          followups=2, date='29 Dec 2026', build_min=66, kb=714,
          blurb='43 minutes first pass, then 2 follow-ups — 1 h 6 m of working time.'),
+    dict(rel='Qwen 4 35B A3B/organ-promenade.html', slug='qwen-4-35b-a3b-organ-promenade', model='Qwen 4 35B A3B', group='Qwen 4 35B A3B', harness='DeepSeek Harness',
+         variant='', title='The Organ Under Gale Promenade', prompt='the-organ-under-gale-promenade', session='9e8a7021-d53e-4da8-b965-7b2af3b56e4a',
+         followups=3, date='29 Dec 2026', build_min=66, kb=710,
+         blurb='8 minutes first pass, then 3 follow-ups — 1 h 6 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
