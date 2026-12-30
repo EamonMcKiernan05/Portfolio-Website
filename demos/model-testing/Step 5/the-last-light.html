@@ -500,9 +500,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   cottage.position.set(cottageX, cottageGround, cottageZ);
   box(6.3, 0.55, 4.5, stoneMaterial, 0, 0.18, 0, cottage);
   box(6.0, 3.0, 4.2, stuccoMaterial, 0, 1.82, 0, cottage);
-  const gableGeometry = new THREE.BufferGeometry();
-  gableGeometry.setAttribute('position', new THREE.Float32BufferAttribute([-3,3.32,-2.1, 3,3.32,-2.1, 0,4.85,-2.1, -3,3.32,2.1, 0,4.85,2.1, 3,3.32,2.1], 3));
-  gableGeometry.setIndex([0,1,2,3,4,5]); gableGeometry.computeVertexNormals();
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-2.1, 3.32); gableShape.lineTo(2.1, 3.32); gableShape.lineTo(0, 4.85); gableShape.closePath();
+  const gableGeometry = new THREE.ExtrudeGeometry(gableShape, { depth: 6.0, bevelEnabled: false, steps: 1 });
+  gableGeometry.rotateY(-Math.PI / 2); gableGeometry.translate(3, 0, 0);
   const gable = new THREE.Mesh(gableGeometry, stuccoMaterial); shadowMesh(gable); cottage.add(gable);
   const roofAngle = Math.atan2(1.55, 2.35);
   for (const side of [-1, 1]) {
@@ -1043,6 +1044,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const matrix = new THREE.Matrix4(), bands = [[], [], []];
       for (let i = 0; i < boulders.count; i++) { boulders.getMatrixAt(i, matrix); bands[i % 3].push(matrix.elements[13]); }
       return bands.map(values => ({ count: values.length, minY: Math.min(...values), maxY: Math.max(...values), averageY: values.reduce((sum, value) => sum + value, 0) / values.length }));
+    },
+    getGableDiagnostics() {
+      const normals = gableGeometry.getAttribute('normal');
+      let sideEndVertices = 0, frontBackEndVertices = 0;
+      for (let i = 0; i < normals.count; i++) {
+        if (Math.abs(normals.getX(i)) > 0.99) sideEndVertices++;
+        if (Math.abs(normals.getZ(i)) > 0.99) frontBackEndVertices++;
+      }
+      gableGeometry.computeBoundingBox();
+      const size = gableGeometry.boundingBox.getSize(new THREE.Vector3());
+      return { sideEndVertices, frontBackEndVertices, size: size.toArray(), transparent: gable.material.transparent, opacity: gable.material.opacity, depthWrite: gable.material.depthWrite };
     }
   };
   updateCamera(0.016); updateEnvironment(); requestAnimationFrame(animate);
