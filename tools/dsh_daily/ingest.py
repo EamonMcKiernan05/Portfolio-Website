@@ -33,6 +33,8 @@ PROVIDER_LABEL = {
     # Step Code's default provider id is "step" (the Step Plan platform, owner 28 Dec 2026)
     "step": "Step Plan",
     "step-api": "Step Plan",
+    # Step Code's own provider id for that plan (models.json: "StepFun Step Plan (Global)")
+    "stepfun-ai-step-plan": "StepFun Step Plan",
 }
 MODEL_NOTE = ("Session captured from the harness. Model id as configured there; "
               "not checked against the vendor's own model list.")
