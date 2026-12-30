@@ -2062,6 +2062,10 @@ BUILDS = [
          variant='', title='The Organ Under Gale Promenade', prompt='the-organ-under-gale-promenade', session='9e8a7021-d53e-4da8-b965-7b2af3b56e4a',
          followups=3, date='29 Dec 2026', build_min=66, kb=710,
          blurb='8 minutes first pass, then 3 follow-ups — 1 h 6 m of working time.'),
+    dict(rel='DeepSeek V4.1 Flash 1214/meadow-of-balanced-stones.html', slug='deepseek-v4-1-flash-1214-meadow-of-balanced-stones', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='Step Code',
+         variant='', title='The Meadow of Balanced Stones', prompt='the-meadow-of-balanced-stones', session='01a2c234-463f-734f-b678-5164685d429a',
+         followups=3, date='29 Dec 2026', build_min=195, kb=952,
+         blurb='1 h 58 m first pass, then 3 follow-ups — 3 h 15 m of working time.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
