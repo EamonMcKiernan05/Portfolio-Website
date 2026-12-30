@@ -631,6 +631,7 @@ const SQ_BOUGH_CURVE = new THREE.CatmullRomCurve3(SQ_BOUGH_PTS, true, 'centripet
 SQ_BOUGH_CURVE.arcLengthDivisions = 1200; SQ_BOUGH_CURVE.updateArcLengths();
 const SQ_ROUTE_LEN = SQ_BOUGH_CURVE.getLength();
 const SQ_LAPS = 2, SQ_HOPS_PER_LAP = 48;
+const SQ_CIRCUIT_PADS = 18;   // ordinary radial boughs whose leaf clusters carry the unseen squirrel run
 function squirrelStateAt(t) {
   const uLoop = mod(t, LOOP) / LOOP, u = mod(uLoop * SQ_LAPS, 1);
   const b = SQ_BOUGH_CURVE.getPointAt(u, new THREE.Vector3());
@@ -2484,14 +2485,7 @@ function buildStation(scene) {
     for (const sz of [-1, 1]) beamBetween(BATCH.wood, xC + sx * (run + 0.2), eaveY + 0.02, zC + sz * (roofZLen / 2 - 0.05), xC, ridgeY + 0.12, zC + sz * (roofZLen / 2 - 0.05), 0.14, 0.24, new THREE.Color(0.72, 0.65, 0.55));
   }
   addBlockCollider('Forestry station building', eaveX0 - 0.15, eaveX1 + 0.15, S.floorY, ridgeY + 0.35, S.z0 - 1.0, S.z1 + 1.0);
-  // gable attic vents / windows
-  for (const zz of [S.z0 - 0.095, S.z1 + 0.095]) {
-    addBoxMesh(group, MATS.window, 0.95, 0.95, 0.07, xC, 8.55, zz, 0, 0, 0, false);
-    addBoxMesh(group, MATS.trim, 1.12, 0.09, 0.11, xC, 9.08, zz + (zz > zC ? 0.01 : -0.01));
-    addBoxMesh(group, MATS.trim, 1.12, 0.09, 0.11, xC, 8.02, zz + (zz > zC ? 0.01 : -0.01));
-    addBoxMesh(group, MATS.trim, 0.09, 1.15, 0.11, xC - 0.57, 8.55, zz + (zz > zC ? 0.01 : -0.01));
-    addBoxMesh(group, MATS.trim, 0.09, 1.15, 0.11, xC + 0.57, 8.55, zz + (zz > zC ? 0.01 : -0.01));
-  }
+  // (the gable peaks carry the station sign boards instead of attic vents)
 
   /* ---- chimney ---- */
   const ch = S.chimneyX, cz2 = S.chimneyZ;
@@ -2505,17 +2499,20 @@ function buildStation(scene) {
   /* ---- windows, shutters and doors ---- */
   const wallOut = 0.06;
   function windowOnX(x, y, z, ww = 1.3, wh = 1.6, ry = Math.PI / 2, shutters = true) {
-    const dxx = Math.cos(ry) >= 0 ? 1 : -1, zoff = Math.sin(ry) >= 0 ? 1 : -1;
-    addBoxMesh(group, MATS.window, 0.075, wh, ww, x, y, z, 0, ry, 0, false);
-    // frame: verticals/horizontals oriented along the wall (boxes perpendicular to wall normal)
-    const tx = (ry === 0 ? 1 : 0), tz = (ry === 0 ? 0 : 1);
-    for (const s of [-1, 1]) {
-      addBoxMesh(group, MATS.trim, 0.16, wh + 0.26, 0.09, x + tx * s * (ww / 2 + 0.08), y, z + tz * s * (ww / 2 + 0.08));
-      addBoxMesh(group, MATS.trim, 0.16, 0.09, ww + 0.34, x, y + s * (wh / 2 + 0.08), z);
-      if (shutters) addBoxMesh(group, MATS.green, 0.075, wh + 0.05, 0.44, x + tx * s * (ww / 2 + 0.40), y, z + tz * s * (ww / 2 + 0.40));
+    // Work in a wall-local frame: X = window width, Y = height, Z = outward from the wall; then yaw by ry.
+    const c = Math.cos(ry), sn = Math.sin(ry);
+    const addW = (mat, sx, sy, sz, lx, ly, lz, cast = true) => addBoxMesh(group, mat, sx, sy, sz, x + lx * c + lz * sn, y + ly, z - lx * sn + lz * c, 0, ry, 0, cast);
+    // upright glass pane (width horizontal, height vertical, thickness pointing out of the wall)
+    addW(MATS.window, ww, wh, 0.075, 0, 0, 0.045, false);
+    // upright casings: two side boards, head and sill
+    for (const sg of [-1, 1]) {
+      addW(MATS.trim, 0.15, wh + 0.26, 0.10, sg * (ww / 2 + 0.075), 0, 0.075);
+      addW(MATS.trim, ww + 0.30, 0.10, 0.12, 0, sg * (wh / 2 + 0.075), 0.08);
+      if (shutters) addW(MATS.green, 0.42, wh + 0.05, 0.07, sg * (ww / 2 + 0.37), 0, 0.065);
     }
-    addBoxMesh(group, MATS.trim, 0.035, 0.07, ww, x + (ry === Math.PI / 2 ? 0.045 : 0), y, z + (ry === 0 ? 0.045 : 0), 0, ry, 0, false);
-    addBoxMesh(group, MATS.trim, 0.045, wh, 0.07, x + (ry === Math.PI / 2 ? 0.045 : 0), y, z + (ry === 0 ? 0.045 : 0), 0, ry, 0, false);
+    // muntin bars in front of the glass
+    addW(MATS.trim, 0.055, wh, 0.04, 0, 0, 0.09, false);
+    addW(MATS.trim, ww, 0.06, 0.04, 0, 0, 0.09, false);
   }
   // east wall (x = S.x1): windows either side of the door
   windowOnX(S.x1 + wallOut, 5.55, 30.2, 1.25, 1.6, Math.PI / 2);
@@ -2523,11 +2520,11 @@ function buildStation(scene) {
   // south wall (z = S.z1) and north wall (z = S.z0)
   for (const xx of [-71.7, -66.3]) {
     windowOnX(xx, 5.55, S.z1 + wallOut, 1.3, 1.6, 0);
-    windowOnX(xx, 5.55, S.z0 - wallOut, 1.3, 1.6, 0);
+    windowOnX(xx, 5.55, S.z0 - wallOut, 1.3, 1.6, Math.PI);
   }
   // front door (east wall at z=35)
   addBoxMesh(group, MATS.door, 0.10, 2.35, 1.28, S.x1 + 0.06, S.floorY + 1.175, zC);
-  addBoxMesh(group, MATS.window, 0.045, 0.62, 0.78, S.x1 + 0.12, S.floorY + 1.68, zC, 0, Math.PI / 2, 0, false);
+  addBoxMesh(group, MATS.window, 0.05, 0.62, 0.78, S.x1 + 0.12, S.floorY + 1.68, zC, 0, 0, 0, false);
   for (const s of [-1, 1]) addBoxMesh(group, MATS.trim, 0.15, 2.52, 0.13, S.x1 + 0.08, S.floorY + 1.22, zC + s * 0.72);
   addBoxMesh(group, MATS.trim, 0.15, 0.14, 1.62, S.x1 + 0.08, S.floorY + 2.46, zC);
   addCylMesh(group, MATS.ironLight, 0.045, 0.045, 0.14, S.x1 + 0.14, S.floorY + 1.1, zC + 0.42, 0, 0, Math.PI / 2, 10);
@@ -2565,15 +2562,17 @@ function buildStation(scene) {
 
   /* ---- station signs ---- */
   const stTex = TEX.makeSign(['REDWOOD REACH', 'FORESTRY STATION · EST. 1921'], { w: 900, h: 300, sizes: [88, 36], bgTop: '#6e482a', bg: '#53341f', fg: '#f5e4bf' });
-  addSignBoard(group, xC, 8.64, S.z1 + 0.13, 5.6, 1.36, stTex, 0, { name: 'Redwood Reach Forestry Station sign' });
-  for (const s of [-1, 1]) addBoxMesh(group, MATS.trim, 0.16, 1.65, 0.12, xC + s * 2.9, 8.64, S.z1 + 0.12);
-  addBoxMesh(group, MATS.trim, 6.0, 0.14, 0.12, xC, 9.4, S.z1 + 0.12);
-  addBoxMesh(group, MATS.trim, 6.0, 0.14, 0.12, xC, 7.88, S.z1 + 0.12);
+  // Gable signs: sized to fit cleanly beneath both roof slopes (the roof underside is ~9.20 m at the sign's outer edge).
+  const addGableSign = (zFace, outDir, name) => {
+    const signY = 8.28, sw = 4.2, sh = 1.18, zBoard = zFace + outDir * 0.135, zTrim = zFace + outDir * 0.11;
+    addSignBoard(group, xC, signY, zBoard, sw, sh, stTex, outDir > 0 ? 0 : Math.PI, { name });
+    for (const sg of [-1, 1]) addBoxMesh(group, MATS.trim, 0.13, sh + 0.22, 0.11, xC + sg * (sw / 2 + 0.085), signY, zTrim);
+    addBoxMesh(group, MATS.trim, sw + 0.30, 0.11, 0.12, xC, signY + sh / 2 + 0.08, zTrim);
+    addBoxMesh(group, MATS.trim, sw + 0.30, 0.11, 0.12, xC, signY - sh / 2 - 0.08, zTrim);
+  };
+  addGableSign(S.z1, 1, 'Redwood Reach Forestry Station sign');
   // matching gable sign on the north face (seen when the take opens by the station)
-  addSignBoard(group, xC, 8.64, S.z0 - 0.13, 5.6, 1.36, stTex, 0, { name: 'Redwood Reach Forestry Station north sign' });
-  for (const s of [-1, 1]) addBoxMesh(group, MATS.trim, 0.16, 1.65, 0.12, xC + s * 2.9, 8.64, S.z0 - 0.12);
-  addBoxMesh(group, MATS.trim, 6.0, 0.14, 0.12, xC, 9.4, S.z0 - 0.12);
-  addBoxMesh(group, MATS.trim, 6.0, 0.14, 0.12, xC, 7.88, S.z0 - 0.12);
+  addGableSign(S.z0, -1, 'Redwood Reach Forestry Station north sign');
   const pSign = TEX.makeSign(['STATION OFFICE', 'Trail passes · River permits'], { w: 760, h: 240, sizes: [62, 30] });
   addSignBoard(group, postX - 0.05, S.porchY + 3.06, zC, 2.3, 0.62, pSign, Math.PI / 2, { name: 'Porch office sign' });
   // small trail signs near the steps
@@ -3071,6 +3070,37 @@ function buildFlora(scene) {
     }
   }
 
+  /* Two hero redwoods: the squirrel's closed run is supported by ORDINARY radial boughs with foliage clusters.
+     Every pad sits below the run so the squirrel scrambles over the leaf tops; there is no connecting ring tube. */
+  let circuitSupportBoughs = 0;
+  {
+    const heroes = [
+      { x: HERO_H1.x, z: HERO_H1.z, baseR: HERO_H1.baseR, height: HERO_H1.height, gy: terrainHeight(HERO_H1.x, HERO_H1.z) },
+      { x: HERO_H2.x, z: HERO_H2.z, baseR: HERO_H2.baseR, height: HERO_H2.height, gy: terrainHeight(HERO_H2.x, HERO_H2.z) }
+    ];
+    for (let i = 0; i < SQ_CIRCUIT_PADS; i++) {
+      const u0 = (i + 0.18) / SQ_CIRCUIT_PADS;
+      const P = SQ_BOUGH_CURVE.getPointAt(u0, new THREE.Vector3());
+      // use the lowest nearby point of the run so the leaf cluster always sits clear below the descending bough line
+      let localMinY = P.y;
+      for (let k = -5; k <= 5; k++) { const qy = SQ_BOUGH_CURVE.getPointAt(mod(u0 + k * 0.011, 1), _v3).y; if (qy < localMinY) localMinY = qy; }
+      const d1 = Math.hypot(P.x - heroes[0].x, P.z - heroes[0].z), d2 = Math.hypot(P.x - heroes[1].x, P.z - heroes[1].z);
+      const hero = d1 <= d2 ? heroes[0] : heroes[1];
+      const dx = P.x - hero.x, dz = P.z - hero.z, dl = Math.hypot(dx, dz) || 1, nx = dx / dl, nz = dz / dl;
+      const padY = localMinY - 1.42;
+      const startY = clamp(padY - 0.55 - (i % 3) * 0.22, hero.gy + hero.height * 0.3, padY + 0.2);
+      const a = new THREE.Vector3(hero.x + nx * hero.baseR * 0.12, startY, hero.z + nz * hero.baseR * 0.12);
+      const b = new THREE.Vector3(P.x, padY - 0.08, P.z);
+      branches.push({ a, b, r: hero.baseR * (0.095 + 0.02 * (i % 3)) });
+      circuitSupportBoughs++;
+      const pad = { x: P.x, y: padY, z: P.z, sx: 1.95 + (i % 3) * 0.15, sy: 1.34 + (i % 2) * 0.07, sz: 1.90 + ((i + 1) % 3) * 0.15, yaw: i * 1.13 + 0.4, tilt: (i % 2 ? 0.05 : -0.05), tone: 0.35 + 0.08 * (i % 4) };
+      const c = new THREE.Color().setRGB(lerp(0.52, 0.82, pad.tone), lerp(0.68, 0.92, 0.6 + 0.4 * pad.tone), lerp(0.36, 0.54, pad.tone), THREE.SRGBColorSpace);
+      pads.push(pad); padColors.push(c);
+      addCollider('pads', { x: pad.x, y: pad.y, z: pad.z, rx: pad.sx * 1.02, ry: pad.sy * 0.86, rz: pad.sz * 1.02, r: Math.max(pad.sx * 1.02, pad.sz * 1.02, pad.sy) * 0.94, name: 'foliage (hero bough)' });
+    }
+    RR.stats.circuitSupportBoughs = circuitSupportBoughs;
+  }
+
   // trunks
   for (let v = 0; v < 3; v++) {
     const items = trunkItems[v]; if (!items.length) continue;
@@ -3099,31 +3129,6 @@ function buildFlora(scene) {
     RR.canopyPads = im;
   }
   RR.stats.trees = trees.length; RR.stats.pads = pads.length; RR.stats.branches = branches.length; RR.trees = trees;
-
-  /* ---------- squirrel bough circuit: tube + spokes on the hero redwood ---------- */
-  (function boughCircuit() {
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(SQ_BOUGH_CURVE, 130, SQ_BOUGH_R, 8, true), MATS.barkTube);
-    tube.castShadow = true; tube.receiveShadow = true; tube.name = 'squirrelBoughCircuit'; scene.add(tube);
-    RR.colliders.boughTube = [];
-    for (let i = 0; i < 26; i++) { const p = SQ_BOUGH_CURVE.getPointAt(i / 26, new THREE.Vector3()); RR.colliders.boughSpheres = RR.colliders.boughSpheres || []; RR.colliders.boughSpheres.push({ x: p.x, y: p.y, z: p.z, r: SQ_BOUGH_R + 0.12 }); }
-    // natural supporting boughs from BOTH hero trunks; each limb rises from inside a trunk out to the circuit
-    const limbSpecs = [
-      [HERO_H1, 0.02], [HERO_H1, 0.22], [HERO_H2, 0.38], [HERO_H2, 0.52],
-      [HERO_H2, 0.66], [HERO_H1, 0.80], [HERO_H1, 0.92]
-    ];
-    for (const [hero, targetU] of limbSpecs) {
-      const tp = SQ_BOUGH_CURVE.getPointAt(targetU, new THREE.Vector3());
-      const dx = tp.x - hero.x, dz = tp.z - hero.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
-      const sy = tp.y - 1.35;
-      const p0 = new THREE.Vector3(hero.x + ux * hero.baseR * 0.22, sy, hero.z + uz * hero.baseR * 0.22);
-      const p1 = new THREE.Vector3(hero.x + ux * dl * 0.56, tp.y - 0.62, hero.z + uz * dl * 0.56);
-      const p2 = new THREE.Vector3(tp.x, tp.y - 0.12, tp.z);
-      for (const [a, b, r] of [[p0, p1, 0.31], [p1, p2, 0.19]]) {
-        const d = b.clone().sub(a), len = d.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
-        const m = new THREE.Mesh(branchGeo, MATS.bark); m.position.copy(a); m.quaternion.copy(q); m.scale.set(len, r, r); m.castShadow = true; m.receiveShadow = true; scene.add(m);
-      }
-    }
-  })();
 
   buildFerns(scene, trees, rng);
   buildMeadow(scene, trees, rng);
@@ -4620,7 +4625,7 @@ RR.internal = {
   WC_ROUTE, WC_WHEEL_REVS, WC_ROLL_R, WC_RIM_R, WC_PUSH_R, WC_NPUSH, WC_CONTACT_FRAC, WC_CONTACT_ARC, WC_PUSH_STARTS, WC_ALPHA_TOP,
   wheelchairStateAt, wheelchairHandTarget, wcSAtTime, wcPhaseAtS, wcSAtPhase, WC_VERTS,
   GUIDE_ROUTE, GUIDE_STRIDE, GUIDE_STEPS_PER_LOOP, GUIDE_VERTS, guideStateAt, guideFootLocal, guideFootWorld,
-  SQ_BOUGH_CURVE, SQ_BOUGH_PTS, SQ_BOUGH_R, SQ_LAPS, SQ_HOPS_PER_LAP, SQ_ROUTE_LEN, HERO_H1, HERO_H2, squirrelStateAt,
+  SQ_BOUGH_CURVE, SQ_BOUGH_PTS, SQ_BOUGH_R, SQ_LAPS, SQ_HOPS_PER_LAP, SQ_ROUTE_LEN, SQ_CIRCUIT_PADS, HERO_H1, HERO_H2, squirrelStateAt,
   DUCK_LOOPS, duckStateAt, BIRD_ORBITS, birdStateAt,
   cameraAuthoredAt, camUAt, camPosAtU, camTanAtU, camSpeedAt, CAM_DEFAULT_FOV, CAM_MAX_FOV, CAM_MIN_FOV, CAM_NEAR, CAM_LENGTH, CAM_POINTS, CAMCTL, updateCameraRig, renderWorldFrame,
   camPathDistXZ, camPathDist3D, guideDistXZ, revealDistXZ, revealDist3D, structuresBlock2D, REVEAL_SEGS, CAM_GUARD_PTS, GUIDE_GUARD_PTS, P3_FOCUS, STATION_FOCUS,

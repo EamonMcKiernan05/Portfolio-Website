@@ -513,8 +513,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     g.setIndex(indices); g.computeVertexNormals(); return g;
   }
 
-  const islandHeight = (r, a) => .61 * (1 - smoothstep(2.35, 7.96, r)) + .075 * smoothstep(7.15, 7.9, r) + .012 * Math.sin(a * 5 + r * 2) * smoothstep(7.2, 7.9, r);
-  const islandGeometry = new THREE.RingGeometry(1.78, 7.96, 160, 28);
+  const islandHeight = (r, a) => .61 * (1 - smoothstep(2.35, 4.34, r)) + .075 * smoothstep(3.55, 4.28, r) + .012 * Math.sin(a * 5 + r * 2) * smoothstep(3.7, 4.3, r);
+  const islandGeometry = new THREE.RingGeometry(1.78, 4.34, 128, 24);
   islandGeometry.rotateX(-Math.PI / 2);
   const islandPositions = islandGeometry.attributes.position;
   for (let i = 0; i < islandPositions.count; i++) {
@@ -525,7 +525,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const island = new THREE.Mesh(islandGeometry, materials.grass);
   island.name = 'island-grass';
   island.receiveShadow = true; island.castShadow = true; world.add(island);
-  const islandBank = new THREE.Mesh(radialSide(7.96, 160, a => islandHeight(7.96, a), -.28), materials.earth);
+  const islandBank = new THREE.Mesh(radialSide(4.34, 128, a => islandHeight(4.34, a), -.28), materials.earth);
   islandBank.receiveShadow = true; islandBank.castShadow = true; world.add(islandBank);
 
   function innerBankGeometry() {
@@ -561,15 +561,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     mesh.castShadow = true; mesh.receiveShadow = true; world.add(mesh); return mesh;
   }
+  stoneRing(4.28, 58, .38, .3, .18, materials.shore, .02);
   stoneRing(8.31, 84, .48, .38, .22, materials.shore, .012);
   stoneRing(1.73, 46, .22, .18, .11, materials.shore, .016, .335);
 
+  const innerShore = new THREE.Mesh(new THREE.RingGeometry(3.94, 4.5, 128), materials.shore);
+  innerShore.name = 'inner-shore-ring';
+  innerShore.rotation.x = -Math.PI / 2; innerShore.position.y = .075; innerShore.receiveShadow = true; world.add(innerShore);
+  const innerVerge = new THREE.Mesh(new THREE.RingGeometry(3.72, 4.34, 128, 4), materials.grass);
+  innerVerge.name = 'inner-grass-verge';
+  innerVerge.rotation.x = -Math.PI / 2; innerVerge.position.y = .086; innerVerge.receiveShadow = true; world.add(innerVerge);
+  const innerShoreWall = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.36, .34, 128, 1, true), materials.darkStone);
+  innerShoreWall.position.y = -.09; innerShoreWall.receiveShadow = true; world.add(innerShoreWall);
+
   const outerShore = new THREE.Mesh(new THREE.RingGeometry(7.93, 8.68, 160), materials.shore);
   outerShore.name = 'outer-shore-ring';
-  outerShore.rotation.x = -Math.PI / 2; outerShore.position.y = .09; outerShore.receiveShadow = true; world.add(outerShore);
-  const shoreVerge = new THREE.Mesh(new THREE.RingGeometry(7.5, 8.34, 160, 6), materials.grass);
-  shoreVerge.name = 'shore-grass-verge';
-  shoreVerge.rotation.x = -Math.PI / 2; shoreVerge.position.y = .098; shoreVerge.receiveShadow = true; world.add(shoreVerge);
+  outerShore.rotation.x = -Math.PI / 2; outerShore.position.y = .075; outerShore.receiveShadow = true; world.add(outerShore);
   const outerShoreWall = new THREE.Mesh(new THREE.CylinderGeometry(8.68, 8.54, .38, 160, 1, true), materials.darkStone);
   outerShoreWall.position.y = -.12; outerShoreWall.receiveShadow = true; world.add(outerShoreWall);
 
@@ -583,12 +590,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     g.rotateX(-Math.PI/2); g.center(); return g;
   }
   const slabGeometry = roundedSlabGeometry(1.38, .48, .15, .08);
-  for (let i = 0; i < 4; i++) {
-    const t = i / 3, z = lerp(8.18, 7.3, t);
+  for (let i = 0; i < 10; i++) {
+    const t = i / 9, z = lerp(8.18, 4.27, t);
     const slab = new THREE.Mesh(slabGeometry, i % 3 === 0 ? materials.darkStone : materials.stone);
     slab.position.set(Math.sin(t*Math.PI)*.05, .2 + Math.sin(t*Math.PI)*.11, z);
     slab.rotation.y = rand(-.025,.025); slab.castShadow = true; slab.receiveShadow = true; world.add(slab);
-    if (i < 3) for (const side of [-1,1]) {
+    if (i < 9) for (const side of [-1,1]) {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(.16,.2,.38), materials.shore);
       curb.position.set(side*.79, .23 + Math.sin(t*Math.PI)*.11, z-.22); curb.rotation.y=rand(-.03,.03);
       curb.castShadow=true; curb.receiveShadow=true; world.add(curb);
@@ -700,8 +707,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         y=islandHeight(Math.hypot(x,z),Math.atan2(z,x));
         if(r>.82) continue;
       } else if(random()<.58){
-        a=rand(0,TAU); r=Math.sqrt(random())*7.55; x=Math.cos(a)*r; z=Math.sin(a)*r;
-        if(r<1.62 || (z>7.25 && Math.abs(x)<.95) || (Math.hypot(x-2.28,z-1.18)<1.15)) continue;
+        a=rand(0,TAU); r=Math.sqrt(random())*3.82; x=Math.cos(a)*r; z=Math.sin(a)*r;
+        if(r<1.62 || (z>3.9 && Math.abs(x)<.95) || (Math.hypot(x-2.28,z-1.18)<1.15)) continue;
         y=islandHeight(r,a);
       } else {
         a=rand(0,TAU); r=rand(8.78,10.95); x=Math.cos(a)*r; z=Math.sin(a)*r; y=.015;
@@ -715,7 +722,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     mesh.count=i; mesh.castShadow=false; mesh.receiveShadow=true; mesh.frustumCulled=false; world.add(mesh); return mesh;
   }
-  scatterGrass(7200, false);
+  scatterGrass(5600, false);
   scatterGrass(1050, true);
 
   const hedgeGeo = new THREE.IcosahedronGeometry(1, 1);
@@ -793,7 +800,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }`
   });
   const waterGeometry = new THREE.CircleGeometry(7.96, 160); waterGeometry.rotateX(-Math.PI/2);
-  const water = new THREE.Mesh(waterGeometry, waterMaterial); water.position.y=-.03; water.renderOrder=1; world.add(water);
+  const water = new THREE.Mesh(waterGeometry, waterMaterial); water.position.y=.045; water.renderOrder=1; world.add(water);
   water.name = 'outer-lake';
   const pondGeometry = new THREE.CircleGeometry(1.64, 96); pondGeometry.rotateX(-Math.PI/2);
   const pond = new THREE.Mesh(pondGeometry, waterMaterial); pond.position.y=.31; pond.renderOrder=1; world.add(pond);
