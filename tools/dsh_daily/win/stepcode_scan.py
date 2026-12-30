@@ -29,8 +29,10 @@ MIN_VIDEO_BYTES = 8000000
 
 HTML = re.compile(r"([A-Za-z0-9 _\-.()+&']{3,80}\.html)", re.I)
 MEDIA = re.compile(r"([A-Za-z0-9 _\-.()+&']{3,80}\.(?:mp4|py))", re.I)
+# `index.html` is a real deliverable when a Step Code session wrote the build to it
+# (30 Dec: DeepSeek V4.1 Flash 1214/index.html = The Organ Under Gale Promenade)
 JUNK_STEM = re.compile(
-    r"^(dbg|test|index|shell|template|_.*)|(_template|-template|_src|-src|_head|-head|_shell|-shell|-backup|_backup|\.before-.*)$",
+    r"^(dbg|test|shell|template|_.*)|(_template|-template|_src|-src|_head|-head|_shell|-shell|-backup|_backup|\.before-.*)$",
     re.I)
 
 LOG_FH = None
@@ -83,7 +85,16 @@ def builds():
                             "title": (m.group(1).strip() if m else ""), "kind": "html"})
             except Exception:
                 continue
-    return out
+    # index.html counts only when no other html in the workspace carries the same title
+    # (Step 5/index.html is an early copy of The Mosaic at Half Tide, not a build of its own)
+    titled = {}
+    for b in out:
+        if b["kind"] == "html":
+            key = (b["workspace"], b["title"].strip().lower())
+            titled[key] = titled.get(key, 0) + 1
+    return [b for b in out
+            if not (b["file"].lower() == "index.html" and b["kind"] == "html"
+                    and titled.get((b["workspace"], b["title"].strip().lower()), 0) > 1)]
 
 
 def _ts_ms(v):
