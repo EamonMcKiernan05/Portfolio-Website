@@ -1577,6 +1577,37 @@ G.flightYawTurn = 6.28319; })();
   }
   SB.groundColor = groundColor;
 
+  // ---------------------------------------------------------------- distant islands (definitions)
+  // [cx, cz, radius, elongation, rot, height, seed, far?]
+  const ISLES = [
+    [-620, 1650, 190, 1.6, 0.5, 64, 1, false],
+    [-1150, 1900, 240, 1.5, 0.2, 110, 2, true],
+    [280, 2050, 220, 1.9, -0.3, 60, 3, false],
+    [980, 1750, 260, 1.6, 0.9, 96, 4, true],
+    [1700, 1050, 270, 1.4, 1.2, 88, 5, true],
+    [2050, -120, 300, 1.6, 0.4, 120, 6, true],
+    [-1900, 520, 280, 1.5, -0.8, 100, 7, true],
+    [-1550, -480, 250, 1.5, 0.3, 96, 8, true],
+    [-320, 2500, 340, 1.7, 0.1, 125, 9, true],
+    [900, 2600, 320, 1.5, -0.5, 118, 10, true],
+    [2500, 1200, 380, 1.6, 1.0, 150, 11, true],
+    [-2500, 1300, 340, 1.4, 0.7, 135, 12, true],
+  ];
+  SB.ISLES = ISLES;
+  // Surface height / world position of an island at plane coordinates (u, v) in [-1, 1]^2
+  // (mirrors the mesh-generation formula exactly so vegetation sits on the island surface).
+  SB.islandPoint = function (def, u, v) {
+    const cx = def[0], cz = def[1], rad = def[2], elong = def[3], rot = def[4], hh = def[5], seed = def[6];
+    const d = Math.sqrt(u * u + v * v), ang = Math.atan2(v, u);
+    const prof = Math.pow(Math.max(0, 1 - d * d * 1.02), 1.35);
+    const wob = 0.72 + 0.42 * N.fbm2(Math.cos(ang) * 1.4 + seed * 3.1, Math.sin(ang) * 1.4 + seed * 1.7, 3, 2.0, 0.5, 900 + seed);
+    const rid = 0.75 + 0.45 * N.fbm2(u * 2.4 + seed, v * 2.4 - seed, 4, 2.0, 0.5, 950 + seed);
+    const y = Math.max(hh * prof * wob * rid - 3.5, -8);
+    const k = 1 + d * 0.55, lx = u * rad * k, lz = v * rad * elong * k;
+    const cr = Math.cos(rot), sr = Math.sin(rot);
+    return { x: cx + lx * cr + lz * sr, y, z: cz - lx * sr + lz * cr };
+  };
+
   SB.inits.push(function initTerrain() {
     const xs = makeAxis(-170, 280, 1.9, -680, 760);
     const zs = makeAxis(-225, 395, 1.9, -700, 760);
@@ -1638,21 +1669,6 @@ G.flightYawTurn = 6.28319; })();
     // ---------------------------------------------------------------- distant islands
     const islandMat = new THREE.MeshStandardMaterial({ color: 0x5c6f55, roughness: 1.0, metalness: 0.0 });
     const islandMatFar = new THREE.MeshStandardMaterial({ color: 0x667a74, roughness: 1.0, metalness: 0.0 });
-    const ISLES = [
-      // [cx, cz, radius, elongation, rot, height, seed, far?]
-      [-620, 1650, 190, 1.6, 0.5, 64, 1, false],
-      [-1150, 1900, 240, 1.5, 0.2, 110, 2, true],
-      [280, 2050, 220, 1.9, -0.3, 60, 3, false],
-      [980, 1750, 260, 1.6, 0.9, 96, 4, true],
-      [1700, 1050, 270, 1.4, 1.2, 88, 5, true],
-      [2050, -120, 300, 1.6, 0.4, 120, 6, true],
-      [-1900, 520, 280, 1.5, -0.8, 100, 7, true],
-      [-1550, -480, 250, 1.5, 0.3, 96, 8, true],
-      [-320, 2500, 340, 1.7, 0.1, 125, 9, true],
-      [900, 2600, 320, 1.5, -0.5, 118, 10, true],
-      [2500, 1200, 380, 1.6, 1.0, 150, 11, true],
-      [-2500, 1300, 340, 1.4, 0.7, 135, 12, true],
-    ];
     const islands = new THREE.Group(); islands.name = 'islands';
     for (const it of ISLES) {
       const [cx, cz, rad, elong, rot, hh, seed, far] = it;
@@ -3115,8 +3131,9 @@ G.flightYawTurn = 6.28319; })();
   }
 
   // build tree at (x,z): kind 'hawthorn' | 'oak' | 'pine'
-  function makeTree(kind, x, z, height, seed) {
-    const gy = G.H(x, z); const rng = SB.rand(seed);
+  function makeTree(kind, x, z, height, seed, baseY, lobeDetail) {
+    const gy = (baseY === undefined) ? G.H(x, z) : baseY; const rng = SB.rand(seed);
+    const ld = lobeDetail === undefined ? 2 : lobeDetail;
     const trunkParts = [], leafParts = [];
     const windLean = 0.10 + rng.next() * 0.10;               // trees lean with the prevailing wind (+x, +z a bit)
     const trunkCol = [0.80 + rng.next() * 0.2, 0.78, 0.72];
@@ -3144,11 +3161,11 @@ G.flightYawTurn = 6.28319; })();
           const bp = cylinderBetween(mid, tip, tr * 0.42, tr * 0.14, 5);
           bp.colorFn = () => trunkCol; trunkParts.push(bp);
           // canopy lobes on the branch tip
-          const nl = kind === 'pine' ? 1 : 2;
+          const nl = (kind === 'pine' || ld === 1) ? 1 : 2;
           for (let l = 0; l < nl; l++) {
             const lr = height * (kind === 'pine' ? 0.13 + rng.next() * 0.05 : 0.17 + rng.next() * 0.09);
             const posL = tip.clone(); posL.x += (rng.next() - 0.5) * lr * 0.9 + windLean * lr * 0.8; posL.y += (rng.next() - 0.35) * lr * 0.7; posL.z += (rng.next() - 0.5) * lr * 0.9;
-            const lg = lobeGeo(seed * 13 + i * 7 + b * 3 + l, lr * 1.15, lr * (kind === 'pine' ? 0.52 : 0.82), lr * 1.1, 2, [1, 1, 1]);
+            const lg = lobeGeo(seed * 13 + i * 7 + b * 3 + l, lr * 1.15, lr * (kind === 'pine' ? 0.52 : 0.82), lr * 1.1, ld, [1, 1, 1]);
             const m = new THREE.Matrix4().makeRotationY(rng.next() * 6.28).setPosition(posL.x, posL.y, posL.z);
             const shade = 0.78 + rng.next() * 0.42;
             leafParts.push({ geo: lg, matrix: m, color: [shade * 0.98, shade, shade * 0.9], flex: 0.55, flexFn: (v) => M.clamp((v.y - (gy + height * 0.3)) / height, 0, 1) * 0.9 });
@@ -3158,11 +3175,11 @@ G.flightYawTurn = 6.28319; })();
       p = q;
     }
     // crown lobes
-    const nCrown = kind === 'pine' ? 3 : 4;
+    const nCrown = kind === 'pine' ? 3 : (ld === 1 ? 3 : 4);
     for (let l = 0; l < nCrown; l++) {
       const lr = height * (kind === 'pine' ? 0.15 : 0.22 + rng.next() * 0.08);
       const posL = new THREE.Vector3(p.x + (rng.next() - 0.5) * lr * 1.4 + windLean * lr, p.y + (rng.next() - 0.25) * lr * (kind === 'pine' ? 1.2 : 0.8) + (kind === 'pine' ? -height * 0.1 : 0), p.z + (rng.next() - 0.5) * lr * 1.3);
-      const lg = lobeGeo(seed * 17 + l * 5, lr * 1.2, lr * (kind === 'pine' ? 0.55 : 0.85), lr * 1.15, 2, [1, 1, 1]);
+      const lg = lobeGeo(seed * 17 + l * 5, lr * 1.2, lr * (kind === 'pine' ? 0.55 : 0.85), lr * 1.15, ld, [1, 1, 1]);
       const m = new THREE.Matrix4().makeRotationY(rng.next() * 6.28).setPosition(posL.x, posL.y, posL.z);
       const shade = 0.82 + rng.next() * 0.4;
       leafParts.push({ geo: lg, matrix: m, color: [shade * 0.98, shade, shade * 0.9], flex: 0.6, flexFn: (v) => M.clamp((v.y - (gy + height * 0.3)) / height, 0, 1) * 0.95 });
@@ -3182,7 +3199,7 @@ G.flightYawTurn = 6.28319; })();
         .replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec2 uWindDir; attribute float aFlex;\n' + T.gustGLSL())
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           {
-            vec3 tw = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vec3 tw = (modelMatrix * vec4(transformed, 1.0)).xyz;
             float gust = sbGust(tw.xz, uTime);
             float fl = sin(uTime * 6.2831853 * 12.0 / 96.0 + tw.x * 0.31 + transformed.y * 0.5) * 0.4 + sin(uTime * 6.2831853 * 22.0 / 96.0 + tw.z * 0.6) * 0.22;
             float bend = aFlex * aFlex * 0.34 * (gust + 0.3 * fl * (0.4 + gust));
@@ -3258,7 +3275,7 @@ G.flightYawTurn = 6.28319; })();
         .replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec2 uWindDir; attribute float aFlex;\n' + T.gustGLSL())
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           {
-            vec3 tw = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vec3 tw = (modelMatrix * vec4(transformed, 1.0)).xyz;
             float gust = sbGust(tw.xz, uTime);
             float fl = sin(uTime * 6.2831853 * 11.0 / 96.0 + tw.x * 0.8 + tw.z * 0.4);
             float bend = aFlex * aFlex * 0.14 * (gust * 1.2 + 0.3 * fl);
@@ -3352,6 +3369,205 @@ G.flightYawTurn = 6.28319; })();
     scene.add(inst);
   }
 
+  // ---------------------------------------------------------------- outer islands & outlying hills
+  // Long grass tussocks, gorse bushes and wind-bent trees on the outer headland hills of the
+  // main terrain (beyond the core scatter region) and on the distant islands (SB.ISLES).
+  function concatMerged(list) {
+    let total = 0; for (const g of list) total += g.attributes.position.count;
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2), col = new Float32Array(total * 3), flex = new Float32Array(total);
+    let o = 0;
+    for (const g of list) {
+      const a = g.attributes, n = a.position.count;
+      pos.set(a.position.array, o * 3); nor.set(a.normal.array, o * 3);
+      if (a.uv) uv.set(a.uv.array, o * 2);
+      if (a.color) col.set(a.color.array, o * 3); else col.fill(1, o * 3, (o + n) * 3);
+      if (a.aFlex) flex.set(a.aFlex.array, o);
+      o += n; g.dispose();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aFlex', new THREE.BufferAttribute(flex, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+
+  function buildOuterVegetation(scene) {
+    const uni = SB.swayUniforms;
+    const rng = SB.rand(8801), iRng = SB.rand(8855);
+    const TEST = SB.QUALITY.test;
+    const core = (x, z) => (x > -105 && x < 220 && z > -200 && z < 448);   // already vegetated main headland
+    const tufts = [], bushes = [], trGeos = [], lfGeos = [], treePts = [];
+    const stats = SB.outerStats = { hillTufts: 0, hillBushes: 0, hillTrees: 0, islandTufts: 0, islandBushes: 0, islandTrees: 0 };
+    stats.islandDetail = [];
+
+    // ---------- outlying hills of the main terrain (across the channel / along the horizon)
+    const nHillTuft = TEST ? 1500 : 5800, nHillBush = TEST ? 120 : 460, nHillTree = TEST ? 14 : 46;
+    // long grass grows in drifts: pick drift centres on the outer hills, then scatter tussocks around them
+    const drifts = []; let tries = 0;
+    const wantDrifts = TEST ? 62 : 175;
+    while (drifts.length < wantDrifts && tries < 8000) {
+      tries++;
+      const x = -560 + rng.next() * 1260, z = -460 + rng.next() * 1120;
+      if (core(x, z) || Math.hypot(x + 30, z - 60) > 1250) continue;
+      const h = G.H(x, z); if (h < 1.8 || h > 58) continue;
+      const g = G.grad(x, z, 3); if (g[0] * g[0] + g[1] * g[1] > 0.5) continue;
+      drifts.push([x, z, 5 + rng.next() * 7]);
+    }
+    tries = 0;
+    while (tufts.length < nHillTuft && tries < nHillTuft * 20) {
+      tries++;
+      const q = drifts[Math.floor(rng.next() * drifts.length)];
+      const aa = rng.next() * SB.TAU, rr = Math.pow(rng.next(), 0.7) * q[2];
+      const x = q[0] + Math.cos(aa) * rr, z = q[1] + Math.sin(aa) * rr;
+      if (core(x, z)) continue;
+      const h = G.H(x, z); if (h < 1.4 || h > 60) continue;
+      const g = G.grad(x, z, 3); if (g[0] * g[0] + g[1] * g[1] > 0.62) continue;
+      const s = 1.5 + Math.pow(rng.next(), 1.3) * 2.0;
+      const dry = M.smoothstep(0.35, 0.75, N.fbm2(x * 0.012 + 9, z * 0.012, 2, 2.0, 0.5, 7339));
+      const patch = 0.5 + 0.5 * N.fbm2(x * 0.02, z * 0.02, 2, 2.0, 0.5, 7331);
+      tufts.push({ x, y: h - 0.1, z, s, ry: rng.next() * SB.TAU,
+        col: [M.lerp(0.95, 1.34, dry) * (0.88 + 0.26 * patch), M.lerp(1.0, 1.05, dry) * (0.88 + 0.24 * patch), M.lerp(0.70, 0.56, dry) * (0.88 + 0.26 * patch)] });
+      stats.hillTufts++;
+    }
+    tries = 0;
+    while (bushes.length < nHillBush && tries < nHillBush * 60) {
+      tries++;
+      const x = -560 + rng.next() * 1260, z = -460 + rng.next() * 1120;
+      if (core(x, z) || Math.hypot(x + 30, z - 60) > 1250) continue;
+      const h = G.H(x, z); if (h < 2.0 || h > 58) continue;
+      const g = G.grad(x, z, 3); if (g[0] * g[0] + g[1] * g[1] > 0.55) continue;
+      const s = 1.4 + Math.pow(rng.next(), 1.3) * 2.1, gold = rng.next() < 0.3;
+      bushes.push({ x, y: h, z, sx: s * (0.85 + rng.next() * 0.4), sy: s * (0.72 + rng.next() * 0.38), sz: s * (0.85 + rng.next() * 0.4), ry: rng.next() * SB.TAU,
+        col: gold ? [1.24, 0.95, 0.55] : [0.72 + rng.next() * 0.25, 0.86 + rng.next() * 0.2, 0.58] });
+      stats.hillBushes++;
+    }
+    tries = 0; const kinds = ['hawthorn', 'oak', 'pine', 'hawthorn'];
+    while (treePts.length < nHillTree && tries < 7000) {
+      tries++;
+      const x = -560 + rng.next() * 1260, z = -460 + rng.next() * 1120;
+      if (core(x, z) || Math.hypot(x + 30, z - 60) > 1150) continue;
+      const h = G.H(x, z); if (h < 2.4 || h > 55) continue;
+      const g = G.grad(x, z, 3); if (g[0] * g[0] + g[1] * g[1] > 0.45) continue;
+      let ok = true; for (const q of treePts) if (Math.hypot(q.x - x, q.z - z) < 12.5) { ok = false; break; }
+      if (!ok) continue;
+      const kind = kinds[Math.floor(rng.next() * kinds.length)], hh = 7.0 + rng.next() * 5.4, seed = 31000 + treePts.length * 13;
+      const tree = makeTree(kind, x, z, hh, seed, h, 1);
+      trGeos.push(tree.trunkGeo); lfGeos.push(tree.leafGeo); treePts.push({ x, z, h: hh, kind });
+      stats.hillTrees++;
+    }
+
+    // ---------- distant islands: sample the island surface in plane space so nothing floats or sinks
+    const isles = SB.ISLES || [];
+    for (let ii = 0; ii < isles.length; ii++) {
+      const def = isles[ii], far = def[7];
+      const R = SB.rand(45000 + ii * 37);
+      const before = { t: stats.islandTufts, b: stats.islandBushes, tr: stats.islandTrees };
+      const nT = far ? (TEST ? 24 : 84) : (TEST ? 48 : 150);
+      const nB = far ? (TEST ? 6 : 18) : (TEST ? 10 : 30);
+      const nTree = far ? (TEST ? 3 : 9) : (TEST ? 4 : 12);
+      let n = 0, tr = 0;
+      while (n < nT && tr < nT * 20) {
+        tr++;
+        const dd = Math.sqrt(R.next()) * 0.86, aa = R.next() * SB.TAU;
+        const p = SB.islandPoint(def, dd * Math.cos(aa), dd * Math.sin(aa));
+        if (p.y < 2.5) continue;
+        const s = 2.3 + Math.pow(R.next(), 1.3) * 2.1, dry = R.next() < 0.4;
+        tufts.push({ x: p.x, y: p.y - 0.25 * s, z: p.z, s, ry: R.next() * SB.TAU, col: dry ? [1.22, 1.04, 0.62] : [0.82, 1.0, 0.66] });
+        n++; stats.islandTufts++;
+      }
+      n = 0; tr = 0;
+      while (n < nB && tr < nB * 30) {
+        tr++;
+        const dd = Math.sqrt(R.next()) * 0.78, aa = R.next() * SB.TAU;
+        const p = SB.islandPoint(def, dd * Math.cos(aa), dd * Math.sin(aa));
+        if (p.y < 6) continue;
+        const s = 2.7 + Math.pow(R.next(), 1.2) * 2.6, gold = R.next() < 0.28;
+        bushes.push({ x: p.x, y: p.y, z: p.z, sx: s * (0.85 + R.next() * 0.4), sy: s * (0.7 + R.next() * 0.35), sz: s * (0.85 + R.next() * 0.4), ry: R.next() * SB.TAU,
+          col: gold ? [1.22, 0.94, 0.55] : [0.72 + R.next() * 0.24, 0.86 + R.next() * 0.2, 0.6] });
+        n++; stats.islandBushes++;
+      }
+      n = 0; tr = 0; const localPts = [];
+      while (n < nTree && tr < nTree * 40) {
+        tr++;
+        const dd = Math.sqrt(R.next()) * 0.72, aa = R.next() * SB.TAU;
+        const p = SB.islandPoint(def, dd * Math.cos(aa), dd * Math.sin(aa));
+        if (p.y < 10) continue;
+        let ok = true; for (const q of localPts) if (Math.hypot(q.x - p.x, q.z - p.z) < 14) { ok = false; break; }
+        if (!ok) continue;
+        localPts.push(p);
+        const kind = kinds[Math.floor(R.next() * kinds.length)], hh = 12 + R.next() * 9, seed = 41000 + ii * 101 + n * 17;
+        const tree = makeTree(kind, p.x, p.z, hh, seed, p.y, 1);
+        trGeos.push(tree.trunkGeo); lfGeos.push(tree.leafGeo);
+        n++; stats.islandTrees++;
+      }
+      stats.islandDetail.push({ tufts: stats.islandTufts - before.t, bushes: stats.islandBushes - before.b, trees: stats.islandTrees - before.tr });
+    }
+
+    // ---------- instanced long grass tussocks (one draw call, gust sway per tussock)
+    if (tufts.length) {
+      const tGeo = makeTuftGeometry(4, 7155);
+      const tMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide });
+      patchSway(tMat, uni, { perInstance: true, hRef: 0.72, amp: 0.30, key: 'fartuft' });
+      const inst = new THREE.InstancedMesh(tGeo, tMat, tufts.length);
+      const d = new THREE.Object3D(), c = new THREE.Color();
+      for (let i = 0; i < tufts.length; i++) {
+        const q = tufts[i];
+        d.position.set(q.x, q.y, q.z); d.rotation.set(0, q.ry, 0); d.scale.set(q.s * (0.85 + ((i * 37) % 10) * 0.03), q.s, q.s * (0.85 + ((i * 53) % 10) * 0.03));
+        d.updateMatrix(); inst.setMatrixAt(i, d.matrix);
+        c.setRGB(q.col[0], q.col[1], q.col[2]); inst.setColorAt(i, c);
+      }
+      inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.frustumCulled = false; inst.castShadow = false; inst.receiveShadow = false; inst.name = 'outer-grass';
+      inst.layers.enable(1);
+      scene.add(inst); A.outerGrass = inst;
+    }
+    // ---------- instanced gorse bushes (one draw call, gust sway per bush)
+    if (bushes.length) {
+      const bGeo = lobeGeo(8711, 1.0, 0.8, 0.95, 1, [1, 1, 1]);
+      const bMat = new THREE.MeshStandardMaterial({ map: SB.TEX.foliage, roughness: 0.97, metalness: 0.0, vertexColors: true });
+      patchSway(bMat, uni, { perInstance: true, hRef: 1.2, amp: 0.16, key: 'farbush' });
+      const inst = new THREE.InstancedMesh(bGeo, bMat, bushes.length);
+      const d = new THREE.Object3D(), c = new THREE.Color();
+      for (let i = 0; i < bushes.length; i++) {
+        const q = bushes[i];
+        d.position.set(q.x, q.y + 0.5 * q.sy, q.z); d.rotation.set(0, q.ry, 0); d.scale.set(q.sx, q.sy, q.sz);
+        d.updateMatrix(); inst.setMatrixAt(i, d.matrix);
+        c.setRGB(q.col[0], q.col[1], q.col[2]); inst.setColorAt(i, c);
+      }
+      inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.frustumCulled = false; inst.castShadow = false; inst.receiveShadow = false; inst.name = 'outer-bushes';
+      inst.layers.enable(1);
+      scene.add(inst); A.outerBushes = inst;
+    }
+    // ---------- far trees merged into two draw calls (trunks + swaying canopies)
+    if (trGeos.length) {
+      const trunkMat = new THREE.MeshStandardMaterial({ map: SB.TEX.bark, roughness: 0.95, vertexColors: true });
+      const leafMat = new THREE.MeshStandardMaterial({ map: SB.TEX.foliage, roughness: 0.96, vertexColors: true });
+      leafMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = uni.uTime; shader.uniforms.uWindDir = uni.uWindDir;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec2 uWindDir; attribute float aFlex;\n' + T.gustGLSL())
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            {
+              vec3 tw = (modelMatrix * vec4(transformed, 1.0)).xyz;
+              float gust = sbGust(tw.xz, uTime);
+              float fl = sin(uTime * 6.2831853 * 12.0 / 96.0 + tw.x * 0.31 + transformed.y * 0.35) * 0.4 + sin(uTime * 6.2831853 * 22.0 / 96.0 + tw.z * 0.6) * 0.22;
+              float bend = aFlex * aFlex * 0.42 * (gust + 0.3 * fl * (0.4 + gust));
+              transformed.x += bend * uWindDir.x; transformed.z += bend * uWindDir.y; transformed.y -= 0.12 * bend * aFlex;
+            }`);
+      };
+      leafMat.customProgramCacheKey = () => 'sbfartreeleaf';
+      const tm = new THREE.Mesh(concatMerged(trGeos), trunkMat); tm.name = 'outer-tree-trunks'; tm.frustumCulled = false; tm.castShadow = false; tm.receiveShadow = false;
+      const lm = new THREE.Mesh(concatMerged(lfGeos), leafMat); lm.name = 'outer-tree-canopies'; lm.frustumCulled = false; lm.castShadow = false; lm.receiveShadow = false;
+      tm.layers.enable(1); lm.layers.enable(1);
+      scene.add(tm); scene.add(lm); A.outerTrunks = tm; A.outerCanopies = lm;
+    }
+    stats.treePositions = treePts.map(q => [+q.x.toFixed(1), +q.z.toFixed(1)]);
+  }
+
   // ---------------------------------------------------------------- init
   SB.inits.push(function initFlora() {
     // occupancy circles (structures to keep clear of)
@@ -3370,6 +3586,7 @@ G.flightYawTurn = 6.28319; })();
     buildBushes(scene);
     buildRockScatter(scene);
     buildTrees(scene);
+    buildOuterVegetation(scene);
   });
 
   SB.updaters.push(function updateFlora(t) {
