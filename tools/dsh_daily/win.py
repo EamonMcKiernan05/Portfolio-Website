@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import pathlib
 import shlex
+import re
 import subprocess
 
 HOST = "wsl30"
@@ -63,6 +64,9 @@ def decode_workspace(encoded: str) -> str:
         if mark in name:
             name = name.split(mark, 1)[-1]
             break
+    # ~0020 is a space, ~0028 "(", ~0029 ")", ~002B "+" — decode every ~XXXX escape so a
+    # workspace folder with "+" in its name still matches its session folder
+    name = re.sub(r"~([0-9A-Fa-f]{4})", lambda m: chr(int(m.group(1), 16)), name)
     return name.replace("~0020", " ").replace("~0028", "(").replace("~0029", ")").strip()
 
 
