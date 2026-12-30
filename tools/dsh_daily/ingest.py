@@ -234,6 +234,7 @@ MODEL_LABEL = {
     "qwen/qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b": "Qwen 4 35B A3B",
     "qwen4-35b-a3b-ud-q4_k_xl": "Qwen 4 35B A3B (UD Q4_K_XL)",
+    "qwen4-35b-a3b-ud-q8_k_xl": "Qwen 4 35B A3B (UD Q8_K_XL)",
     "k3d2-flash": "Kimi K3.2 Flash",
     "hy4-flash-dev-1215": "Hy4.1 flash",
     "hy4.1-flash": "Hy4.1 flash",
@@ -252,6 +253,7 @@ MODEL_ALIASES = {
     "Kimi-K3.2-Flash": "Kimi K3.2 Flash",
     "kimi-k3.2-flash": "Kimi K3.2 Flash",
     "Hy4.1 flash (sanitised)": "Hy4.1 flash",
+    "Qwen 4 35B - UD3.5 Q8 K XL + BF16 ngram": "Qwen 4 35B A3B",
     "Hy4.1 flash": "Hy4.1 flash",
 }
 
