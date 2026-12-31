@@ -403,8 +403,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     s.quadraticCurveTo(x, y, x + r, y);
     return s;
   }
-  function extrudedBase(w, d, r, depth, material, y, bevel = 0.04) {
-    const geometry = new THREE.ExtrudeGeometry(roundedShape(w, d, r), {
+  function extrudedBase(w, d, r, depth, material, y, bevel = 0.04, holeRadius = 0) {
+    const shape = roundedShape(w, d, r);
+    if (holeRadius > 0) {
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, holeRadius, 0, TAU, true);
+      shape.holes.push(hole);
+    }
+    const geometry = new THREE.ExtrudeGeometry(shape, {
       depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, steps: 1, curveSegments: 5
     });
     geometry.rotateX(-Math.PI / 2);
@@ -436,9 +442,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   scene.add(groundShadow);
 
   extrudedBase(BASE_W - 0.28, BASE_D - 0.28, 0.62, 0.13, mat.earthDark, -0.91, 0.025);
-  extrudedBase(BASE_W, BASE_D, 0.72, 0.74, mat.earth, -0.80, 0.055);
+  extrudedBase(BASE_W, BASE_D, 0.72, 0.74, mat.earth, -0.80, 0.055, 4.18);
   extrudedBase(BASE_W + 0.05, BASE_D + 0.05, 0.74, 0.075, mat.concreteDark, -0.67, 0.018);
-  extrudedBase(BASE_W - 0.06, BASE_D - 0.06, 0.70, 0.13, mat.grassDark, -0.055, 0.028);
+  extrudedBase(BASE_W - 0.06, BASE_D - 0.06, 0.70, 0.13, mat.concreteDark, -0.055, 0.028, 4.18);
+  const pondInnerWall = mesh(
+    new THREE.CylinderGeometry(4.10, 4.10, 0.72, 128, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xd8c9a8, roughness: 1, flatShading: true, side: THREE.DoubleSide })
+  );
+  pondInnerWall.position.y = -0.20;
+  pondInnerWall.name = 'Pale concrete inner pond wall';
 
   const grassShape = roundedShape(BASE_W - 0.10, BASE_D - 0.10, 0.68);
   const pondHole = new THREE.Path();
@@ -531,10 +543,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   }
   bowlRing(3.62, -0.43, 3.91, -0.13, mat.concreteDark);
   bowlRing(3.91, -0.13, 4.20, 0.16, mat.concrete);
-  const waterLine = mesh(new THREE.RingGeometry(3.965, 4.015, 128), new THREE.MeshStandardMaterial({ color: 0x718b72, roughness: 1 }), world, false);
-  waterLine.rotation.x = -Math.PI / 2;
-  waterLine.position.y = -0.045;
-
   const copingBed = mesh(new THREE.RingGeometry(4.01, 4.51, 128), mat.concreteDark);
   copingBed.rotation.x = -Math.PI / 2;
   copingBed.position.y = 0.175;
@@ -681,12 +689,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         vec3 viewDir = normalize(cameraPosition - vWorld);
         float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 2.4);
         float launchShallow = exp(-length(p - vec2(-1.85, 4.75)) * 0.42);
-        vec3 deep = vec3(0.075, 0.31, 0.32);
-        vec3 mid = vec3(0.20, 0.52, 0.50);
-        vec3 shallow = vec3(0.47, 0.62, 0.48);
+        vec3 deep = vec3(0.015, 0.12, 0.20);
+        vec3 mid = vec3(0.04, 0.28, 0.40);
+        vec3 shallow = vec3(0.25, 0.45, 0.48);
         vec3 col = mix(deep, mid, 0.38 + launchShallow * 0.46);
         col = mix(col, shallow, launchShallow * 0.42);
-        vec3 reflected = mix(vec3(0.69, 0.82, 0.79), vec3(0.38, 0.65, 0.73), smoothstep(0.0, 0.8, reflect(-viewDir, n).y));
+        vec3 reflected = mix(vec3(0.50, 0.72, 0.86), vec3(0.16, 0.40, 0.64), smoothstep(0.0, 0.8, reflect(-viewDir, n).y));
         col = mix(col, reflected, 0.24 + fresnel * 0.58);
         float sunGlint = pow(max(dot(reflect(-normalize(uSunDir), n), viewDir), 0.0), 90.0);
         col += vec3(1.0, 0.83, 0.55) * sunGlint * 0.75;
@@ -694,7 +702,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         float diagonal = sin((p.x * 0.86 + p.y * 0.50) * 24.0 + uTime * 2.2);
         diagonal += sin((p.x * 0.43 - p.y * 0.90) * 17.0 - uTime * 1.7) * 0.45;
         float ripple = smoothstep(1.12, 1.45, diagonal);
-        col += vec3(0.16, 0.22, 0.19) * ripple * (0.025 + uBreeze * 0.12) * uQuality;
+        col += vec3(0.12, 0.20, 0.24) * ripple * (0.025 + uBreeze * 0.12) * uQuality;
 
         float radius = length(p);
         float angle = atan(p.y, p.x);
@@ -723,7 +731,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         float boatShadow = exp(-dot(shadowP, shadowP) * 12.0);
         col *= 1.0 - boatShadow * 0.20;
         float pylonHalo = exp(-pow(radius / 0.48, 2.0));
-        col = mix(col, vec3(0.25, 0.43, 0.35), pylonHalo * 0.28);
+        col = mix(col, vec3(0.08, 0.24, 0.30), pylonHalo * 0.28);
         if (vSkirt > 0.5) col *= 0.58;
         gl_FragColor = vec4(col, vSkirt > 0.5 ? 1.0 : 0.94 - launchShallow * 0.05);
         #include <tonemapping_fragment>
@@ -1506,6 +1514,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         maxY = Math.max(maxY, projected.y);
       }
       return { minX, maxX, minY, maxY };
+    },
+    raycastNdc: (x = 0, y = 0) => {
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+      return raycaster.intersectObject(world, true).slice(0, 12).map((hit) => ({
+        name: hit.object.name,
+        type: hit.object.type,
+        distance: hit.distance,
+        point: hit.point.toArray(),
+        material: hit.object.material && hit.object.material.color ? hit.object.material.color.getHexString() : null
+      }));
     },
     sceneStats: () => {
       let meshes = 0, instanced = 0;
