@@ -191,8 +191,9 @@ def run(*, dry_run: bool = False, only: list[str] | None = None, no_publish: boo
         mins = s.get("minutes")
         slug = "-".join(filter(None, [ingest.slugify(model), ingest.slugify(pathlib.Path(b["rel"]).stem)]))
         if not update and slug in set(pubs.values()):
-            log(f"  = {b['rel']} — slug {slug} is already on the gallery, skipping")
-            continue
+            # the same model ran the same brief in another harness (DeepSeek Harness) and already
+            # owns this slug — keep both cards by suffixing ours with the harness name
+            slug = f"{slug}-{ingest.slugify(HARNESS)}"
         log(f"  {b['rel']}: session {s['session'][:12]} {mins} min, {s.get('followups')} follow-ups, "
             f"brief via {src}")
         if dry_run:
