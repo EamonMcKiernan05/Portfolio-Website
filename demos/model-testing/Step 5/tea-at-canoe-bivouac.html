@@ -449,7 +449,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const topCount = pos.length / 3;
     for (const vi of boundary) {
       const x = pos[vi * 3], z = pos[vi * 3 + 2];
-      pos.push(x, BASE_BOTTOM + .025 - WATER_LEVEL, z); foam.push(0); depth.push(1); skirt.push(1);
+      const ox = Math.abs(x) >= BASE_W / 2 - 1e-6 ? Math.sign(x) * .035 : 0;
+      const oz = Math.abs(z) >= BASE_D / 2 - 1e-6 ? Math.sign(z) * .035 : 0;
+      pos.push(x + ox, BASE_BOTTOM + .025 - WATER_LEVEL, z + oz); foam.push(0); depth.push(1); skirt.push(1);
     }
     for (let i = 0; i < boundary.length; i++) {
       const a = boundary[i], b = boundary[(i + 1) % boundary.length];

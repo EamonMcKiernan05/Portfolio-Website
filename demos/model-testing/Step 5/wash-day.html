@@ -566,49 +566,64 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     for(const z of [-4.8,4.8]) cylinder(.09,.09,.16,mats.metalDark,x,BASE_BOTTOM-.12,z,world,8);
   }
 
-  function windowUnit(parent,x,y,z,w=.82,h=1.08) {
+  function windowUnit(parent,x,y,z,w=.82,h=1.08,facing=1) {
     box(w+.16,h+.16,.12,mats.sandstone,x,y,z,parent);
-    box(w,h,.08,mats.glass,x,y,z+.075,parent,false);
-    box(.055,h,.05,mats.chalk,x,y,z+.125,parent,false);
-    box(w,.055,.05,mats.chalk,x,y,z+.125,parent,false);
-    box(w+.28,.1,.24,mats.sandstoneWear,x,y-h/2-.11,z+.04,parent);
+    box(w,h,.08,mats.glass,x,y,z+facing*.075,parent,false);
+    box(.055,h,.05,mats.chalk,x,y,z+facing*.125,parent,false);
+    box(w,.055,.05,mats.chalk,x,y,z+facing*.125,parent,false);
+    box(w+.28,.1,.24,mats.sandstoneWear,x,y-h/2-.11,z+facing*.04,parent);
   }
-  function doorUnit(parent,x,bottom,z,w=1.05,h=1.72) {
+  function doorUnit(parent,x,bottom,z,w=1.05,h=1.72,facing=1) {
     box(w+.2,h+.16,.16,mats.sandstone,x,bottom+h/2,z,parent);
-    box(w,h,.12,mats.door,x,bottom+h/2,z+.1,parent);
-    box(w-.18,.06,.04,mats.doorDark,x,bottom+h*.68,z+.175,parent,false);
-    box(w-.18,.06,.04,mats.doorDark,x,bottom+h*.34,z+.175,parent,false);
-    sphere(.045,mats.metal,x+w*.31,bottom+h*.47,z+.19,parent,1,1,.6,false);
-    box(w+.36,.12,.34,mats.sandstoneWear,x,bottom-.04,z+.08,parent);
+    box(w,h,.12,mats.door,x,bottom+h/2,z+facing*.1,parent);
+    box(w-.18,.06,.04,mats.doorDark,x,bottom+h*.68,z+facing*.175,parent,false);
+    box(w-.18,.06,.04,mats.doorDark,x,bottom+h*.34,z+facing*.175,parent,false);
+    sphere(.045,mats.metal,x+w*.31,bottom+h*.47,z+facing*.19,parent,1,1,.6,false);
+    box(w+.36,.12,.34,mats.sandstoneWear,x,bottom-.04,z+facing*.08,parent);
   }
 
-  const leftTenement=new THREE.Group(); leftTenement.name='Left terrace and high back stair'; world.add(leftTenement);
-  box(7.15,5.25,.86,mats.brick,-4.62,2.625,-5.92,leftTenement);
-  box(7.4,.18,1.05,mats.roofEdge,-4.62,5.28,-5.92,leftTenement);
-  box(7.15,.16,.12,mats.sandstone,-4.62,4.96,-5.45,leftTenement);
-  box(.22,4.7,.18,mats.plasterShade,-7.98,2.45,-5.43,leftTenement);
-  box(.22,4.7,.18,mats.plasterShade,-1.26,2.45,-5.43,leftTenement);
-  windowUnit(leftTenement,-7.05,3.75,-5.43,.82,1.12);
-  windowUnit(leftTenement,-2.2,3.75,-5.43,.82,1.12);
-  windowUnit(leftTenement,-7.05,1.55,-5.43,.82,1.0);
-  doorUnit(leftTenement,-4.95,1.96,-5.4,1.02,1.7);
-  box(.72,1.25,.72,mats.brick,-6.85,5.86,-5.95,leftTenement);
-  box(.86,.14,.86,mats.roofEdge,-6.85,6.51,-5.95,leftTenement);
-  cylinder(.14,.17,.42,mats.pot,-6.85,6.77,-5.95,leftTenement,9);
-
-  const rightTenement=new THREE.Group(); rightTenement.name='Right terrace and low back stair'; world.add(rightTenement);
-  box(7.55,4.35,.86,mats.brick,4.22,2.175,-5.92,rightTenement);
-  box(7.8,.18,1.05,mats.roofEdge,4.22,4.38,-5.92,rightTenement);
-  box(7.55,.16,.12,mats.sandstone,4.22,4.08,-5.45,rightTenement);
-  box(.22,3.8,.18,mats.plasterShade,.68,2.0,-5.43,rightTenement);
-  box(.22,3.8,.18,mats.plasterShade,7.76,2.0,-5.43,rightTenement);
-  windowUnit(rightTenement,1.75,3.05,-5.43,.86,1.05);
-  windowUnit(rightTenement,6.65,3.05,-5.43,.86,1.05);
-  windowUnit(rightTenement,1.75,1.12,-5.43,.72,.86);
-  doorUnit(rightTenement,4.95,1.35,-5.4,1.06,1.72);
-  box(.66,1.0,.66,mats.brick,6.9,4.91,-5.95,rightTenement);
-  box(.8,.13,.8,mats.roofEdge,6.9,5.46,-5.95,rightTenement);
-  cylinder(.13,.16,.36,mats.pot,6.9,5.7,-5.95,rightTenement,9);
+  const terraceRow=new THREE.Group(); terraceRow.name='Four full attached terrace houses'; world.add(terraceRow);
+  const houseWidth=4,houseHeight=4.85,houseDepth=2.02,houseCenterZ=-5.93;
+  const frontZ=houseCenterZ+houseDepth/2,backZ=houseCenterZ-houseDepth/2;
+  const roofAngle=Math.atan2(.52,1.08);
+  function chimney(x,z,index) {
+    const h=houseHeight+.96;
+    box(.58,1.02,.58,mats.brick,x,h,z,terraceRow);
+    box(.7,.13,.7,mats.roofEdge,x,houseHeight+1.5,z,terraceRow);
+    cylinder(.12,.15,.34,mats.pot,x,houseHeight+1.72,z,terraceRow,8);
+    if(index%2===0)box(.62,.08,.08,mats.sandstone,x,houseHeight+1.43,z+.31,terraceRow,false);
+  }
+  function terraceHouse(x,index) {
+    const g=new THREE.Group(); g.name=`Terrace house ${index+1}`; terraceRow.add(g);
+    box(houseWidth,houseHeight,houseDepth,mats.brick,x,houseHeight/2,houseCenterZ,g);
+    box(houseWidth+.12,.12,1.24,mats.roof,x,houseHeight+.36,houseCenterZ+.56,g).rotation.x=roofAngle;
+    box(houseWidth+.12,.12,1.24,mats.roof,x,houseHeight+.36,houseCenterZ-.56,g).rotation.x=-roofAngle;
+    const ridge=cylinder(.065,.065,houseWidth+.16,mats.roofEdge,x,houseHeight+.65,houseCenterZ,g,8);
+    ridge.rotation.z=Math.PI/2;
+    box(houseWidth,.14,.14,mats.sandstone,x,houseHeight-.18,frontZ+.03,g);
+    box(houseWidth,.14,.14,mats.sandstone,x,houseHeight-.18,backZ-.03,g);
+    box(.15,houseHeight+.08,houseDepth+.08,mats.plasterShade,x-houseWidth/2,houseHeight/2,houseCenterZ,g);
+    windowUnit(g,x,3.42,frontZ+.035,.86,1.08,1);
+    windowUnit(g,x,3.42,backZ-.035,.86,1.08,-1);
+    if(index===0){
+      windowUnit(g,x-1.18,1.35,frontZ+.035,.72,.9,1);
+      doorUnit(g,-4.95,1.96,frontZ+.025,1.02,1.7,1);
+      doorUnit(g,-4.95,.16,backZ-.025,.94,1.62,-1);
+      chimney(x-.72,houseCenterZ-.18,index);
+    }else if(index===3){
+      windowUnit(g,x+1.18,1.35,frontZ+.035,.72,.9,1);
+      doorUnit(g,4.95,1.35,frontZ+.025,1.06,1.72,1);
+      doorUnit(g,4.95,.16,backZ-.025,.94,1.62,-1);
+      chimney(x+.72,houseCenterZ-.18,index);
+    }else{
+      windowUnit(g,x-.92,1.28,frontZ+.035,.7,.88,1);
+      windowUnit(g,x+.92,1.28,backZ-.035,.7,.88,-1);
+      chimney(x+(index===1?-.7:.7),houseCenterZ-.18,index);
+    }
+    return g;
+  }
+  for(let i=0;i<4;i++)terraceHouse(-6+i*houseWidth,i);
+  for(const x of [-8,-4,0,4,8])box(.12,houseHeight+.12,houseDepth+.12,mats.plasterShade,x,houseHeight/2,houseCenterZ,terraceRow);
 
   function stairs(x,width,count,rise,run,frontZ) {
     const g=new THREE.Group(); g.name='Worn sandstone back stair'; world.add(g);
@@ -632,7 +647,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return g;
   }
   stairs(-4.95,2.05,7,.28,.38,-2.55);
-  stairs(3.9,1.95,5,.27,.4,-2.62);
+  stairs(4.95,1.95,5,.27,.4,-2.62);
 
   for(const side of [-1,1]) {
     box(.42,.78,9.5,mats.brick,side*8.55,.39,-.15);
@@ -1233,7 +1248,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   function auditMotion() {
     const obstacles=[
       {name:'high stair',minX:-6.05,maxX:-3.85,minZ:-5.25,maxZ:-2.35},
-      {name:'low stair',minX:2.86,maxX:4.94,minZ:-4.75,maxZ:-2.35},
+      {name:'low stair',minX:3.9,maxX:6.0,minZ:-4.75,maxZ:-2.35},
       {name:'left pulley pillar',minX:-8.08,maxX:-7.36,minZ:.12,maxZ:.98},
       {name:'right pulley pillar',minX:7.36,maxX:8.08,minZ:.12,maxZ:.98},
       {name:'wash tubs',minX:4.72,maxX:6.55,minZ:3.25,maxZ:4.65},
@@ -1269,7 +1284,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if(item.kind==='sheet'){
             const k=p.y/sunDirection.y;
             const sx=p.x-sunDirection.x*k,sz=p.z-sunDirection.z*k;
-            if(sx>2.86&&sx<4.94&&sz>-4.75&&sz<-2.35)shadowStepSamples++;
+            if(sx>3.9&&sx<6.0&&sz>-4.75&&sz<-2.35)shadowStepSamples++;
           }
         }
         for(let j=0;j<2;j++){

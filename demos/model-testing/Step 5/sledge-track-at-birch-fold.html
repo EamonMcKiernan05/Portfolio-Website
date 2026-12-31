@@ -671,9 +671,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     [-.18, 1.35], [.12, 2.75], [.42, 3.62]
   ], .32);
   const towCurve = curve2([
-    [.42, 3.62], [1.15, 4.02], [2.35, 3.62], [3.35, 2.35], [3.67, .70],
-    [3.55, -1.05], [2.92, -2.85], [1.55, -3.92], [.10, -4.14],
-    [-.85, -4.15], [-1.75, -4.15]
+    [.42, 3.62], [-.15, 4.10], [-1.55, 3.72], [-2.55, 2.65], [-2.72, 1.15],
+    [-2.35, -.45], [-1.35, -1.95], [-.35, -3.05], [-1.05, -3.75], [-1.75, -4.15]
   ], .24);
 
   function ribbon(curve, width, mat, offset = .018, steps = 90, widthFn = null) {
@@ -867,6 +866,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       shrub.position.set(x, y + .30 * s, z);
       shrub.scale.set(s * range(.85, 1.25), s * range(.65, .95), s * range(.85, 1.2));
       shrub.rotation.y = range(0, TAU);
+      circleObstacle('hedge bush', x, z, .52 * s);
       const cap = mesh(new THREE.IcosahedronGeometry(.43, 0), mats.snowLight, world, false);
       cap.position.set(x + range(-.08, .08), y + .52 * s, z + range(-.06, .06));
       cap.scale.set(s * .92, s * .26, s * .92);
@@ -971,11 +971,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const towLeadDistance = 1.02;
   const towLeadU = towLeadDistance / towLength;
   const towEndU = 1 - towLeadU;
+  const turnStart = pointOnGround(towCurve, towEndU);
+  const turnStartTangent = towCurve.getTangentAt(towEndU).normalize();
+  const turnEnd = pointOnGround(downhillCurve, 0);
+  const turnEndTangent = downhillCurve.getTangentAt(0).normalize();
   const turnCurve = new THREE.CubicBezierCurve3(
-    pointOnGround(towCurve, towEndU),
-    pointOnGround(towCurve, towEndU).add(v3(-.48, 0, 0)),
-    pointOnGround(downhillCurve, 0).add(v3(0, 0, -.48)),
-    pointOnGround(downhillCurve, 0)
+    turnStart,
+    turnStart.clone().addScaledVector(turnStartTangent, .48),
+    turnEnd.clone().addScaledVector(turnEndTangent, -.48),
+    turnEnd
   );
   const childTurnCurve = new THREE.CubicBezierCurve3(
     pointOnGround(towCurve, 1),

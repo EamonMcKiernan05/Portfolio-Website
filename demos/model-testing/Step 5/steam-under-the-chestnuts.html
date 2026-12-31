@@ -577,7 +577,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     for (let i=0;i<n;i++) {
       const j=(i+1)%n, a=i*2, b=j*2;
-      idx.push(a,a+1,b, b,a+1,b+1);
+      idx.push(a,b,a+1, b,b+1,a+1);
     }
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -595,13 +595,24 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     geo.setIndex(idx); geo.computeVertexNormals();
     return addMesh(geo,material,parent,false);
   }
+  function bottomFan(ring,y,material,parent=world) {
+    const pos=[0,y,0], uv=[.5,.5], idx=[];
+    for (const p of ring) { pos.push(p.x,y,p.y); uv.push(p.x/20+.5,p.y/15+.5); }
+    for (let i=0;i<ring.length;i++) idx.push(0,i+1,(i+1)%ring.length+1);
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return addMesh(geo,material,parent,true);
+  }
 
   const baseRing = roundedRing(9.4, 6.8, 2.25, 10);
   topFan(baseRing,.07,mats.grass);
-  ringWall(baseRing,.07,-.20,1,1.005,mats.soil);
+  ringWall(baseRing,.07,-.20,1,.995,mats.soil);
   ringWall(baseRing,-.20,-1.12,.995,.965,mats.soil);
   ringWall(baseRing,-1.12,-1.48,.965,.93,mats.darkStone);
   ringWall(baseRing,-1.48,-1.57,.93,.90,mats.darkStone);
+  bottomFan(baseRing.map(p=>p.clone().multiplyScalar(.90)),-1.57,mats.darkStone);
 
   const foundationCount=58;
   const foundation=new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.26,.18),mats.stone,foundationCount);
@@ -854,7 +865,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   fenceRun(2.55,3.62,-.61,.50,platform);
 
   const stationSign=new THREE.Group();
-  stationSign.position.set(-4.55,.50,-.38);platform.add(stationSign);
+  stationSign.position.set(-1.15,.50,-.38);platform.add(stationSign);
   box(.07,1.05,.07,mats.woodDark,-.58,.52,0,stationSign,true);
   box(.07,1.05,.07,mats.woodDark, .58,.52,0,stationSign,true);
   const signMat=standard(0xffffff,{map:signTexture('CHESTNUT','PARK STATION'),roughness:.8});
@@ -863,7 +874,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   signFace.position.set(0,1.02,.045);
 
   const hut=new THREE.Group();
-  hut.position.set(-5.12,.49,.68);platform.add(hut);
+  hut.position.set(-2.75,.47,0);hut.scale.setScalar(.90);platform.add(hut);
   box(1.62,.16,1.38,mats.darkStone,0,.08,0,hut,true);
   box(1.46,1.28,1.22,mats.wood,0,.78,0,hut,true);
   for(let i=0;i<8;i++) box(1.47,.022,.025,mats.woodDark,0,.28+i*.145,.622,hut,false);
@@ -898,7 +909,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   cupHandle.position.set(.60,.09,.18);cupHandle.rotation.y=Math.PI/2;
 
   const bench=new THREE.Group();
-  bench.position.set(5.45,.08,1.72);bench.rotation.y=-.42;world.add(bench);
+  bench.position.set(4.65,.08,1.35);bench.rotation.y=-.35;world.add(bench);
   for(let i=0;i<3;i++) box(1.55,.075,.16,mats.woodLight,0,.48,-.16+i*.17,bench,true);
   for(let i=0;i<2;i++) box(1.55,.14,.065,mats.wood,0,.77+i*.17,-.31,bench,true);
   for(const x of [-.60,.60]){
@@ -1094,7 +1105,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   visitor.leftArm.rotation.x=-.35;visitor.rightArm.rotation.x=-.18;
 
   const benchSitter=createPerson({shirt:mats.burgundy,pants:mats.navy,skin:mats.skin,seated:true,scale:.96});
-  benchSitter.group.position.set(5.42,.54,1.63);benchSitter.group.rotation.y=-.42;world.add(benchSitter.group);
+  benchSitter.group.position.set(0,.50,.06);bench.add(benchSitter.group);
   box(.34,.025,.24,mats.cream,0,.32,.35,benchSitter.group,false).rotation.x=-.25;
 
   function createDog() {
@@ -1766,6 +1777,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return {
       longitudinalBodyGaps:[2.05-.81-1.01,1.95-.81-.81],
       platformFenceClearance:(5.00-.61-.0275)-(3.72+.585+.0275),
+      benchTrackClearance:distanceToTrack(4.65,1.35)-.85-.65,
+      hutPlatformSupport:Math.abs(hut.position.x)+.81*hut.scale.x<=3.775&&Math.abs(hut.position.z)+.69*hut.scale.z<=.63&&Math.abs(hut.position.y-.49)<.03,
+      benchSitterParented:benchSitter.group.parent===bench,
+      benchSeatContactGap:Math.abs((benchSitter.group.position.y+.02*benchSitter.group.scale.y)-.5175),
       trunkClearances:trunks.map(t=>({name:t.name,clearance:distanceToTrack(t.x,t.z)-t.r-.65})),
       wheelTurnsPerLap:WHEEL_TURNS,
       carWheelTurnsPerLap:30,
