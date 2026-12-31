@@ -2905,10 +2905,9 @@ function treeSiteAllowed(x, z, R) {
   return true;
 }
 
-function makeTrunkGeometry(H, R, seed) {
+function makeTrunkGeometry(H, R, seed, radial = 26, rings = 28) {
   const rng = stream(seed, 'rr-trunk');
   const phase = rng() * TAU;
-  const radial = 26, rings = 28;
   const pos = [], uv = [], col = [], idx = [];
   for (let i = 0; i <= rings; i++) {
     const t = i / rings;
@@ -3002,9 +3001,9 @@ function buildForest() {
   const placements = [];
   const heroGeos = [];
 
-  function tryAdd(x, z, h, r, hero, seed, kind = 'redwood') {
+  function tryAdd(x, z, h, r, hero, seed, kind = 'redwood', gap = 2.1, minGap = 4.8) {
     const gy = terrainSurfaceHeight(x, z);
-    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < Math.max(4.8, (t.r + r) * 2.1))) return null;
+    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < Math.max(minGap, (t.r + r) * gap))) return null;
     const t = { x, z, gy, h, r, hero, seed, kind, clusters: 0, crownBase: 0 };
     trees.push(t); placements.push([x, z, r, h]);
     return t;
@@ -3078,24 +3077,43 @@ function buildForest() {
     const t = tryAdd(x, z, h, r, false, 1200 + nearCount * 31);
     if (t) nearCount++;
   }
-  // far forest wall for depth
-  let farCount = 0; attempts = 0;
-  while (farCount < 120 && attempts < 1800) {
-    attempts++;
-    const a = rrange(rngTrees, 0, TAU), rad = rrange(rngTrees, 140, 335);
-    const x = -10 + Math.cos(a) * rad, z = -25 + Math.sin(a) * rad;
-    if (bankDistance(x, z) < 4) continue;
-    const r = rrange(rngTrees, 1.8, 3.1);
-    const h = rrange(rngTrees, 42, 64);
-    if (clearingMask(x, z) > 0.05 || camXZDist(x, z) < 8.5) continue;
-    const t = tryAdd(x, z, h, r, false, 2400 + farCount * 37);
-    if (t) { t.far = true; farCount++; }
+  // --- dense old-growth belts climbing the ridges out to the valley rim -----
+  // Each belt is filled area-uniformly (sqrt of radius) with tighter spacing
+  // than the near forest, so the outer slopes read as packed redwood stands
+  // rather than scattered specimens. Bands overlap so there is no bare ring.
+  const farBands = [
+    { r0: 126, r1: 172, count: 120, h0: 40, h1: 58, t0: 1.75, t1: 2.9, gap: 1.5, minGap: 5.4, detail: 1 },
+    { r0: 160, r1: 228, count: 190, h0: 42, h1: 62, t0: 1.9, t1: 3.05, gap: 1.4, minGap: 5.1, detail: 1 },
+    { r0: 220, r1: 296, count: 260, h0: 44, h1: 64, t0: 2.0, t1: 3.15, gap: 1.33, minGap: 4.9, detail: 0 },
+    { r0: 288, r1: 360, count: 320, h0: 46, h1: 66, t0: 2.1, t1: 3.25, gap: 1.27, minGap: 4.7, detail: 0 },
+    { r0: 352, r1: 436, count: 370, h0: 48, h1: 68, t0: 2.15, t1: 3.3, gap: 1.22, minGap: 4.6, detail: 0 },
+  ];
+  let farCount = 0, farSeed = 2400;
+  for (const band of farBands) {
+    let placed = 0; attempts = 0;
+    const maxAttempts = band.count * 40;
+    while (placed < band.count && attempts < maxAttempts) {
+      attempts++;
+      const a = rrange(rngTrees, 0, TAU);
+      const rad = Math.sqrt(rrange(rngTrees, band.r0 * band.r0, band.r1 * band.r1));
+      const x = -10 + Math.cos(a) * rad, z = -25 + Math.sin(a) * rad;
+      // stay on the rendered terrain apron and keep the far ridges inside the fog
+      if (Math.abs(x) > 441 || Math.abs(z) > 441) continue;
+      const r = rrange(rngTrees, band.t0, band.t1);
+      const h = rrange(rngTrees, band.h0, band.h1);
+      if (!treeSiteAllowed(x, z, r)) continue;
+      const t = tryAdd(x, z, h, r, false, farSeed++, 'redwood', band.gap, band.minGap);
+      if (t) { t.far = true; t.dense = true; t.detail = band.detail; placed++; farCount++; }
+    }
   }
 
   // --- trunk instancing -----------------------------------------------------
   const templateSpecs = [{ h: 48, r: 2.2, seed: 411 }, { h: 52, r: 2.45, seed: 423 }, { h: 44, r: 1.9, seed: 437 }];
   const templateGeos = templateSpecs.map((s) => makeTrunkGeometry(s.h, s.r, s.seed));
+  // far belts get a lighter trunk cage (same generator, fewer longitudinal rings)
+  const farTemplateGeos = templateSpecs.map((s, k) => makeTrunkGeometry(s.h, s.r, s.seed + 71 + k, 13, 14));
   const groups = [[], [], []];
+  const farGroups = [[], [], []];
   for (const t of trees) {
     if (t.hero) continue;
     let vi = 0, best = 1e9;
@@ -3105,7 +3123,7 @@ function buildForest() {
       if (d < best) { best = d; vi = k; }
     }
     t.variant = vi;
-    groups[vi].push(t);
+    if (t.far) farGroups[vi].push(t); else groups[vi].push(t);
   }
   const dummy = new THREE.Object3D();
   for (let k = 0; k < 3; k++) {
@@ -3121,6 +3139,23 @@ function buildForest() {
     }
     inst.castShadow = true; inst.receiveShadow = true;
     inst.name = 'redwood_trunks_' + k;
+    inst.instanceMatrix.needsUpdate = true;
+    scene.add(inst);
+    RRWORLD.trunkInstances.push(inst);
+  }
+  for (let k = 0; k < 3; k++) {
+    const sp = templateSpecs[k];
+    const inst = new THREE.InstancedMesh(farTemplateGeos[k], RRWORLD.barkMat, farGroups[k].length);
+    for (let i = 0; i < farGroups[k].length; i++) {
+      const t = farGroups[k][i];
+      dummy.position.set(t.x, t.gy - 0.25, t.z);
+      dummy.rotation.set(0, (hash2(t.x * 3.1, t.z * 2.7) - 0.5) * TAU, 0);
+      dummy.scale.set(t.r / sp.r, t.h / sp.h, t.r / sp.r);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.castShadow = false; inst.receiveShadow = true;
+    inst.name = 'redwood_far_trunks_' + k;
     inst.instanceMatrix.needsUpdate = true;
     scene.add(inst);
     RRWORLD.trunkInstances.push(inst);
@@ -3159,10 +3194,10 @@ function buildForest() {
   function addRedwoodClusters(t) {
     const rr = stream(t.seed, 'rr-crown');
     const isHero = t.hero;
-    const crownBase = t.crownBase || (t.isCrown ? 28.0 : (t.far ? t.h * rrange(rr, 0.42, 0.5) : t.h * (isHero ? rrange(rr, 0.48, 0.56) : rrange(rr, 0.5, 0.6))));
+    const crownBase = t.crownBase || (t.isCrown ? 28.0 : (t.far ? t.h * (t.detail === 0 ? rrange(rr, 0.36, 0.46) : rrange(rr, 0.42, 0.5)) : t.h * (isHero ? rrange(rr, 0.48, 0.56) : rrange(rr, 0.5, 0.6))));
     const crownTop = t.h * 1.0;
-    const crownR = t.crownRadius || t.h * (isHero ? rrange(rr, 0.24, 0.3) : rrange(rr, 0.2, 0.27));
-    const whorls = t.isCrown ? 17 : (isHero ? 11 : 8);
+    const crownR = t.crownRadius || (t.far ? t.h * rrange(rr, 0.2, 0.27) : t.h * (isHero ? rrange(rr, 0.24, 0.3) : rrange(rr, 0.2, 0.27)));
+    const whorls = t.isCrown ? 17 : (isHero ? 11 : (t.detail === 0 ? 6 : 8));
     let branchBudget = isHero ? 9 : 3;
     const gy = t.gy;
     for (let w = 0; w < whorls; w++) {
@@ -3170,7 +3205,7 @@ function buildForest() {
       const y = lerp(crownBase, crownTop, Math.pow(f, 0.93));
       const prof = 0.34 + 0.66 * Math.sin(Math.PI * Math.pow(clamp(f * 0.96 + 0.04), 0.78));
       const ringR = crownR * prof;
-      const branches = t.isCrown ? 6 : (isHero ? 5 : 4);
+      const branches = t.isCrown ? 6 : (isHero ? 5 : (t.detail === 0 ? 3 : 4));
       const offset = rr() * TAU;
       for (let b = 0; b < branches; b++) {
         const a = offset + (b / branches) * TAU + rr() * 0.45;
@@ -3179,7 +3214,7 @@ function buildForest() {
         let cx = t.x + Math.cos(a) * rrF;
         let cy = gy + y - droop * (rrF / Math.max(1, ringR)) + rrange(rr, -0.6, 0.6);
         let cz = t.z + Math.sin(a) * rrF;
-        const s = (t.isCrown ? rrange(rr, 1.55, 2.35) : (isHero ? rrange(rr, 1.25, 2.05) : (t.far ? rrange(rr, 1.55, 2.35) : rrange(rr, 1.0, 1.75))));
+        const s = (t.isCrown ? rrange(rr, 1.55, 2.35) : (isHero ? rrange(rr, 1.25, 2.05) : (t.far ? (t.detail === 0 ? rrange(rr, 1.75, 2.65) : rrange(rr, 1.55, 2.35)) : rrange(rr, 1.0, 1.75))));
         const rad = s * 1.9;
         if (cam3Dist(cx, cy, cz) < rad + 3.4) continue;
         if (cy < 9.5 && Math.hypot(cx - STATION.x, cz - STATION.z) < 17) continue;

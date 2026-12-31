@@ -2100,8 +2100,8 @@ BUILDS = [
          blurb='46 minutes first pass, then 6 follow-ups — 1 h 21 m of working time.'),
     dict(rel='DeepSeek-V4.1-Flash-1214/redwood-reach.html', slug='deepseek-v4-1-flash-1214-redwood-reach-dsh', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
          variant='', title='The High Walks of Redwood Reach', prompt='the-high-walks-of-redwood-reach', session='af5cad6f-59fe-4bcd-83bf-f7fb548aa9b8',
-         followups=2, date='31 Dec 2026', build_min=106, kb=931,
-         blurb='1 h 19 m first pass, then 2 follow-ups — 1 h 46 m of working time.'),
+         followups=3, date='31 Dec 2026', build_min=113, kb=934,
+         blurb='1 h 19 m first pass, then 3 follow-ups — 1 h 53 m of working time.'),
     dict(rel='Kimi K3.2 Flash/redwood-reach.html', slug='kimi-k3-2-flash-redwood-reach', model='Kimi K3.2 Flash', group='Kimi K3.2 Flash', harness='DeepSeek Harness',
          variant='', title='The High Walks of Redwood Reach', prompt='the-high-walks-of-redwood-reach', session='ef026a3b-df38-4c46-93d1-2208aa18e2f3',
          followups=2, date='31 Dec 2026', build_min=303, kb=921,
@@ -2190,6 +2190,10 @@ BUILDS = [
          variant='', title='Wash Day Behind the Terraces', prompt='wash-day-behind-the-terraces', session='01a2ca7b-0924-7dbc-ac49-c369843abd4c',
          followups=0, date='31 Dec 2026', build_min=20, kb=724,
          blurb='One pass, 20 minutes.'),
+    dict(rel='DeepSeek-V4.1-Flash-1214/index.html', slug='deepseek-v4-1-flash-1214-index-dsh', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+         variant='', title='The Organ under Gale Promenade', prompt='the-organ-under-gale-promenade', session='d0ca6430-c37b-46fc-bde5-d8a93d187cf7',
+         followups=0, date='31 Dec 2026', build_min=17, kb=1206,
+         blurb='One pass, 17 minutes.'),
             ]
 
 # owner-set reading order (26 Nov): most-used models first. Groups not named here fall to the end,
