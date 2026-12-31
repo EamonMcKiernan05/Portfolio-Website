@@ -2098,7 +2098,7 @@ BUILDS = [
          variant='', title='THE LAST LIGHT', prompt='the-last-light', session='01a2c731-6101-7c4a-9035-1870177b1eec',
          followups=6, date='30 Dec 2026', build_min=81, kb=731,
          blurb='46 minutes first pass, then 6 follow-ups — 1 h 21 m of working time.'),
-    dict(rel='DeepSeek-V4.1-Flash-1214/redwood-reach.html', slug='deepseek-v4-1-flash-1214-redwood-reach', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
+    dict(rel='DeepSeek-V4.1-Flash-1214/redwood-reach.html', slug='deepseek-v4-1-flash-1214-redwood-reach-dsh', model='DeepSeek V4.1 Flash 1214', group='DeepSeek V4.1 Flash 1214', harness='DeepSeek Harness',
          variant='', title='The High Walks of Redwood Reach', prompt='the-high-walks-of-redwood-reach', session='af5cad6f-59fe-4bcd-83bf-f7fb548aa9b8',
          followups=2, date='31 Dec 2026', build_min=106, kb=931,
          blurb='1 h 19 m first pass, then 2 follow-ups — 1 h 46 m of working time.'),
