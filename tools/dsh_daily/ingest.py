@@ -376,6 +376,11 @@ def ingest(build: dict, session: dict, *, copy_demo: bool = True,
         existing = existing_slugs(read_text())
         if rel in existing:
             slug = existing[rel]
+    elif slug in set(existing_slugs(read_text()).values()):
+        # the same model ran the same brief in another harness (e.g. Step Code) and owns this
+        # slug already — suffix the dsh one so both cards keep their own page, stats and thumb
+        tag = {"DeepSeek Harness": "dsh"}.get(harness) or slugify(harness)
+        slug = f"{slug}-{tag}"
     key, key_is_new = prompt_key(session["goal"], stem, model_slug)
     kb = max(1, round(build["bytes"] / 1024))
     built = dt.datetime.fromisoformat(build["mtime"])
