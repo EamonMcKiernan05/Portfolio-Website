@@ -678,13 +678,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   box(3.86, .22, 3.66, M.timberDark, mill, [0, 1.34, 0]);
   box(3.5, .12, 3.3, M.timberLight, mill, [0, 1.49, 0]);
   box(.16, 2.96, 3.0, M.plaster, mill, [-1.7, 2.93, 0]);
-  box(.16, 2.96, 3.0, M.plaster, mill, [1.7, 2.93, 0]);
+  box(.16, 1.6, 3.0, M.plaster, mill, [1.7, 2.18, 0]);
+  box(.16, 1.46, 1.35, M.plaster, mill, [1.7, 3.68, -.825]);
+  box(.16, 1.46, .15, M.plaster, mill, [1.7, 3.68, 1.425]);
   box(3.4, 2.96, .16, M.plaster, mill, [0, 2.93, -1.5]);
   box(3.4, 1.6, .16, M.plaster, mill, [0, 2.18, 1.5]);
-  box(.2, 1.62, .16, M.plaster, mill, [-1.6, 3.76, 1.5]);
-  box(1.4, 1.62, .16, M.plaster, mill, [1.0, 3.76, 1.5]);
-  box(1.94, .18, .18, M.timberDark, mill, [-.6, 4.57, 1.5]);
+  box(3.4, 1.5, .16, M.plaster, mill, [0, 3.7, 1.5]);
+  box(.46, .46, .22, M.timberDark, mill, [0, SAIL_HUB_Y, 1.52]);
   box(3.4, .16, .2, M.timberDark, mill, [0, 2.95, 1.54]);
+  box(.2, 1.52, .12, M.timberDark, mill, [1.74, 3.66, -.15]);
+  box(.2, 1.52, .12, M.timberDark, mill, [1.74, 3.66, 1.35]);
+  box(.2, .12, 1.62, M.timberDark, mill, [1.74, 2.95, .6]);
+  box(.2, .12, 1.62, M.timberDark, mill, [1.74, 4.38, .6]);
+  box(.34, .12, 1.7, M.timberLight, mill, [1.78, 2.93, .6]);
   for (const x of [-1.62, 1.62]) for (const z of [-1.44, 1.44]) box(.2, 3.18, .2, M.timberDark, mill, [x, 2.94, z]);
   for (const z of [-1.54, 1.54]) {
     box(3.5, .16, .18, M.timberDark, mill, [0, 1.52, z]);
@@ -693,7 +699,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   for (const x of [-1.76, 1.76]) {
     box(.18, .16, 3.1, M.timberDark, mill, [x, 1.52, 0]);
     box(.18, .16, 3.1, M.timberDark, mill, [x, 4.38, 0]);
-    beamBetween([x, 1.62, -1.35], [x, 4.25, 1.35], .11, .11, M.timber, mill);
+    if (x < 0) beamBetween([x, 1.62, -1.35], [x, 4.25, 1.35], .11, .11, M.timber, mill);
+    else {
+      beamBetween([x, 1.62, -1.35], [x, 2.82, -.18], .11, .11, M.timber, mill);
+      beamBetween([x, 2.82, 1.38], [x, 4.25, 1.38], .11, .11, M.timber, mill);
+    }
   }
   box(.78, 1.42, .08, M.timberDark, mill, [0, 2.28, -1.61]);
   box(.08, .08, .12, M.iron, mill, [.24, 2.25, -1.68]);
@@ -759,7 +769,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   box(1.42, .1, .1, M.timberLight, rail, [-2.35, 1.18, 1.08]);
   box(1.42, .07, .07, M.timber, rail, [-2.35, .72, 1.08]);
 
-  box(1.55, 1.68, .08, M.timber, mill, [-.62, 3.76, .35]);
+  box(.08, 1.6, 1.6, M.timberDark, mill, [-1.5, 3.7, .6]);
   box(2.0, .1, 1.4, M.timberDark, mill, [0, 2.98, .72]);
   const windshaftSpinner = new THREE.Group();
   windshaftSpinner.position.set(0, SAIL_HUB_Y, 0); mill.add(windshaftSpinner);
@@ -769,7 +779,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   box(.09, .09, .14, M.iron, windshaftSpinner, [.15, 0, 1.36]);
   box(.065, .065, .16, M.chalkLight, windshaftSpinner, [.15, 0, 1.72]);
   const mechanismLight = new THREE.PointLight(0xffc27a, 6.0, 3.2, 2);
-  mechanismLight.position.set(-.58, 3.95, 1.36); mill.add(mechanismLight);
+  mechanismLight.position.set(1.32, 3.95, .62); mill.add(mechanismLight);
 
   const brakeWheel = new THREE.Group();
   brakeWheel.position.set(0, SAIL_HUB_Y, 1.08);
@@ -788,16 +798,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   box(.13, .13, .15, material(0xd7a24a), brakeWheel, [-.58, 0, .02]);
 
   const shutter = new THREE.Group();
-  shutter.position.set(.32, 3.76, 1.62);
-  shutter.rotation.y = 1.18;
+  shutter.position.set(1.84, 3.66, 1.35);
+  shutter.rotation.y = -1.15;
   mill.add(shutter);
-  box(1.78, 1.52, .08, M.timber, shutter, [-.89, 0, 0]);
-  box(.08, 1.52, .1, M.timberDark, shutter, [-.02, 0, .01]);
-  box(.08, 1.52, .1, M.timberDark, shutter, [-1.76, 0, .01]);
-  box(1.78, .08, .1, M.timberDark, shutter, [-.89, .7, .01]);
-  box(1.78, .08, .1, M.timberDark, shutter, [-.89, -.7, .01]);
-  beamBetween([-1.7, -.66, .05], [-.08, .66, .05], .07, .06, M.timberLight, shutter);
-  box(.12, .16, .12, M.iron, shutter, [-1.66, 0, .07]);
+  box(.08, 1.42, 1.5, M.timber, shutter, [0, 0, -.75]);
+  box(.1, 1.42, .08, M.timberDark, shutter, [.01, 0, -.02]);
+  box(.1, 1.42, .08, M.timberDark, shutter, [.01, 0, -1.48]);
+  box(.1, .08, 1.5, M.timberDark, shutter, [.01, .67, -.75]);
+  box(.1, .08, 1.5, M.timberDark, shutter, [.01, -.67, -.75]);
+  beamBetween([.05, -.64, -1.4], [.05, .64, -.1], .07, .06, M.timberLight, shutter);
+  box(.12, .16, .12, M.iron, shutter, [.07, 0, -1.38]);
 
   const rotor = new THREE.Group();
   rotor.name = 'Four sail rotor'; rotor.position.set(0, SAIL_HUB_Y, SAIL_Z); mill.add(rotor);

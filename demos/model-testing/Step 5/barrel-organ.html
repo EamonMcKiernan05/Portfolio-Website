@@ -381,6 +381,42 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
     }, 3, 1);
 
+    const linenMap = canvasTexture(128, (ctx, s) => {
+      ctx.fillStyle = '#e8ddc2'; ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = 'rgba(151,119,78,.28)';
+      for (let i = 0; i < s; i += 16) {
+        ctx.fillRect(i, 0, 4, s);
+        ctx.fillRect(0, i, s, 4);
+      }
+      for (let i = 0; i < 360; i++) {
+        ctx.fillStyle = `rgba(83,67,43,${range(.02, .08)})`;
+        ctx.fillRect(rand() * s, rand() * s, 1, range(1, 3));
+      }
+    }, 1, 1);
+
+    const chalkboardMap = canvasTexture(512, (ctx, s) => {
+      ctx.fillStyle = '#263c32'; ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 1600; i++) {
+        ctx.fillStyle = `rgba(220,225,197,${range(.015, .055)})`;
+        ctx.fillRect(rand() * s, rand() * s, range(1, 4), range(1, 3));
+      }
+      ctx.strokeStyle = 'rgba(232,224,190,.55)'; ctx.lineWidth = 5;
+      ctx.strokeRect(24, 24, s - 48, s - 48);
+      ctx.fillStyle = '#eee5c9'; ctx.textAlign = 'center';
+      ctx.font = '600 58px Georgia'; ctx.fillText('TODAY', s / 2, 126);
+      ctx.font = 'italic 42px Georgia'; ctx.fillText('rye · milk · honey', s / 2, 220);
+      ctx.font = '600 74px Georgia'; ctx.fillText('3d', s / 2, 326);
+      ctx.font = '28px Georgia'; ctx.fillText('BAKED AT DAWN', s / 2, 402);
+    });
+
+    const flourLabelMap = canvasTexture(256, (ctx, s) => {
+      ctx.fillStyle = '#d9cba7'; ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = '#7c6644'; ctx.lineWidth = 8; ctx.strokeRect(12, 12, s - 24, s - 24);
+      ctx.fillStyle = '#554b36'; ctx.textAlign = 'center';
+      ctx.font = '700 52px Georgia'; ctx.fillText('FLOUR', s / 2, 126);
+      ctx.font = '26px Georgia'; ctx.fillText('CHESTNUT MILL', s / 2, 176);
+    });
+
     const leafAlphaMap = canvasTexture(256, (ctx, s) => {
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, s, s);
       for (let i = 0; i < 150; i++) {
@@ -411,11 +447,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       plaster: new T.MeshStandardMaterial({ color: 0xe1d2af, map: plasterMap, roughness: .96, metalness: 0, flatShading: true }),
       plasterDark: new T.MeshStandardMaterial({ color: 0xb6a684, map: plasterMap, roughness: .98, metalness: 0, flatShading: true }),
       awning: new T.MeshStandardMaterial({ color: 0xffffff, map: awningMap, roughness: .9, metalness: 0, side: T.DoubleSide, flatShading: true }),
+      linen: new T.MeshStandardMaterial({ color: 0xffffff, map: linenMap, roughness: .96, metalness: 0, side: T.DoubleSide, flatShading: true }),
+      chalkboard: new T.MeshStandardMaterial({ color: 0xffffff, map: chalkboardMap, roughness: .9, metalness: 0, flatShading: true }),
+      flourLabel: new T.MeshStandardMaterial({ color: 0xffffff, map: flourLabelMap, roughness: .86, metalness: 0, flatShading: true }),
       glass: new T.MeshStandardMaterial({ color: 0x75918b, roughness: .22, metalness: .15, emissive: 0xd7a75d, emissiveIntensity: .16, flatShading: true }),
       leaf0: new T.MeshStandardMaterial({ color: 0x527348, roughness: .92, metalness: 0, flatShading: true }),
       leaf1: new T.MeshStandardMaterial({ color: 0x6f8b51, roughness: .92, metalness: 0, flatShading: true }),
       leaf2: new T.MeshStandardMaterial({ color: 0x87975a, roughness: .92, metalness: 0, flatShading: true }),
       bark: new T.MeshStandardMaterial({ color: 0x66503a, roughness: .98, metalness: 0, flatShading: true }),
+      terracotta: new T.MeshStandardMaterial({ color: 0xa65f3f, roughness: .92, metalness: 0, flatShading: true }),
+      soil: new T.MeshStandardMaterial({ color: 0x4b3b2b, roughness: 1, metalness: 0, flatShading: true }),
+      bread: new T.MeshStandardMaterial({ color: 0xc99a55, roughness: .88, metalness: 0, flatShading: true }),
       red: new T.MeshStandardMaterial({ color: 0xa83f35, roughness: .7, metalness: .02, flatShading: true }),
       blue: new T.MeshStandardMaterial({ color: 0x3f6473, roughness: .72, metalness: .02, flatShading: true }),
       ochre: new T.MeshStandardMaterial({ color: 0xb17a3f, roughness: .74, metalness: .02, flatShading: true }),
@@ -479,9 +521,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     const basePoints = [
       new T.Vector2(-6.15, 4.15),
-      new T.Vector2(6.20, 3.55),
-      new T.Vector2(4.85, -5.05)
+      new T.Vector2(6.20, 4.15),
+      new T.Vector2(6.20, -5.05),
+      new T.Vector2(-6.15, -5.05)
     ];
+    const baseBounds = { minX: -6.15, maxX: 6.20, minZ: -4.15, maxZ: 5.05 };
     const framingPoints = [];
     for (const p of basePoints) {
       framingPoints.push(new T.Vector3(p.x, .12, -p.y));
@@ -491,24 +535,18 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     framingPoints.push(new T.Vector3(-.35, 3.75, .18));
     const baseShape = new T.Shape();
     baseShape.moveTo(basePoints[0].x, basePoints[0].y);
-    baseShape.lineTo(basePoints[1].x, basePoints[1].y);
-    baseShape.lineTo(basePoints[2].x, basePoints[2].y);
+    for (let i = 1; i < basePoints.length; i++) baseShape.lineTo(basePoints[i].x, basePoints[i].y);
     baseShape.closePath();
     const baseGeo = new T.ExtrudeGeometry(baseShape, {
       depth: .74, steps: 1, bevelEnabled: true, bevelSize: .07, bevelThickness: .06, bevelSegments: 1
     });
     baseGeo.rotateX(-Math.PI / 2);
     const base = mesh(baseGeo, [mats.stone, mats.stoneDark], world, 0, -.76, 0);
-    base.name = 'Solid triangular sett base';
+    base.name = 'Solid rectangular sett base';
 
-    function pointInTriangle(x, z, margin = 0) {
-      const ax = -6.15, az = -4.15, bx = 6.20, bz = -3.55, cx = 4.85, cz = 5.05;
-      const d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz);
-      const d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz);
-      const d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az);
-      const hasNeg = d1 < -margin || d2 < -margin || d3 < -margin;
-      const hasPos = d1 > margin || d2 > margin || d3 > margin;
-      return !(hasNeg && hasPos);
+    function pointInBase(x, z, margin = 0) {
+      return x >= baseBounds.minX + margin && x <= baseBounds.maxX - margin
+        && z >= baseBounds.minZ + margin && z <= baseBounds.maxZ - margin;
     }
 
     const cobbleMatrices = [];
@@ -518,7 +556,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     for (let z = -3.95; z <= 4.85; z += .31) {
       for (let x = -5.95; x <= 6.0; x += .43) {
         const jx = x + range(-.035, .035), jz = z + range(-.025, .025);
-        if (!pointInTriangle(jx, jz, .20)) continue;
+        if (!pointInBase(jx, jz, .20)) continue;
         dummy.position.set(jx, range(.045, .075), jz);
         dummy.rotation.set(0, range(-.055, .055), 0);
         dummy.scale.set(range(.36, .405), range(.055, .075), range(.245, .28));
@@ -537,9 +575,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     world.add(cobbles);
 
     const worldEdges = [
-      [new T.Vector3(-6.15, 0, -4.15), new T.Vector3(6.20, 0, -3.55)],
-      [new T.Vector3(6.20, 0, -3.55), new T.Vector3(4.85, 0, 5.05)],
-      [new T.Vector3(4.85, 0, 5.05), new T.Vector3(-6.15, 0, -4.15)]
+      [new T.Vector3(-6.15, 0, -4.15), new T.Vector3(6.20, 0, -4.15)],
+      [new T.Vector3(6.20, 0, -4.15), new T.Vector3(6.20, 0, 5.05)],
+      [new T.Vector3(6.20, 0, 5.05), new T.Vector3(-6.15, 0, 5.05)],
+      [new T.Vector3(-6.15, 0, 5.05), new T.Vector3(-6.15, 0, -4.15)]
     ];
     worldEdges.forEach(([a, b], edgeIndex) => {
       const dx = b.x - a.x, dz = b.z - a.z;
@@ -574,13 +613,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       ctx.font = '30px Georgia'; ctx.fillText('SATURDAY MARKET · No. 07', s / 2, 292);
       ctx.font = '22px Georgia'; ctx.fillText('BARREL ORGAN · KEEP THE LOOP', s / 2, 352);
     }, 1, 1);
-    const plaque = mesh(new T.PlaneGeometry(2.15, .52), new T.MeshStandardMaterial({ map: plaqueMap, roughness: .58, metalness: .28 }), world, .0, -.41, -3.91, false);
+    const plaque = mesh(new T.PlaneGeometry(2.15, .52), new T.MeshStandardMaterial({ map: plaqueMap, roughness: .58, metalness: .28 }), world, .0, -.41, -4.22, false);
     plaque.rotation.y = Math.PI;
     plaque.name = 'Reverse makers plaque';
     for (let i = 0; i < 3; i++) {
-      const vent = cylinder(world, mats.brassDark, 3.65 + i * .34, -.43, -3.67, .085, .025, false, 12);
+      const vent = cylinder(world, mats.brassDark, 3.65 + i * .34, -.43, -4.17, .085, .025, false, 12);
       vent.rotation.x = Math.PI / 2;
-      torus(world, mats.brass, 3.65 + i * .34, -.43, -3.69, .07, .012, 0, 0, 0, false);
+      torus(world, mats.brass, 3.65 + i * .34, -.43, -4.19, .07, .012, 0, 0, 0, false);
     }
 
     const shadowMap = canvasTexture(128, (ctx, s) => {
@@ -624,6 +663,131 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const sign = mesh(new T.PlaneGeometry(1.72, .43), new T.MeshStandardMaterial({ map: signMap, roughness: .76 }), bakery, -.35, 2.70, .055, false);
     sign.name = 'Painted bakery sign';
     softShadow(-3.8, -1.55, 4.2, 2.3, .22);
+
+    const deliveryCorner = new T.Group();
+    deliveryCorner.name = 'Bakery delivery corner';
+    world.add(deliveryCorner);
+    softShadow(-3.55, 1.05, 3.4, 2.35, .24);
+
+    function makeCrate(parent, x, y, z, sx, sy, sz, bread = false) {
+      const crate = new T.Group();
+      crate.position.set(x, y, z);
+      parent.add(crate);
+      const slat = .055;
+      [-1, 1].forEach((ix) => {
+        [-1, 1].forEach((iz) => box(crate, mats.woodDark, ix * (sx / 2 - slat / 2), sy / 2, iz * (sz / 2 - slat / 2), slat, sy, slat));
+      });
+      [-1, 1].forEach((side) => {
+        for (let i = 0; i < 3; i++) {
+          box(crate, mats.wood, 0, sy * (.18 + i * .31), side * sz / 2, sx, sy * .18, .035);
+          box(crate, mats.wood, side * sx / 2, sy * (.18 + i * .31), 0, .035, sy * .18, sz);
+        }
+      });
+      box(crate, mats.woodDark, 0, .025, 0, sx, .05, sz);
+      if (bread) {
+        for (let i = 0; i < 4; i++) {
+          const loaf = sphere(crate, mats.bread, -.23 + (i % 2) * .46, sy * .72, -.15 + Math.floor(i / 2) * .30, .19, .085, .11);
+          loaf.rotation.y = range(-.25, .25);
+          box(crate, mats.cream, loaf.position.x, loaf.position.y + .068, loaf.position.z, .10, .012, .025, false).rotation.y = loaf.rotation.y;
+        }
+      }
+      return crate;
+    }
+
+    const handcart = new T.Group();
+    handcart.name = 'Low bakery delivery handcart';
+    handcart.position.set(-3.65, .08, .95);
+    handcart.rotation.y = .18;
+    deliveryCorner.add(handcart);
+    box(handcart, mats.woodDark, 0, .58, 0, 1.82, .13, 1.06);
+    for (let i = 0; i < 5; i++) box(handcart, mats.wood, -.72 + i * .36, .67, 0, .30, .06, 1.00);
+    [-1, 1].forEach((side) => {
+      box(handcart, mats.wood, 0, .79, side * .51, 1.86, .25, .055);
+      box(handcart, mats.woodDark, side * .89, .79, 0, .055, .25, 1.02);
+      rod(handcart, mats.woodDark, new T.Vector3(side * .62, .66, -.46), new T.Vector3(side * .74, .84, -1.42), .04);
+      const wheel = new T.Group();
+      wheel.position.set(side * .97, .40, 0);
+      handcart.add(wheel);
+      torus(wheel, mats.iron, 0, 0, 0, .35, .045, 0, Math.PI / 2, 0);
+      torus(wheel, mats.wood, 0, 0, 0, .29, .025, 0, Math.PI / 2, 0);
+      const hub = cylinder(wheel, mats.brassDark, 0, 0, 0, .065, .12, true, 10);
+      hub.rotation.z = Math.PI / 2;
+      for (let i = 0; i < 6; i++) {
+        const a = i * TAU / 6;
+        rod(wheel, mats.woodDark, new T.Vector3(0, 0, 0), new T.Vector3(0, Math.cos(a) * .29, Math.sin(a) * .29), .015);
+      }
+    });
+    makeCrate(handcart, -.36, .70, -.12, .76, .38, .66, true);
+    makeCrate(handcart, .40, .70, .10, .62, .34, .62, true);
+    makeCrate(handcart, -.22, 1.08, -.08, .70, .34, .60, false);
+    const deliveryClothPivot = new T.Group();
+    deliveryClothPivot.position.set(-.22, 1.27, -.34);
+    handcart.add(deliveryClothPivot);
+    const deliveryCloth = mesh(new T.PlaneGeometry(.62, .42, 4, 3), mats.linen, deliveryClothPivot, 0, 0, .21, true);
+    deliveryCloth.rotation.x = -Math.PI / 2;
+    const spareCrate = makeCrate(deliveryCorner, -2.55, .10, 1.62, .66, .40, .58, true);
+    spareCrate.rotation.y = -.14;
+
+    const chalkboard = new T.Group();
+    chalkboard.name = 'Bakery chalkboard';
+    chalkboard.position.set(-2.15, .08, 2.45);
+    chalkboard.rotation.y = .12;
+    deliveryCorner.add(chalkboard);
+    box(chalkboard, mats.woodDark, 0, .74, 0, .94, 1.08, .075);
+    const chalkFace = mesh(new T.PlaneGeometry(.80, .92), mats.chalkboard, chalkboard, 0, .75, .043, false);
+    chalkFace.name = 'Today rye milk honey chalkboard';
+    [-1, 1].forEach((side) => {
+      rod(chalkboard, mats.woodDark, new T.Vector3(side * .34, .08, .30), new T.Vector3(side * .34, 1.24, 0), .035);
+      rod(chalkboard, mats.woodDark, new T.Vector3(side * .34, .08, -.24), new T.Vector3(side * .34, 1.18, -.04), .03);
+    });
+    rod(chalkboard, mats.wood, new T.Vector3(-.36, .28, .22), new T.Vector3(.36, .28, .22), .025);
+    const chalk = cylinder(chalkboard, mats.cream, .27, .18, .30, .018, .13, false, 6);
+    chalk.rotation.z = Math.PI / 2;
+    softShadow(-2.15, 2.45, 1.55, 1.15, .20);
+
+    const planter = new T.Group();
+    planter.name = 'Rosemary and autumn flowers';
+    planter.position.set(-1.25, .08, 3.45);
+    deliveryCorner.add(planter);
+    box(planter, mats.terracotta, 0, .20, 0, 1.02, .34, .46);
+    box(planter, mats.soil, 0, .38, 0, .90, .035, .35, false);
+    box(planter, mats.terracotta, 0, .38, .22, 1.08, .08, .06);
+    box(planter, mats.terracotta, 0, .38, -.22, 1.08, .08, .06);
+    [-.34, 0, .34].forEach((x, i) => {
+      const h = .30 + i * .05;
+      rod(planter, mats.bark, new T.Vector3(x, .39, 0), new T.Vector3(x + .04, .39 + h, .02), .014);
+      for (let j = 0; j < 4; j++) {
+        sphere(planter, j % 2 ? mats.leaf1 : mats.leaf2, x + range(-.08, .08), .48 + j * .075, range(-.07, .07), .055, .10, .045);
+      }
+      if (i !== 1) {
+        rod(planter, mats.leaf0, new T.Vector3(x, .39, .04), new T.Vector3(x + .09, .70, .08), .012);
+        sphere(planter, i === 0 ? mats.ochre : mats.red, x + .09, .72, .08, .055, .045, .055);
+      }
+    });
+    softShadow(-1.25, 3.45, 1.55, .95, .18);
+
+    const flourBarrel = new T.Group();
+    flourBarrel.name = 'Chestnut Mill flour barrel';
+    flourBarrel.position.set(-.45, .08, 3.95);
+    deliveryCorner.add(flourBarrel);
+    cylinder(flourBarrel, mats.wood, 0, .38, 0, .32, .68, true, 12);
+    cylinder(flourBarrel, mats.woodDark, 0, .73, 0, .29, .035, true, 12);
+    [.16, .61].forEach((y) => torus(flourBarrel, mats.iron, 0, y, 0, .322, .024, Math.PI / 2, 0, 0));
+    const flourLabel = mesh(new T.PlaneGeometry(.38, .23), mats.flourLabel, flourBarrel, 0, .40, .323, false);
+    flourLabel.name = 'Flour barrel label';
+    softShadow(-.45, 3.95, 1.05, .85, .20);
+
+    const drain = cylinder(deliveryCorner, mats.iron, -.12, .115, 3.10, .22, .025, false, 16);
+    drain.name = 'Cobble-level drain cover';
+    for (let i = -2; i <= 2; i++) box(deliveryCorner, mats.black, -.12 + i * .065, .131, 3.10, .028, .008, .30, false);
+    const groundLeaves = [];
+    for (let i = 0; i < 18; i++) {
+      const x = range(-4.55, -.35), z = range(.45, 4.35);
+      if (!pointInBase(x, z, .38)) continue;
+      const leaf = box(deliveryCorner, [mats.leaf2, mats.ochre, mats.red][i % 3], x, .118, z, range(.06, .11), .014, range(.035, .06), false);
+      leaf.rotation.y = range(0, TAU);
+      groundLeaves.push(leaf);
+    }
 
     const tree = new T.Group();
     tree.name = 'Chestnut tree';
@@ -1531,6 +1695,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       canopy.rotation.z = .018 * Math.sin(TAU * phase * 2 + .3);
       canopy.rotation.x = .012 * Math.sin(TAU * phase * 3 + 1.1);
+      deliveryClothPivot.rotation.x = .045 * Math.sin(TAU * phase * 2 + .4);
+      deliveryClothPivot.rotation.z = .032 * Math.sin(TAU * phase * 3 + .9);
       leafWind.forEach((item) => {
         item.mesh.rotation.z = item.rz + .035 * Math.sin(TAU * phase * 3 + item.phase);
         item.mesh.rotation.x = item.rx + .022 * Math.sin(TAU * phase * 2 + item.phase * .7);
@@ -1597,6 +1763,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         { name: 'tree', type: 'circle', x: 4.80, z: -2.60, r: .34 + .24 },
         { name: 'bench', type: 'circle', x: 4.55, z: -1.70, r: .95 + .24 },
         { name: 'bakery', type: 'circle', x: -3.85, z: -2.15, r: 1.45 + .24 },
+        { name: 'delivery-handcart', type: 'circle', x: -3.65, z: .95, r: 1.05 + .24 },
+        { name: 'bakery-chalkboard', type: 'circle', x: -2.15, z: 2.45, r: .55 + .24 },
+        { name: 'flower-planter', type: 'circle', x: -1.25, z: 3.45, r: .55 + .24 },
+        { name: 'flour-barrel', type: 'circle', x: -.45, z: 3.95, r: .36 + .24 },
         ...Array.from({ length: 7 }, (_, i) => {
           const u = i / 6;
           return {
@@ -1610,14 +1780,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       ];
       let min = Infinity, hit = '';
       let baseClearance = Infinity;
-      const edgePairs = [[basePoints[0], basePoints[1]], [basePoints[1], basePoints[2]], [basePoints[2], basePoints[0]]];
+      const edgePairs = basePoints.map((p, i) => [p, basePoints[(i + 1) % basePoints.length]]);
       function distanceToSegment(px, pz, a, b) {
-        const vx = b.x - a.x, vz = -b.y - -a.y;
-        const wx = px - a.x, wz = pz - -a.y;
+        const az = -a.y, bz = -b.y;
+        const vx = b.x - a.x, vz = bz - az;
+        const wx = px - a.x, wz = pz - az;
         const c1 = vx * wx + vz * wz;
         const c2 = vx * vx + vz * vz;
         const u = clamp(c1 / c2, 0, 1);
-        return Math.hypot(px - (a.x + u * vx), pz - (-a.y + u * vz));
+        return Math.hypot(px - (a.x + u * vx), pz - (az + u * vz));
       }
       for (const p of samples) {
         for (const [a, b] of edgePairs) baseClearance = Math.min(baseClearance, distanceToSegment(p.x, p.z, a, b));
@@ -1650,6 +1821,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         dogTorso: Number(dogTorso.position.y.toFixed(6)),
         dogLegs: dogLegs.map((l) => Number(l.group.rotation.x.toFixed(6))),
         canopy: [canopy.rotation.x, canopy.rotation.z].map((v) => Number(v.toFixed(6))),
+        deliveryCloth: [deliveryClothPivot.rotation.x, deliveryClothPivot.rotation.z].map((v) => Number(v.toFixed(6))),
         shade: shadePlanes.map((p) => p.position.toArray().map((v) => Number(v.toFixed(6))))
       };
     }

@@ -213,14 +213,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const SEED = 0x4D454C4F;
   const OPENING_AZIMUTH = -1.18;
   const OPENING_ELEVATION = 30 * Math.PI / 180;
-  const ROOF = { backZ: -4.55, frontZ: -0.95, backY: 4.85, frontY: 3.05, hingeZ: -3.0 };
+  const ROOF = { backZ: -4.55, frontZ: -0.95, backY: 4.85, frontY: 3.05, hingeZ: -4.55 };
   ROOF.hingeY = ROOF.backY + (ROOF.hingeZ - ROOF.backZ) * (ROOF.frontY - ROOF.backY) / (ROOF.frontZ - ROOF.backZ);
   ROOF.slopeLength = Math.hypot(ROOF.frontZ - ROOF.hingeZ, ROOF.frontY - ROOF.hingeY);
   ROOF.slopeAngle = Math.atan2(ROOF.hingeY - ROOF.frontY, ROOF.frontZ - ROOF.hingeZ);
   const SHAFT = new THREE.Vector3(0, 3.22, -0.72);
-  const CRANK_R = 0.4;
-  const LINK_L = 1.4;
-  const ATTACH_D = 1.4;
+  const CRANK_R = 0.5;
+  const LINK_L = 2.8;
+  const ATTACH_D = 1.8;
 
   const canvas = document.getElementById('scene');
   const loader = document.getElementById('loading');
@@ -377,8 +377,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
   const roofGlassMap = canvasTexture(256, (ctx, s) => {
     ctx.clearRect(0,0,s,s); ctx.fillStyle='rgba(157,199,194,.25)'; ctx.fillRect(0,0,s,s);
-    ctx.fillStyle='rgba(246,242,216,.90)'; ctx.beginPath(); ctx.moveTo(0,s*.20); ctx.lineTo(s,s*.16); ctx.lineTo(s,s*.62); ctx.lineTo(0,s*.66); ctx.closePath(); ctx.fill();
-    for(let i=0;i<420;i++){ctx.fillStyle=`rgba(122,119,93,${range(.02,.10)})`;ctx.fillRect(rand()*s,range(s*.18,s*.64),range(1,4),range(1,3));}
     for(const f of [[.04,.02,.3,.05,.26,.2,.08,.18],[.55,.03,.82,.12,.73,.18,.6,.11],[.68,.68,.96,.72,.88,.94,.72,.9]]){ctx.fillStyle='rgba(255,255,238,.30)';ctx.beginPath();ctx.moveTo(f[0]*s,f[1]*s);for(let i=2;i<f.length;i+=2)ctx.lineTo(f[i]*s,f[i+1]*s);ctx.closePath();ctx.fill();}
   });
 
@@ -397,6 +395,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     baseDark: new THREE.MeshStandardMaterial({ color: 0x55584a, roughness: 1, flatShading: true }),
     frame: new THREE.MeshStandardMaterial({ color: 0x52675a, roughness: .82, flatShading: true }),
     frameLight: new THREE.MeshStandardMaterial({ color: 0x78907b, roughness: .8, flatShading: true }),
+    seal: new THREE.MeshStandardMaterial({ color: 0x2f3b32, roughness: .96, flatShading: true }),
     wood: new THREE.MeshStandardMaterial({ color: 0x8a6544, roughness: .92, flatShading: true }),
     woodDark: new THREE.MeshStandardMaterial({ color: 0x513e2d, roughness: .96, flatShading: true }),
     metal: new THREE.MeshStandardMaterial({ color: 0x7b8175, roughness: .4, metalness: .62, flatShading: true }),
@@ -497,6 +496,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   }
   rodBetween(new THREE.Vector3(-6.95,ROOF.backY,ROOF.backZ),new THREE.Vector3(6.55,ROOF.backY,ROOF.backZ),.075,mats.frame,world,4);
   rodBetween(new THREE.Vector3(-6.95,ROOF.frontY,ROOF.frontZ),new THREE.Vector3(6.55,ROOF.frontY,ROOF.frontZ),.085,mats.frame,world,4);
+  box(13.35,.035,.08,mats.seal,-.2,ROOF.frontY-.045,ROOF.frontZ,world,false,true);
 
   // Gable end at the opening view, with a small glazed door.
   box(.34,.95,3.55,mats.brick,-6.83,.475,-2.75,world,true,true);
@@ -580,32 +580,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // Real twine, vine stems, leaves, hanging melons, and knotted fruit slings.
   const vines=[];
   const melons=[];
-  function netGeometry(rx,ry,rz) {
-    const pts=[];
-    function point(v,start,sign) {
-      const phi=Math.PI*v, theta=start+sign*v*1.05;
-      return [rx*1.018*Math.sin(phi)*Math.cos(theta),ry*1.018*Math.cos(phi),rz*1.018*Math.sin(phi)*Math.sin(theta)];
-    }
-    for(let line=0;line<9;line++) for(const sign of [-1,1]) {
-      const start=line/9*TAU;
-      for(let i=0;i<28;i++) { pts.push(...point(i/28,start,sign),...point((i+1)/28,start,sign)); }
-    }
-    for(let i=0;i<4;i++) {
-      const a=i/4*TAU;
-      for(let j=0;j<18;j++) {
-        const t=j/18,u=(j+1)/18;
-        pts.push(rx*Math.cos(a)*Math.sin(t*Math.PI),-ry*.88-rz*.18*Math.sin(t*Math.PI),rz*Math.sin(a)*Math.sin(t*Math.PI));
-        pts.push(rx*Math.cos(a)*Math.sin(u*Math.PI),-ry*.88-rz*.18*Math.sin(u*Math.PI),rz*Math.sin(a)*Math.sin(u*Math.PI));
-      }
-    }
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));return g;
-  }
-  const netMat=new THREE.LineBasicMaterial({color:0xe8d8ad,transparent:true,opacity:.92});
   function makeMelon(x,y,z,scale=1,yaw=0) {
     const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=yaw;g.scale.setScalar(scale);world.add(g);
     const fruitMat=new THREE.MeshStandardMaterial({color:0xffffff,map:melonMap,roughness:.78,emissive:0xffbd63,emissiveIntensity:0,flatShading:true});
     const fruit=sphere(.43,fruitMat,0,0,0,g,1,1.18,1,true);
-    const net=new THREE.LineSegments(netGeometry(.43,.51,.43),netMat);g.add(net);
     cylinder(.018,.018,.16,mats.twine,0,.55,0,g,5,true);
     const ring=new THREE.Mesh(new THREE.TorusGeometry(.07,.012,5,10),mats.twine);ring.rotation.x=Math.PI/2;ring.position.y=.61;g.add(ring);
     for(let i=0;i<3;i++) {
@@ -625,21 +603,26 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     for(const [dy,dx,dz,s,yaw] of fruits) makeMelon(x+dx,bottomY+dy,z+dz,s,yaw);
     vines.push({x,z,topY});
   }
-  makeVine(-5.55,-3.05,4.18,[[1.35,.02,.04,.92,.3],[2.35,-.18,.08,.78,1.2]]);
+  makeVine(-6.10,-3.05,4.18,[[1.35,.02,.04,.92,.3],[2.35,-.18,.08,.78,1.2]]);
   makeVine(-2.35,-2.72,4.30,[[1.55,.06,.02,1.02,.8],[2.55,.15,-.06,.84,2.0]]);
-  makeVine(1.05,-3.12,4.12,[[1.28,-.04,.03,.94,1.7],[2.18,.16,.05,.80,.2]]);
-  makeVine(5.25,-2.62,4.38,[[1.48,.02,.04,1.00,2.4],[2.50,-.12,.02,.82,1.0]]);
+  makeVine(2.00,-3.12,4.12,[[1.28,-.04,.03,.94,1.7],[2.18,.16,.05,.80,.2]]);
+  makeVine(5.95,-2.62,4.38,[[1.48,.02,.04,1.00,2.4],[2.50,-.12,.02,.82,1.0]]);
 
   // Three roof lights share one shaft; each crank and connecting link is a solved four-bar.
   const roofPanels=[];
   const ventSpecs=[[-4.45,2.80],[-.15,3.00],[4.15,2.90]];
   for(const [x,w] of ventSpecs) {
+    for(const side of [-1,1]) box(.18,.16,.20,mats.metalDark,x+side*w*.30,ROOF.backY,ROOF.backZ,world,true,true);
     const g=new THREE.Group();g.name='Linked roof light';g.position.set(x,ROOF.hingeY,ROOF.hingeZ);world.add(g);
     const pane=plane(w-.10,ROOF.slopeLength-.08,mats.roofGlass,0,.018,ROOF.slopeLength/2,-Math.PI/2,0,0,g);pane.renderOrder=6;
     box(.09,.10,ROOF.slopeLength,mats.frame,-w/2,0,ROOF.slopeLength/2,g,true,true);
     box(.09,.10,ROOF.slopeLength,mats.frame,w/2,0,ROOF.slopeLength/2,g,true,true);
     box(w,.10,.09,mats.frame,0,0,0,g,true,true);
     box(w,.10,.09,mats.frame,0,0,ROOF.slopeLength,g,true,true);
+    box(.035,.045,ROOF.slopeLength,mats.seal,-w/2+.018,-.048,ROOF.slopeLength/2,g,false,true);
+    box(.035,.045,ROOF.slopeLength,mats.seal,w/2-.018,-.048,ROOF.slopeLength/2,g,false,true);
+    box(w,.045,.06,mats.seal,0,-.048,ROOF.slopeLength,g,false,true);
+    box(w,.04,.05,mats.seal,0,-.042,0,g,false,true);
     box(w,.045,.05,mats.frameLight,0,.055,ROOF.slopeLength*.52,g,false,true);
     const hinge=cylinder(.065,.065,w+.16,mats.metalDark,0,0,0,g,10,true);hinge.rotation.z=Math.PI/2;
     box(.22,.06,.08,mats.metal,0,.08,ROOF.slopeLength-.12,g,true,true);
@@ -765,7 +748,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const u=wrap(t,LOOP);
     if(u<5)setCaption('Gable view · the three roof lights are seated');
     else if(u<15)setCaption('Winding open · three lights rise on one shaft');
-    else if(u<38)setCaption('Noon hold · leaves stir beneath the whitewash');
+    else if(u<38)setCaption('Noon hold · leaves stir through the open lights');
     else if(u<52)setCaption('Winding down · the loose label settles');
     else setCaption('Vents seated · the strip of sunshine withdraws');
     const linkage=solveLinkage(angle);

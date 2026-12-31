@@ -460,10 +460,77 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   extrudedBase(BASE_W - 0.22, BASE_D - 0.22, 0.58, 0.10, mat.earthDark, -0.96, 0.02);
   extrudedBase(BASE_W, BASE_D, 0.64, 0.82, mat.earth, -0.86, 0.05, 'bottom');
   extrudedBase(BASE_W + 0.04, BASE_D + 0.04, 0.66, 0.075, mat.limestoneMid, -0.055, 0.018, 'none');
-  box(0.12, 0.12, BASE_D - 1.2, mat.earthDark, -5.9, -0.91, 0);
-  box(0.12, 0.12, BASE_D - 1.2, mat.earthDark, 5.9, -0.91, 0);
-  box(BASE_W - 1.2, 0.12, 0.12, mat.earthDark, 0, -0.91, -4.1);
-  box(BASE_W - 1.2, 0.12, 0.12, mat.earthDark, 0, -0.91, 4.1);
+  const undersideMaterial = new THREE.MeshBasicMaterial({ color: 0x4e4235, side: THREE.DoubleSide });
+  const undersideGeometry = new THREE.ShapeGeometry(roundedShape(BASE_W - 0.18, BASE_D - 0.18, 0.60), 8);
+  undersideGeometry.rotateX(Math.PI / 2);
+  const underside = mesh(undersideGeometry, undersideMaterial);
+  underside.position.y = -1.005;
+  underside.name = 'Opaque finished underside';
+  const insetMaterial = new THREE.MeshBasicMaterial({ color: 0x846347, side: THREE.DoubleSide });
+  const underSkidMaterial = new THREE.MeshBasicMaterial({ color: 0x3a2e24 });
+  const insetGeometry = new THREE.ShapeGeometry(roundedShape(BASE_W - 0.78, BASE_D - 0.78, 0.50), 8);
+  insetGeometry.rotateX(Math.PI / 2);
+  const undersideInset = mesh(insetGeometry, insetMaterial);
+  undersideInset.position.y = -1.012;
+  undersideInset.name = 'Inset underside panel';
+  box(0.12, 0.10, BASE_D - 1.2, underSkidMaterial, -5.9, -1.045, 0);
+  box(0.12, 0.10, BASE_D - 1.2, underSkidMaterial, 5.9, -1.045, 0);
+  box(BASE_W - 1.2, 0.10, 0.12, underSkidMaterial, 0, -1.045, -4.1);
+  box(BASE_W - 1.2, 0.10, 0.12, underSkidMaterial, 0, -1.045, 4.1);
+
+  function makeBaseShell() {
+    const levels = [
+      { y: -1.00, color: 0x4e4235 }, { y: -0.86, color: 0x4e4235 },
+      { y: -0.55, color: 0x846347 }, { y: -0.50, color: 0x536b61 },
+      { y: -0.12, color: 0x718477 }, { y: 0.02, color: 0xbfb08d },
+      { y: LAND_Y, color: 0xbfb08d }
+    ];
+    const points = roundedShape(BASE_W + 0.012, BASE_D + 0.012, 0.65).getPoints(10);
+    if (points[0].distanceTo(points[points.length - 1]) < 1e-6) points.pop();
+    const positions = [], colors = [], indices = [];
+    const color = new THREE.Color();
+    const n = points.length;
+    for (let ring = 0; ring < levels.length; ring++) {
+      for (let i = 0; i < n; i++) {
+        const p = points[i];
+        positions.push(p.x, levels[ring].y, p.y);
+        color.set(levels[ring].color).offsetHSL(0, 0, (hash2(i, ring) - 0.5) * 0.045);
+        colors.push(color.r, color.g, color.b);
+      }
+    }
+    for (let ring = 0; ring < levels.length - 1; ring++) {
+      for (let i = 0; i < n; i++) {
+        const next = (i + 1) % n;
+        const mx = (points[i].x + points[next].x) * 0.5;
+        const mz = (points[i].y + points[next].y) * 0.5;
+        if (ring === 3 && waterSDF(mx, mz) > -0.02) continue;
+        const a = ring * n + i, b = ring * n + next;
+        const c = (ring + 1) * n + i, d = (ring + 1) * n + next;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const shell = mesh(geometry, new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.96, flatShading: true, side: THREE.DoubleSide
+    }));
+    shell.name = 'Opaque finished perimeter shell';
+
+    const rimShape = roundedShape(BASE_W + 0.02, BASE_D + 0.02, 0.66);
+    const inner = roundedShape(BASE_W - 0.14, BASE_D - 0.14, 0.57).getPoints(10);
+    rimShape.holes.push(new THREE.Path(inner));
+    const rimGeometry = new THREE.ShapeGeometry(rimShape, 8);
+    rimGeometry.rotateX(-Math.PI / 2);
+    const rim = mesh(rimGeometry, new THREE.MeshStandardMaterial({
+      color: 0xbfb08d, roughness: 0.96, side: THREE.DoubleSide
+    }));
+    rim.position.y = LAND_Y + 0.001;
+    rim.name = 'Finished opaque top rim';
+  }
+  makeBaseShell();
 
   const plaque = mesh(
     new THREE.PlaneGeometry(2.45, 0.72),
@@ -1332,7 +1399,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const fitPoints = [];
   for (const x of [-BASE_W / 2 - 0.08, BASE_W / 2 + 0.08]) {
     for (const z of [-BASE_D / 2 - 0.08, BASE_D / 2 + 0.08]) {
-      fitPoints.push(new THREE.Vector3(x, -1.0, z), new THREE.Vector3(x, LAND_Y, z));
+      fitPoints.push(new THREE.Vector3(x, -1.12, z), new THREE.Vector3(x, LAND_Y, z));
     }
   }
   fitPoints.push(new THREE.Vector3(-6.65, 3.18, -4.55), new THREE.Vector3(6.65, 2.98, -4.55));
@@ -1647,7 +1714,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (activePointers.size === 1) {
       state.targetAzimuth -= dx * 0.006;
-      state.targetElevation = clamp(state.targetElevation + dy * 0.0045, 0.24, 1.22);
+      state.targetElevation = clamp(state.targetElevation + dy * 0.0045, -0.32, 1.22);
     } else if (activePointers.size === 2) {
       const distance = pointerDistance();
       if (pinchDistance > 0) state.targetZoom = clamp(state.targetZoom * distance / pinchDistance, 0.72, 2.25);
@@ -1831,10 +1898,18 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     setManualView: (azimuth, elevation, zoom = 1) => {
       setCinematic(false);
       state.targetAzimuth = azimuth;
-      state.targetElevation = clamp(elevation, 0.24, 1.22);
+      state.targetElevation = clamp(elevation, -0.32, 1.22);
       state.targetZoom = clamp(zoom, 0.72, 2.25);
     },
     render, sampleScene, auditPaths, waterTopology,
+    projectPoint: (x, y, z) => {
+      const projected = new THREE.Vector3(x, y, z).project(camera);
+      return {
+        x: (projected.x * 0.5 + 0.5) * state.width,
+        y: (-projected.y * 0.5 + 0.5) * state.height,
+        ndc: [projected.x, projected.y]
+      };
+    },
     projectionBounds: () => {
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (const point of fitPoints) {
