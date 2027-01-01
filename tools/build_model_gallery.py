@@ -2708,7 +2708,7 @@ def build_page(b):
   </section>
 
   <footer>
-    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery">model testing gallery</a></div>
+    <div class="gal-f1">&copy; 2027 Eamon McKiernan &mdash; <a href="../../gallery">model testing gallery</a></div>
     <div class="gal-f2">Sources and prompts: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
   </footer>
 
@@ -2876,7 +2876,7 @@ def index_page():
 {chr(10).join(sections)}
 
   <footer>
-    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="/">back to the portfolio</a></div>
+    <div class="gal-f1">&copy; 2027 Eamon McKiernan &mdash; <a href="/">back to the portfolio</a></div>
     <div class="gal-f2">Prompts and sources: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
   </footer>
 
@@ -2894,8 +2894,8 @@ def main():
         raise SystemExit("missing demo files: " + ", ".join(missing))
     OUT.mkdir(parents=True, exist_ok=True)
     for b in BUILDS:
-        (OUT / f"{b['slug']}.html").write_text(build_page(b))
-    (ROOT / "gallery.html").write_text(index_page())
+        (OUT / f"{b['slug']}.html").write_text(build_page(b), encoding="utf-8")
+    (ROOT / "gallery.html").write_text(index_page(), encoding="utf-8")
     print(f"wrote gallery.html + {len(BUILDS)} build pages into {OUT}")
 
 
