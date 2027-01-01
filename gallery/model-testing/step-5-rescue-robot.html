@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rescue Robot &middot; Step 5 &middot; Model testing gallery — Eamon McKiernan</title>
+<meta name="description" content="Rescue Robot — Step 5. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="author" content="Eamon McKiernan">
+<meta name="theme-color" content="#15130F">
+<meta property="og:title" content="Rescue Robot — Step 5">
+<meta property="og:description" content="Rescue Robot — Step 5. The one-shot prompt, verbatim, and the build it produced.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eamon McKiernan">
+<meta property="og:locale" content="en_GB">
+<meta property="og:image" content="https://eamonmckiernan.im/demos/thumbs/model-testing/step-5-rescue-robot.jpg?v=1798776915-158170">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rescue Robot — Step 5">
+<meta name="twitter:description" content="Rescue Robot — Step 5. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="twitter:image" content="https://eamonmckiernan.im/demos/thumbs/model-testing/step-5-rescue-robot.jpg?v=1798776915-158170">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#15130F; --ink:#EDE5D8; --dim:#9A9184; --mute:#8C8377;
+  --line:#332E27; --line-2:#4a4132; --accent:#D8A73C;
+  --display:'Franklin Gothic Demi Cond','Franklin Gothic Medium Cond','Franklin Gothic Medium','Franklin Gothic','Arial Narrow','Liberation Sans Narrow','Nimbus Sans Narrow',Arial,sans-serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mono:'DejaVu Sans Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;
+  --ease-out:cubic-bezier(.22,.61,.36,1);
+  --ease-out2:cubic-bezier(.16,1,.3,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;overflow-x:clip;scrollbar-color:var(--line-2) var(--bg)}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.62;font-size:16px;-webkit-font-smoothing:antialiased;overflow-x:clip;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.06;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  background-size:160px 160px}
+body>*{position:relative;z-index:1}
+.fx-bg{position:fixed;inset:0;z-index:0;pointer-events:none;background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIiB2aWV3Qm94PSIwIDAgNjAwIDYwMCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRDhBNzNDIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2Utb3BhY2l0eT0iLjE3Ij48cGF0aCBkPSJNMzYgNzAgSDEyMCBMMTYwIDExMCBIMjUwIi8+PHBhdGggZD0iTTM2IDkyIEgxMTIgTDE1MCAxMzAgSDIxNCIvPjxwYXRoIGQ9Ik0zMzAgNTIgSDQxMiBMNDU4IDk4IFYxODQiLz48cGF0aCBkPSJNNDg2IDQ2IFYxMzIgTDQ0NiAxNzIgSDM4NCIvPjxwYXRoIGQ9Ik01MjggMzAwIFYzOTYgTDQ4OCA0MzYgSDM4NiIvPjxwYXRoIGQ9Ik01NCAzMDAgSDE1MCBMMTk2IDM0NiBIMzEwIEwzNDQgMzgwIEg0NDgiLz48cGF0aCBkPSJNODIgNDg2IEgxOTAgTDIzMiA0NDQgSDMxOCIvPjxwYXRoIGQ9Ik00MDAgNTIwIEg0NzIgTDUxNiA0NzYgVjQxNCIvPjxjaXJjbGUgY3g9IjM2IiBjeT0iNzAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIyNTAiIGN5PSIxMTAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzNiIgY3k9IjkyIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMjE0IiBjeT0iMTMwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMzMwIiBjeT0iNTIiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0NTgiIGN5PSIxODQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0ODYiIGN5PSI0NiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NCIgY3k9IjE3MiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjUyOCIgY3k9IjMwMCIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NiIgY3k9IjQzNiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjU0IiBjeT0iMzAwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iNDQ4IiBjeT0iMzgwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iODIiIGN5PSI0ODYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzMTgiIGN5PSI0NDQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MDAiIGN5PSI1MjAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MTQiIGN5PSI0NzYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIxMjAiIGN5PSI3MCIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSI0MTIiIGN5PSI1MiIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIxOTYiIGN5PSIzNDYiIHI9IjMuNCIgZmlsbD0iI0Q4QTczQyIgc3Ryb2tlPSJub25lIi8+PGNpcmNsZSBjeD0iMjMyIiBjeT0iNDQ0IiByPSIzLjQiIGZpbGw9IiNEOEE3M0MiIHN0cm9rZT0ibm9uZSIvPjwvZz48L3N2Zz4=");background-size:600px 600px;background-repeat:repeat}
+::selection{background:rgba(216,167,60,.28);color:var(--ink)}
+a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;text-decoration-thickness:1px;transition:color .2s,text-decoration-color .2s}
+a:hover{color:var(--accent);text-decoration-color:var(--accent)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;color:var(--ink)}
+.skip{position:absolute;left:-9999px;top:0}
+.skip:focus{left:16px;top:12px;z-index:70;background:var(--bg);padding:8px 14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+.wrap.gal-wrap{background:#191611;border:1px solid var(--line-2);margin-top:24px;padding-bottom:34px}
+.progress{position:fixed;left:0;right:0;top:0;height:2px;z-index:60;pointer-events:none}
+.progress i{display:block;height:100%;background:var(--accent);transform:scaleX(0);transform-origin:0 50%}
+
+/* top + heading */
+.gal-top{padding:26px 0 0;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.gal-back{font-family:var(--display);font-size:17px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);text-decoration:none}
+.gal-back:hover{color:var(--accent)}
+.gal-top-r{font-size:12.5px;color:var(--mute)}
+.gal-h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,7.4vw,112px);line-height:.88;letter-spacing:.004em;text-transform:uppercase;color:var(--accent);margin-top:clamp(22px,5vh,56px)}
+.gal-lede{font-size:16.5px;line-height:1.6;color:var(--dim);margin-top:18px;max-width:68ch}
+.gal-meta{font-size:12.5px;color:var(--mute);margin-top:14px;line-height:1.8}
+
+/* sections (gallery index) */
+.gal-sec-m{border-top:1px solid var(--line)}
+.gal-sec-m:first-of-type{margin-top:46px}
+.gal-sec-m:last-of-type{border-bottom:1px solid var(--line)}
+.gal-sec-m>summary{display:flex;align-items:baseline;gap:18px;cursor:pointer;list-style:none;padding:16px 0}
+.gal-sec-m>summary::-webkit-details-marker{display:none}
+.gal-sec-t{font-family:var(--display);font-weight:600;font-size:clamp(24px,3.2vw,44px);line-height:1;letter-spacing:.005em;text-transform:uppercase;color:var(--ink);transition:color .2s}
+.gal-sec-m>summary:hover .gal-sec-t{color:var(--accent)}
+.gal-sec-c{font-size:13px;color:var(--mute);white-space:nowrap;margin-left:auto}
+.gal-sec-m>summary::after{content:"+";margin-left:8px;font-family:var(--sans);font-size:24px;font-weight:300;line-height:1;color:var(--accent);width:22px;text-align:right}
+.gal-sec-m[open]>summary::after{content:"\2212"}
+.gal-sec-s{font-size:14.5px;color:var(--dim);margin:0 0 22px;max-width:74ch}
+
+/* harness subsection */
+.gal-h{margin:26px 0 0}
+.gal-h>summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;list-style:none;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.gal-h>summary::-webkit-details-marker{display:none}
+.gal-h-t{font-size:13px;color:var(--dim)}
+.gal-h-c{font-size:12.5px;color:var(--mute);margin-left:auto}
+.gal-h>summary::after{content:"+";font-family:var(--sans);font-size:16px;line-height:1;color:var(--mute);width:13px;text-align:center}
+.gal-h[open]>summary::after{content:"\2212";color:var(--accent)}
+.gal-h .gal-grid{margin-top:22px}
+
+/* cards */
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px;padding:0 0 26px}
+.gal-card{display:flex;flex-direction:column;min-width:0;background:transparent;border:1px solid var(--line);color:inherit;transition:border-color .18s ease}
+.gal-card:hover{border-color:var(--accent)}
+.gal-card:focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-thumbwrap{display:block;aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--line);background:#0c0b08}
+.gal-thumbwrap img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.96) brightness(.94);transition:filter .25s var(--ease-out)}
+.gal-card:hover .gal-thumbwrap img{filter:saturate(1.04) brightness(1)}
+.gal-thumbwrap.empty{background:#12100c}
+.gal-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.gal-t{font-family:var(--display);font-size:19px;font-weight:600;line-height:1.15;letter-spacing:.005em;color:var(--ink)}
+.gal-m{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.gal-time{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.gal-go{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--accent);margin-top:auto;padding-top:12px;transition:transform .2s var(--ease-out)}
+.gal-card:hover .gal-go{transform:translateX(3px)}
+.gal-chip{align-self:flex-start;display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line-2);color:var(--dim);margin-top:2px}
+.gal-chip.local{color:var(--accent);border-color:rgba(216,167,60,.45)}
+.gal-chip.cloud{color:var(--mute)}
+.gal-chip.unknown{color:var(--mute);border-style:dashed}
+
+/* build page */
+.gal-sec{margin-top:84px}
+.gal-sec .gal-sec-t{display:block;margin-bottom:10px}
+.gal-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 24px;margin-top:26px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gal-stat{display:flex;flex-direction:column;gap:4px;min-width:0}
+.gal-stat-k{font-size:12px;color:var(--mute)}
+.gal-stat-v{font-family:var(--mono);font-size:12.5px;color:var(--ink);white-space:nowrap}
+.gal-hero{margin:34px 0 6px;border:1px solid var(--line);background:#0c0b08;overflow:hidden}
+.gal-hero img{display:block;width:100%;height:auto;transition:transform 1.2s var(--ease-out2)}
+.gal-hero:hover img{transform:scale(1.02)}
+.gal-hero figcaption{font-size:12.5px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
+.gal-dl{display:grid;grid-template-columns:170px 1fr;margin-top:10px;border-top:1px solid var(--line)}
+.gal-dl dt{font-size:12.5px;color:var(--mute);padding:13px 18px 13px 0;border-bottom:1px solid var(--line)}
+.gal-dl dd{font-size:14px;color:var(--dim);padding:13px 0;border-bottom:1px solid var(--line);line-height:1.6}
+.gal-res{border:1px solid var(--line);background:#17140f}
+.gal-rt{padding:26px}
+.gal-rt-t{font-family:var(--display);font-weight:600;font-size:26px;line-height:1.05}
+.gal-rm{font-size:12.5px;color:var(--mute);margin-top:8px}
+.gal-rd{font-size:15px;color:var(--dim);margin-top:12px;max-width:70ch}
+.gal-ra{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.gal-btn{font-family:var(--sans);font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line-2);padding:9px 14px;cursor:pointer;text-decoration:none;transition:border-color .2s,color .2s}
+.gal-btn:hover{color:var(--accent);border-color:var(--accent)}
+.gal-btn.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.gal-run{border-top:1px solid var(--line);background:#0f0d0a}
+.gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
+.gal-run video{display:block;width:100%;height:auto;max-height:78vh;background:#000}
+.gal-runhint{font-size:12px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
+.gal-promptbox{border:1px solid var(--line);background:#1b1812}
+.gal-promptbar{display:flex;justify-content:flex-end;padding:8px 10px;border-bottom:1px solid var(--line);background:#17140f}
+.gal-copy{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);background:transparent;border:1px solid var(--line-2);padding:5px 10px;cursor:pointer;transition:color .2s,border-color .2s}
+.gal-copy:hover,.gal-copy:focus-visible{color:var(--accent);border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-copy.done{color:var(--accent);border-color:var(--accent)}
+.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:transparent;border:0;margin:0;padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
+.gal-prompt::selection{background:rgba(216,167,60,.3)}
+
+/* footer */
+footer{border-top:1px solid var(--line);margin:88px 0 0;padding:22px 0 50px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.gal-f1,.gal-f2{font-size:12.5px;color:var(--mute)}
+.gal-f2 a{color:var(--mute)}
+.gal-f2 a:hover{color:var(--accent)}
+
+/* reveal: transform only — content is always visible */
+.anim .rev{transform:translateY(18px);transition:transform .75s var(--ease-out2) var(--rd,0ms)}
+.anim .rev.in{transform:none}
+
+@media(max-width:760px){
+  .wrap{padding:0 20px}
+  .gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}
+  .gal-sec{margin-top:56px}
+  .gal-run iframe{height:60vh}
+  .gal-run video{max-height:60vh}
+  .gal-rt{padding:20px}
+  .gal-prompt{font-size:11.5px;padding:16px;max-height:none}
+  .gal-dl{grid-template-columns:1fr}
+  .gal-dl dt{padding:12px 0 0;border-bottom:0}
+  .gal-dl dd{padding:6px 0 14px}
+  footer{flex-direction:column;gap:10px}
+  .gal-sec-m>summary{gap:12px}
+}
+@media(max-width:460px){.gal-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+<script>if(!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.classList.add('anim');</script>
+</head>
+<body>
+<div class="fx-bg" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"><i id="progbar"></i></div>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+<div class="wrap gal-wrap">
+
+  <div class="gal-top">
+    <a class="gal-back" href="../../gallery">&#8592;&nbsp;model testing gallery</a>
+  </div>
+
+  <h1 class="gal-h1">Rescue Robot</h1>
+  <p class="gal-lede">1 h 7 m first pass, then 1 follow-up — 1 h 11 m of working time.</p>
+  <p class="gal-meta">Step 5 &middot; Step Code &middot; 729 KB &middot; 31 Dec 2026</p>
+  <div class="gal-stats rev"><div class="gal-stat"><span class="gal-stat-k">goal sent</span><span class="gal-stat-v">31 Dec 2026 22:27</span></div><div class="gal-stat"><span class="gal-stat-k">build finished</span><span class="gal-stat-v">31 Dec 2026 23:48</span></div><div class="gal-stat"><span class="gal-stat-k">time working</span><span class="gal-stat-v">1 h 11 m</span></div><div class="gal-stat"><span class="gal-stat-k">first pass</span><span class="gal-stat-v">1 h 07 m</span></div><div class="gal-stat"><span class="gal-stat-k">follow-ups</span><span class="gal-stat-v">1</span></div><div class="gal-stat"><span class="gal-stat-k">model steps</span><span class="gal-stat-v">132</span></div><div class="gal-stat"><span class="gal-stat-k">tool calls</span><span class="gal-stat-v">200</span></div></div>
+  
+  <figure class="gal-hero rev"><img src="../../demos/thumbs/model-testing/step-5-rescue-robot.jpg?v=1798776915-158170" alt="Rescue Robot — Step 5, running" width="1280" height="800"><figcaption>Step 5 &middot; 31 Dec 2026 &middot; preview</figcaption></figure>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">The build</h2>
+    <div class="gal-sec-s">One-shot output, unedited. Run it here or open it full size.</div>
+    <article class="gal-res">
+      <div class="gal-rt">
+        <div class="gal-rb">
+          <div class="gal-rt-t">Rescue Robot</div>
+          <div class="gal-rm">Step 5 &middot; 729 KB &middot; 31 Dec 2026</div>
+          <div class="gal-rd">1 h 7 m first pass, then 1 follow-up — 1 h 11 m of working time.</div>
+          <div class="gal-ra">
+            <button class="gal-btn" type="button" data-run>run in this page</button>
+            <a class="gal-btn go" href="../../demos/model-testing/Step 5/rescue-robot" target="_blank" rel="noopener">open in new tab &#8599;</a>
+            <a class="gal-btn" href="https://github.com/EamonMcKiernan05/Local-LLM-Testing/tree/main/Model%20Testing%20Gallery/Step%205/rescue-robot.html" target="_blank" rel="noopener">source &#8599;</a>
+          </div>
+        </div>
+      </div>
+      <div class="gal-run" hidden>
+        <iframe src="about:blank" data-src="../../demos/model-testing/Step 5/rescue-robot" title="Rescue Robot — live demo" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
+        <div class="gal-runhint">Runs sandboxed in this page — click inside to interact.</div>
+      </div>
+    </article>
+  </section>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">How it was served</h2>
+    <p class="gal-sec-s">Provider and model are the subscription and model Eamon ran the build on; the harness session header is not used for them.</p><dl class="gal-dl">
+      <dt>Provider</dt><dd>Step Plan</dd>
+      <dt>Harness</dt><dd>Step Code</dd>
+      <dt>Model</dt><dd>Step 5</dd>
+    </dl>
+  </section>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">The prompt</h2>
+    <div class="gal-sec-s">Prompt captured from Step Code session <code>01a2ce36-dbd6-755b-a4c3-0b5455ccd6a8</code>, 1 follow-up.</div>
+    <div class="gal-promptbox">
+      <div class="gal-promptbar"><button class="gal-copy" type="button" data-copy>Copy prompt</button></div>
+      <pre class="gal-prompt"># Rescue Robot
+
+Create one complete, self-contained HTML file rendering **Rescue Robot** as a photorealistic, real-time 3D miniature in daylight. Open on the fixed composition described below. Build the entire scene in code. Use the suggested dimensions as modelling targets and keep proportions, material scale and clearances consistent from every angle.
+
+## Furnish the scene
+
+Make a roadside service stop with evidence of a real repair. The kneeling robot stays vastly larger than the person below its chest panel. An opened van workshop and a small roadside shelter build a second scale around the seated mechanic.
+
+Build all six groups below as part of the miniature. In the fixed opening shot, show the first five in overlapping foreground, middle-distance and background layers. Give each a recognisable silhouette. Use the last group to furnish the reverse side seen during the orbit. Place the dominant subject and the largest piece in each group before adding material effects. Have every group in place on the first fully rendered frame. Keep the named fittings, stock and loose objects physically present when seen from the side. If the build budget gets tight, simplify repeated meshes and instance stock while retaining the different silhouettes and occupied surfaces.
+
+- **Near gravel shoulder.** Place a kneeling mat with folded corners, a heavy socket caddy, a ribbed recovery board on the ground, a capped grease gun in a tray, and a short row of roadside reflectors. Set the caddy beside the planted foot to show their scale difference. Carry crushed gravel around the rubber pad and keep the open access route clear.
+- **Chest access and step.** Include a removable filter cassette in a rack, a closed handheld tester with a clipped lead, a connector cap on a tether, a tray of removed panel fasteners, and a flask in a fabric sleeve beside the lunch tin. Put the parts within reach of the resting mechanic. The filter rack leads the eye to the spinning fan, with the grille and heatsink still clear.
+- **Van workshop.** Model a pull-out vice tray, a wall of shallow service drawers, a rack of spare hydraulic hose loops, a fold-down work lamp, and a divided shelf of sealed fittings. Expose these through the van side door. Let one drawer sit partly out without colliding with the seated mechanic, and anchor the original service plug to the real vehicle body.
+- **Shelter at the lay-by.** Build a corrugated lean-to roof, a heavy timber bench, a local route map behind glass, a lidded grit bin, and a storage box set on blocks. Keep the roof lower than the robot&#x27;s shoulder. Facing the map toward the road makes the shelter read as a public stop beside this improvised repair.
+- **Road and valley.** Show a weathered crash barrier, a stone culvert mouth in the dry bank, a line of fence posts, a distant maintenance depot roof, and a low ridge with scattered shrubs. Lead the barrier past the van into the valley to establish depth. Put the depot far enough back to keep the robot, van and human in clear silhouette.
+- **Roadside service return.** Include a portable charging cabinet, a folded axle stand, a cable protector with a shallow ramp, a box of replacement rubber pads, and a foam insert with a missing filter-shaped recess. Route the service cable under the protector between parts of the parked equipment. Keep the huge folded knee away from the charging cabinet and loose parts.
+
+**Evidence of use.** Give the removed filter and the empty foam recess the same asymmetric corner. Put a smear on the mechanic&#x27;s glove matching the graphite-grey gasket, and fix a parking permit inside the van window. Keep the break quiet, with the controller, robot limbs, mechanic and traffic all holding still. Ground any supporting figures or parked equipment at their actual contact points. Keep additional activity within the original closed loop.
+
+## Fixed camera and composition
+
+Build a roadside repair stop with a heavy two-legged rescue robot kneeling beside a broken-down utility van. Its chest access panel lies open like a small awning over a mechanic seated on the step. Look diagonally across the planted foot and folded knee so the van, mechanic and robot establish three unmistakable scales.
+
+Use a 24° elevated long-lens view. Place the figure&#x27;s face and lunch tin below the chest opening against dark metal, with the planted foot out in sunlight. Give the terrain or street slice a readable cut edge. Preserve a narrow border outside the populated site. Compose for 16:9 and preserve the full shot when the window is resized.
+
+Place the utility van on the road shoulder with the robot kneeling alongside its step. Use an approximately 3.5 m upright scale for the machine and an ordinary adult mechanic to establish size. Leave a pocket of shade under the open chest panel for the lunch tin and coat. Show coarse shoulder gravel, a shallow wheel rut and low hills beyond.
+
+Use a long-lens perspective with roughly 20–27° vertical field of view. Move the camera back until the entire miniature fits. Keep the specified downward viewing angle independent of the lens angle. Compose the full 16:9 picture first. On a narrow screen reserve the missing aspect space outside the populated 16:9 composition. Keep the same sightline, contact points and cut edges visible.
+
+Fit the populated footprint close to the opening frame, roughly 82–90% of its limiting dimension at 16:9, with a narrow border outside the set. Hold the prescribed camera angle and the subject’s apparent size. Bring adjacent scenery inward, step down tall foreground props, or place the next bay through a real opening if all the stock initially forces a wider lens. Reserve clear space for the specified action, sightline and paths. Group the perimeter stock at multiple heights. Shape the ground in steps and connect the foreground to its wider setting with the named path, structure or terrain. Let distant forms overlap while keeping a gap behind the main moving silhouette. Use daylight and smaller object scale to keep the far layer subordinate. Use instanced meshes and varied profiles for repeated stock while preserving the six distinct groups.
+
+## Geometry, supports and surroundings
+
+Separate the robot into load-bearing castings, pinned linkages, hydraulic rams and removable cream panels. Give it broad rubber foot pads, chipped lifting eyes and a coiled service lead plugged into the van. Add a lunch tin on the step and leave the mechanic&#x27;s other boot dangling above the gravel.
+
+Keep forward-kinematic joints fixed in the kneeling pose. Build the knee pad and sole surfaces from the settled ground height and pin the access panel to two physical hinge brackets.
+
+Carry the robot&#x27;s load through a broad planted foot, a folded knee pad and visible pinned members. Place small depressed gravel patches directly beneath those contacts. Route a service cable from a real van socket to the robot with supported slack. Put the cooling fan inside the open bay, ahead of a finned heatsink and behind a finger grille.
+
+## Materials and surface detail
+
+Separate dull cast housings, exposed hydraulic rods and cream panel paint. Chip edges that contact hooks or covers and leave protected recesses cleaner. Give the van sill an ordinary boot scuff and the lunch tin a thin rounded seam. Fixed grille wires should have their own depth in front of the fan.
+
+Render paint as a dielectric layer over a substrate. In a chipped region, expose the substrate and change its roughness and reflection together. Give broad painted faces enough subtle curvature to bend the main opening&#x27;s highlight. Add rolled or chamfered edges where the object is made from sheet or cast metal, choosing the radius from the section thickness. At the default zoom, keep the whole form, the working joint and variations in its finish legible at their respective scales. Fade finer damage before it resolves into scattered black or white pixels. As starting material targets, put intact enamel near perceptual roughness 0.25–0.45 and dusty exposed surfaces nearer 0.65. Keep intact opaque paint nonmetallic even when the support beneath is steel.
+
+## Daylight and reflections
+
+Use clear late-morning sun from behind the van. Pick out one line of bright edge wear across the robot&#x27;s shoulder, then let pale gravel bounce light into the open chest. The shaded mechanic should remain readable. Keep the far hills blue and low in the frame.
+
+Put sun beyond the van to rim the shoulder and define the chassis silhouette. Let light reflected off pale gravel reach the face and open chest. Light the fan from an offset direction so each blade throws a compact travelling shadow across a stationary heatsink fin.
+
+Work in linear light. Give the sun a finite angular size and use the stated openings, roof or outdoor sky to shape the daylight. Where direct sun is specified, let shadow edges sharpen near their caster and widen with distance. Use restrained contact darkening only at real joins. Match the generated outside world in reflections to the direction and colour of the actual daylight. Lock exposure and white balance for the full loop and orbit, then tone-map once for display.
+
+## Motion, contacts and timing
+
+The robot and mechanic rest completely still except for a small cooling fan behind the open panel. Over eight seconds rotate its three marked blades through eight complete revolutions and let their moving shadows cross the heatsink. Keep the fan recessed behind a fixed grille.
+
+Keep the robot and mechanic at rest. Inside the 8 s cycle rotate the fan eight complete revolutions around its shaft, with one small mark on a blade to distinguish a full turn from the three-blade repetition. Fit the blade tips inside the shroud at all angles. The grille and its shadow remain fixed.
+
+Allow the grille itself to block light incident on the fan and the blade to block light incident on the heatsink. These two independent occluders let a viewer distinguish the rotating assembly from a texture sliding over the front cover.
+
+Start from a grounded resting pose and classify the few permitted moving pieces explicitly. Give the allowed motion its own support and local coordinates. Keep loose props seated on their supports and make environmental variation deterministic in time and locally coherent in space. Inspect the stationary image from the reverse angle as carefully as the active patch. A floating sleeve, loose stone, rig foot or rigid grille can be hidden from the opening view yet become the most obvious error in a slow orbit.
+
+Use a single deterministic elapsed-time source. Evaluate the action with u = (elapsed modulo 8) / 8. Bind transforms, deformation, material phase and event timing to that value. Evaluate each pose directly or replay a precomputed periodic solution. Pausing or throttling the tab must not introduce integration drift. At the wrap, match both pose and velocity, including child transforms and shader normals. An endpoint reached at nonzero speed continues into the next frame without an extra hold.
+
+## Three frames to design around
+
+- 0 s — one marked fan blade is visible through a grille gap over a lit heatsink fin.
+- 0.5 s — its mark has crossed half a turn while the stationary grille shadow and robot pose hold.
+- 8 s — the mark reaches its original gap after eight turns.
+
+## Camera, cinematic mode and controls
+
+In the rear orbit show the service plug, the settled knee pad and the paired panel hinges. From the opposite side make the mechanics of the kneeling pose readable while preserving the human silhouette against the open access bay. Keep the entire machine in view.
+
+A deliberate drag or scroll enters manual inspection. Orbit about the same subject and clamp zoom before the near plane cuts the foreground. Return to a steady view on release. **Space** pauses or resumes scene and cinematic time together. **R / Reset View** restores time zero, the opening lens, the saved pose and fixed-camera playback. Place the orbit outside the full terrain footprint, with a small elevation change if a foreground structure would otherwise hide the subject for an entire quadrant. Keep physical occlusion for ordinary passes behind posts or scenery. Anchor the horizon to the world.
+
+## Rendered checks
+
+**Opening-frame check.** At small size recognise the machine, the van&#x27;s workshop door and the corrugated shelter. At full size match the rectangular filter cassette to its empty foam cutout. The mechanic, small lunch tin and fan shadows must remain visible as the orbit reveals the roadside equipment.
+
+Capture the fixed opening frame with the interface faded, before using zoom or Cinematic. At a 480 × 270 thumbnail, identify the subject and the two supporting shapes named in the check above. At 1280 × 720 verify that at least three specified objects from each of the first five groups can be picked out in that same shot. During the orbit, check all five items in each of the six groups, their contact with the set, and their clearance from the animated subject. If an area reads as bare flooring, a blank wall or a closed box when its furnishings should be visible, re-stage the pieces, open the shelving or improve the daylight, then render and inspect the fixed shot again.
+
+The chest panel hinges, service plug and mechanic&#x27;s contact with the step should all read. The planted pad and folded knee must visibly carry the robot&#x27;s weight, with compressed gravel and contact shadows consistent with its kneeling pose.
+
+Pause with one marked blade just beyond a grille bar and inspect its shadow on the heatsink. Compare the planted foot, knee, van plug and lunch tin across the loop. At the angle behind the mechanic&#x27;s step, confirm that their weight is supported and the dangling boot clears the gravel.
+
+You must test the actual rendered HTML in **local headed Chromium**, using browser MCP or Playwright with a visible browser. Open the file directly from disk. Disable network access before reload and watch for page errors, missing resources, shader compile failures and WebGL errors. Wait for a painted frame. Inspect the composition at 1280 × 720 and at a portrait size such as 390 × 844. Verify the original shot stays still while the subject moves, all important shapes fit, and a foreground control never obscures the action after fading.
+
+Inspect the three reference states above and watch a complete 8 s action cycle. Compare fixed-camera renders at 0 and 8 s under identical conditions, then inspect one frame on either side of the seam to catch a repeated frame, velocity jump or flickering surface. A paused test clock may expose exact times to the browser tools. Run **Cinematic** for its full 16 s circuit, inspect the back quarter and check that it passes the starting azimuth once. Exercise pause/resume, a manual inspection, Cinematic exit and Reset View. After the first click, check event logs against the visible actions and make sure a second click does not start a duplicate soundtrack. Correct visible failures and repeat the affected check. Claim only checks actually observed.
+
+## Single-file HTML delivery
+
+Draw everything in code, including reflections, environment, textures, markings, geometry, light and sound. You may use any rendering library or native browser graphics API, with the complete runtime, shaders, styles and dependencies embedded in the delivered HTML. Generate all visual and audio assets at runtime from code. Exclude CDNs, URL imports, network fetches, downloaded fonts and prebuilt images, HDRIs, models or recordings, including base64 copies. Keep procedurally generated detail repeatable with a fixed seed. Render at antialiased display resolution with a full-window canvas. Keep materials continuous on resize and exclude pixelation, dithering filters, watermarks and postprocessing that obscures the miniature.
+
+DO NOT TOUCH OR LOOK AT ANY FILES OUTSIDE THIS WORKSPACE OR IN ANY OTHER DSH WORKSPACES. DO NOT READ OR COPY CODE FROM ANY OTHER WORKSPACES.</pre>
+    </div>
+  </section>
+
+  <footer>
+    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery">model testing gallery</a></div>
+    <div class="gal-f2">Sources and prompts: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
+  </footer>
+
+</div>
+<script>
+document.querySelectorAll('[data-run]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var art = btn.closest('.gal-res');
+    var box = art.querySelector('.gal-run');
+    var fr = box.querySelector('iframe');
+    if (box.hidden) {
+      fr.src = fr.getAttribute('data-src');
+      box.hidden = false;
+      btn.textContent = 'stop';
+      btn.classList.add('on');
+    } else {
+      fr.src = 'about:blank';
+      box.hidden = true;
+      btn.textContent = 'run in this page';
+      btn.classList.remove('on');
+    }
+  });
+});
+function galCopyFallback(text, done){
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+  if (ok) done();
+}
+document.querySelectorAll('[data-copy]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var box = btn.closest('.gal-promptbox');
+    var pre = box ? box.querySelector('.gal-prompt') : null;
+    if (!pre) return;
+    var text = pre.textContent;
+    var label = btn.textContent;
+    function done(){
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function(){ btn.textContent = label; btn.classList.remove('done'); }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ galCopyFallback(text, done); });
+    } else {
+      galCopyFallback(text, done);
+    }
+  });
+});
+</script>
+<script>
+(function(){
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var bar = document.getElementById('progbar');
+  function fmt(n){ return n.toLocaleString('en-GB'); }
+  function animateCount(el){
+    var target = parseFloat(el.dataset.count);
+    if (isNaN(target)) return;
+    if (reduce) { el.textContent = fmt(target); return; }
+    var dur = 1200, t0 = null;
+    function tick(t){
+      if (t0 === null) t0 = t;
+      var p = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 4);
+      el.textContent = fmt(Math.round(e * target));
+      if (p < 1) requestAnimationFrame(tick); else el.textContent = fmt(target);
+    }
+    requestAnimationFrame(tick);
+  }
+  var nums = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
+  var revs = Array.prototype.slice.call(document.querySelectorAll('.rev'));
+  if (reduce || !('IntersectionObserver' in window)) {
+    revs.forEach(function(el){ el.classList.add('in'); });
+    nums.forEach(animateCount);
+  } else {
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+    revs.forEach(function(el){ io.observe(el); });
+    var cio = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { animateCount(e.target); cio.unobserve(e.target); } });
+    }, { threshold: 0.5 });
+    nums.forEach(function(n){ cio.observe(n); });
+  }
+  var ticking = false;
+  var fx = document.querySelector('.fx-bg');
+  var gh1 = document.querySelector('.gal-h1');
+  function frame(){
+    ticking = false;
+    var doc = document.documentElement;
+    var sy = window.pageYOffset;
+    var max = doc.scrollHeight - window.innerHeight;
+    if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, sy / max) : 0) + ')';
+    if (!reduce) {
+      if (fx) fx.style.backgroundPositionY = (-sy * 0.32).toFixed(1) + 'px';
+      if (gh1) gh1.style.transform = 'translate3d(0,' + (-Math.min(sy, window.innerHeight) * 0.16).toFixed(1) + 'px,0)';
+    }
+  }
+  window.addEventListener('scroll', function(){ if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, { passive: true });
+  window.addEventListener('resize', frame);
+  frame();
+})();
+</script></main>
+</body>
+</html>

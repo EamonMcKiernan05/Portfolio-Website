@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Room &middot; Step 5 &middot; Model testing gallery — Eamon McKiernan</title>
+<meta name="description" content="Map Room — Step 5. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="author" content="Eamon McKiernan">
+<meta name="theme-color" content="#15130F">
+<meta property="og:title" content="Map Room — Step 5">
+<meta property="og:description" content="Map Room — Step 5. The one-shot prompt, verbatim, and the build it produced.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eamon McKiernan">
+<meta property="og:locale" content="en_GB">
+<meta property="og:image" content="https://eamonmckiernan.im/demos/thumbs/model-testing/step-5-map-room.jpg?v=1798776794-277334">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Map Room — Step 5">
+<meta name="twitter:description" content="Map Room — Step 5. The one-shot prompt, verbatim, and the build it produced.">
+<meta name="twitter:image" content="https://eamonmckiernan.im/demos/thumbs/model-testing/step-5-map-room.jpg?v=1798776794-277334">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#15130F; --ink:#EDE5D8; --dim:#9A9184; --mute:#8C8377;
+  --line:#332E27; --line-2:#4a4132; --accent:#D8A73C;
+  --display:'Franklin Gothic Demi Cond','Franklin Gothic Medium Cond','Franklin Gothic Medium','Franklin Gothic','Arial Narrow','Liberation Sans Narrow','Nimbus Sans Narrow',Arial,sans-serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mono:'DejaVu Sans Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;
+  --ease-out:cubic-bezier(.22,.61,.36,1);
+  --ease-out2:cubic-bezier(.16,1,.3,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;overflow-x:clip;scrollbar-color:var(--line-2) var(--bg)}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.62;font-size:16px;-webkit-font-smoothing:antialiased;overflow-x:clip;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.06;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  background-size:160px 160px}
+body>*{position:relative;z-index:1}
+.fx-bg{position:fixed;inset:0;z-index:0;pointer-events:none;background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIiB2aWV3Qm94PSIwIDAgNjAwIDYwMCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRDhBNzNDIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2Utb3BhY2l0eT0iLjE3Ij48cGF0aCBkPSJNMzYgNzAgSDEyMCBMMTYwIDExMCBIMjUwIi8+PHBhdGggZD0iTTM2IDkyIEgxMTIgTDE1MCAxMzAgSDIxNCIvPjxwYXRoIGQ9Ik0zMzAgNTIgSDQxMiBMNDU4IDk4IFYxODQiLz48cGF0aCBkPSJNNDg2IDQ2IFYxMzIgTDQ0NiAxNzIgSDM4NCIvPjxwYXRoIGQ9Ik01MjggMzAwIFYzOTYgTDQ4OCA0MzYgSDM4NiIvPjxwYXRoIGQ9Ik01NCAzMDAgSDE1MCBMMTk2IDM0NiBIMzEwIEwzNDQgMzgwIEg0NDgiLz48cGF0aCBkPSJNODIgNDg2IEgxOTAgTDIzMiA0NDQgSDMxOCIvPjxwYXRoIGQ9Ik00MDAgNTIwIEg0NzIgTDUxNiA0NzYgVjQxNCIvPjxjaXJjbGUgY3g9IjM2IiBjeT0iNzAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIyNTAiIGN5PSIxMTAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzNiIgY3k9IjkyIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMjE0IiBjeT0iMTMwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iMzMwIiBjeT0iNTIiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0NTgiIGN5PSIxODQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0ODYiIGN5PSI0NiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NCIgY3k9IjE3MiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjUyOCIgY3k9IjMwMCIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjM4NiIgY3k9IjQzNiIgcj0iNSIgZmlsbD0iIzE1MTMwRiIvPjxjaXJjbGUgY3g9IjU0IiBjeT0iMzAwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iNDQ4IiBjeT0iMzgwIiByPSI1IiBmaWxsPSIjMTUxMzBGIi8+PGNpcmNsZSBjeD0iODIiIGN5PSI0ODYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIzMTgiIGN5PSI0NDQiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MDAiIGN5PSI1MjAiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSI0MTQiIGN5PSI0NzYiIHI9IjUiIGZpbGw9IiMxNTEzMEYiLz48Y2lyY2xlIGN4PSIxMjAiIGN5PSI3MCIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSI0MTIiIGN5PSI1MiIgcj0iMy40IiBmaWxsPSIjRDhBNzNDIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIxOTYiIGN5PSIzNDYiIHI9IjMuNCIgZmlsbD0iI0Q4QTczQyIgc3Ryb2tlPSJub25lIi8+PGNpcmNsZSBjeD0iMjMyIiBjeT0iNDQ0IiByPSIzLjQiIGZpbGw9IiNEOEE3M0MiIHN0cm9rZT0ibm9uZSIvPjwvZz48L3N2Zz4=");background-size:600px 600px;background-repeat:repeat}
+::selection{background:rgba(216,167,60,.28);color:var(--ink)}
+a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;text-decoration-thickness:1px;transition:color .2s,text-decoration-color .2s}
+a:hover{color:var(--accent);text-decoration-color:var(--accent)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+code{font-family:var(--mono);font-size:.9em;background:#1d1a14;padding:1px 5px;color:var(--ink)}
+.skip{position:absolute;left:-9999px;top:0}
+.skip:focus{left:16px;top:12px;z-index:70;background:var(--bg);padding:8px 14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+.wrap.gal-wrap{background:#191611;border:1px solid var(--line-2);margin-top:24px;padding-bottom:34px}
+.progress{position:fixed;left:0;right:0;top:0;height:2px;z-index:60;pointer-events:none}
+.progress i{display:block;height:100%;background:var(--accent);transform:scaleX(0);transform-origin:0 50%}
+
+/* top + heading */
+.gal-top{padding:26px 0 0;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.gal-back{font-family:var(--display);font-size:17px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink);text-decoration:none}
+.gal-back:hover{color:var(--accent)}
+.gal-top-r{font-size:12.5px;color:var(--mute)}
+.gal-h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,7.4vw,112px);line-height:.88;letter-spacing:.004em;text-transform:uppercase;color:var(--accent);margin-top:clamp(22px,5vh,56px)}
+.gal-lede{font-size:16.5px;line-height:1.6;color:var(--dim);margin-top:18px;max-width:68ch}
+.gal-meta{font-size:12.5px;color:var(--mute);margin-top:14px;line-height:1.8}
+
+/* sections (gallery index) */
+.gal-sec-m{border-top:1px solid var(--line)}
+.gal-sec-m:first-of-type{margin-top:46px}
+.gal-sec-m:last-of-type{border-bottom:1px solid var(--line)}
+.gal-sec-m>summary{display:flex;align-items:baseline;gap:18px;cursor:pointer;list-style:none;padding:16px 0}
+.gal-sec-m>summary::-webkit-details-marker{display:none}
+.gal-sec-t{font-family:var(--display);font-weight:600;font-size:clamp(24px,3.2vw,44px);line-height:1;letter-spacing:.005em;text-transform:uppercase;color:var(--ink);transition:color .2s}
+.gal-sec-m>summary:hover .gal-sec-t{color:var(--accent)}
+.gal-sec-c{font-size:13px;color:var(--mute);white-space:nowrap;margin-left:auto}
+.gal-sec-m>summary::after{content:"+";margin-left:8px;font-family:var(--sans);font-size:24px;font-weight:300;line-height:1;color:var(--accent);width:22px;text-align:right}
+.gal-sec-m[open]>summary::after{content:"\2212"}
+.gal-sec-s{font-size:14.5px;color:var(--dim);margin:0 0 22px;max-width:74ch}
+
+/* harness subsection */
+.gal-h{margin:26px 0 0}
+.gal-h>summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;list-style:none;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.gal-h>summary::-webkit-details-marker{display:none}
+.gal-h-t{font-size:13px;color:var(--dim)}
+.gal-h-c{font-size:12.5px;color:var(--mute);margin-left:auto}
+.gal-h>summary::after{content:"+";font-family:var(--sans);font-size:16px;line-height:1;color:var(--mute);width:13px;text-align:center}
+.gal-h[open]>summary::after{content:"\2212";color:var(--accent)}
+.gal-h .gal-grid{margin-top:22px}
+
+/* cards */
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:18px;padding:0 0 26px}
+.gal-card{display:flex;flex-direction:column;min-width:0;background:transparent;border:1px solid var(--line);color:inherit;transition:border-color .18s ease}
+.gal-card:hover{border-color:var(--accent)}
+.gal-card:focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-thumbwrap{display:block;aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--line);background:#0c0b08}
+.gal-thumbwrap img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.96) brightness(.94);transition:filter .25s var(--ease-out)}
+.gal-card:hover .gal-thumbwrap img{filter:saturate(1.04) brightness(1)}
+.gal-thumbwrap.empty{background:#12100c}
+.gal-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.gal-t{font-family:var(--display);font-size:19px;font-weight:600;line-height:1.15;letter-spacing:.005em;color:var(--ink)}
+.gal-m{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.gal-time{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.gal-go{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--accent);margin-top:auto;padding-top:12px;transition:transform .2s var(--ease-out)}
+.gal-card:hover .gal-go{transform:translateX(3px)}
+.gal-chip{align-self:flex-start;display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--line-2);color:var(--dim);margin-top:2px}
+.gal-chip.local{color:var(--accent);border-color:rgba(216,167,60,.45)}
+.gal-chip.cloud{color:var(--mute)}
+.gal-chip.unknown{color:var(--mute);border-style:dashed}
+
+/* build page */
+.gal-sec{margin-top:84px}
+.gal-sec .gal-sec-t{display:block;margin-bottom:10px}
+.gal-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px 24px;margin-top:26px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gal-stat{display:flex;flex-direction:column;gap:4px;min-width:0}
+.gal-stat-k{font-size:12px;color:var(--mute)}
+.gal-stat-v{font-family:var(--mono);font-size:12.5px;color:var(--ink);white-space:nowrap}
+.gal-hero{margin:34px 0 6px;border:1px solid var(--line);background:#0c0b08;overflow:hidden}
+.gal-hero img{display:block;width:100%;height:auto;transition:transform 1.2s var(--ease-out2)}
+.gal-hero:hover img{transform:scale(1.02)}
+.gal-hero figcaption{font-size:12.5px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
+.gal-dl{display:grid;grid-template-columns:170px 1fr;margin-top:10px;border-top:1px solid var(--line)}
+.gal-dl dt{font-size:12.5px;color:var(--mute);padding:13px 18px 13px 0;border-bottom:1px solid var(--line)}
+.gal-dl dd{font-size:14px;color:var(--dim);padding:13px 0;border-bottom:1px solid var(--line);line-height:1.6}
+.gal-res{border:1px solid var(--line);background:#17140f}
+.gal-rt{padding:26px}
+.gal-rt-t{font-family:var(--display);font-weight:600;font-size:26px;line-height:1.05}
+.gal-rm{font-size:12.5px;color:var(--mute);margin-top:8px}
+.gal-rd{font-size:15px;color:var(--dim);margin-top:12px;max-width:70ch}
+.gal-ra{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.gal-btn{font-family:var(--sans);font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line-2);padding:9px 14px;cursor:pointer;text-decoration:none;transition:border-color .2s,color .2s}
+.gal-btn:hover{color:var(--accent);border-color:var(--accent)}
+.gal-btn.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.gal-run{border-top:1px solid var(--line);background:#0f0d0a}
+.gal-run iframe{display:block;width:100%;height:min(78vh,720px);border:0;background:#000}
+.gal-run video{display:block;width:100%;height:auto;max-height:78vh;background:#000}
+.gal-runhint{font-size:12px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
+.gal-promptbox{border:1px solid var(--line);background:#1b1812}
+.gal-promptbar{display:flex;justify-content:flex-end;padding:8px 10px;border-bottom:1px solid var(--line);background:#17140f}
+.gal-copy{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);background:transparent;border:1px solid var(--line-2);padding:5px 10px;cursor:pointer;transition:color .2s,border-color .2s}
+.gal-copy:hover,.gal-copy:focus-visible{color:var(--accent);border-color:var(--accent);outline:1px solid var(--accent);outline-offset:2px}
+.gal-copy.done{color:var(--accent);border-color:var(--accent)}
+.gal-prompt{font-family:var(--mono);font-size:12.5px;line-height:1.72;color:#d6cdbd;background:transparent;border:0;margin:0;padding:22px;white-space:pre-wrap;word-break:break-word;max-height:640px;overflow:auto}
+.gal-prompt::selection{background:rgba(216,167,60,.3)}
+
+/* footer */
+footer{border-top:1px solid var(--line);margin:88px 0 0;padding:22px 0 50px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.gal-f1,.gal-f2{font-size:12.5px;color:var(--mute)}
+.gal-f2 a{color:var(--mute)}
+.gal-f2 a:hover{color:var(--accent)}
+
+/* reveal: transform only — content is always visible */
+.anim .rev{transform:translateY(18px);transition:transform .75s var(--ease-out2) var(--rd,0ms)}
+.anim .rev.in{transform:none}
+
+@media(max-width:760px){
+  .wrap{padding:0 20px}
+  .gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}
+  .gal-sec{margin-top:56px}
+  .gal-run iframe{height:60vh}
+  .gal-run video{max-height:60vh}
+  .gal-rt{padding:20px}
+  .gal-prompt{font-size:11.5px;padding:16px;max-height:none}
+  .gal-dl{grid-template-columns:1fr}
+  .gal-dl dt{padding:12px 0 0;border-bottom:0}
+  .gal-dl dd{padding:6px 0 14px}
+  footer{flex-direction:column;gap:10px}
+  .gal-sec-m>summary{gap:12px}
+}
+@media(max-width:460px){.gal-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+<script>if(!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.classList.add('anim');</script>
+</head>
+<body>
+<div class="fx-bg" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"><i id="progbar"></i></div>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+<div class="wrap gal-wrap">
+
+  <div class="gal-top">
+    <a class="gal-back" href="../../gallery">&#8592;&nbsp;model testing gallery</a>
+  </div>
+
+  <h1 class="gal-h1">Map Room</h1>
+  <p class="gal-lede">47 minutes first pass, then 2 follow-ups — 57 minutes of working time.</p>
+  <p class="gal-meta">Step 5 &middot; Step Code &middot; 722 KB &middot; 31 Dec 2026</p>
+  <div class="gal-stats rev"><div class="gal-stat"><span class="gal-stat-k">goal sent</span><span class="gal-stat-v">31 Dec 2026 22:25</span></div><div class="gal-stat"><span class="gal-stat-k">build finished</span><span class="gal-stat-v">31 Dec 2026 23:53</span></div><div class="gal-stat"><span class="gal-stat-k">time working</span><span class="gal-stat-v">57 min</span></div><div class="gal-stat"><span class="gal-stat-k">first pass</span><span class="gal-stat-v">47 min</span></div><div class="gal-stat"><span class="gal-stat-k">follow-ups</span><span class="gal-stat-v">2</span></div><div class="gal-stat"><span class="gal-stat-k">model steps</span><span class="gal-stat-v">127</span></div><div class="gal-stat"><span class="gal-stat-k">tool calls</span><span class="gal-stat-v">193</span></div></div>
+  
+  <figure class="gal-hero rev"><img src="../../demos/thumbs/model-testing/step-5-map-room.jpg?v=1798776794-277334" alt="Map Room — Step 5, running" width="1280" height="800"><figcaption>Step 5 &middot; 31 Dec 2026 &middot; preview</figcaption></figure>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">The build</h2>
+    <div class="gal-sec-s">One-shot output, unedited. Run it here or open it full size.</div>
+    <article class="gal-res">
+      <div class="gal-rt">
+        <div class="gal-rb">
+          <div class="gal-rt-t">Map Room</div>
+          <div class="gal-rm">Step 5 &middot; 722 KB &middot; 31 Dec 2026</div>
+          <div class="gal-rd">47 minutes first pass, then 2 follow-ups — 57 minutes of working time.</div>
+          <div class="gal-ra">
+            <button class="gal-btn" type="button" data-run>run in this page</button>
+            <a class="gal-btn go" href="../../demos/model-testing/Step 5/map-room" target="_blank" rel="noopener">open in new tab &#8599;</a>
+            <a class="gal-btn" href="https://github.com/EamonMcKiernan05/Local-LLM-Testing/tree/main/Model%20Testing%20Gallery/Step%205/map-room.html" target="_blank" rel="noopener">source &#8599;</a>
+          </div>
+        </div>
+      </div>
+      <div class="gal-run" hidden>
+        <iframe src="about:blank" data-src="../../demos/model-testing/Step 5/map-room" title="Map Room — live demo" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allowfullscreen></iframe>
+        <div class="gal-runhint">Runs sandboxed in this page — click inside to interact.</div>
+      </div>
+    </article>
+  </section>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">How it was served</h2>
+    <p class="gal-sec-s">Provider and model are the subscription and model Eamon ran the build on; the harness session header is not used for them.</p><dl class="gal-dl">
+      <dt>Provider</dt><dd>Step Plan</dd>
+      <dt>Harness</dt><dd>Step Code</dd>
+      <dt>Model</dt><dd>Step 5</dd>
+    </dl>
+  </section>
+
+  <section class="gal-sec rev">
+    <h2 class="gal-sec-t">The prompt</h2>
+    <div class="gal-sec-s">Prompt captured from Step Code session <code>01a2ce35-5396-7418-8281-9d3dcacad92d</code>, 2 follow-ups.</div>
+    <div class="gal-promptbox">
+      <div class="gal-promptbar"><button class="gal-copy" type="button" data-copy>Copy prompt</button></div>
+      <pre class="gal-prompt"># Map Room
+
+Create one complete, self-contained HTML file rendering **Map Room** as a photorealistic, real-time 3D miniature in daylight. Open on the fixed composition described below. Build the entire scene in code. Use the suggested dimensions as modelling targets and keep proportions, material scale and clearances consistent from every angle.
+
+## Furnish the scene
+
+Make the stereoscope the centre of a busy coastal survey office. A wall of shallow plan drawers occupies one side, a tripod-mounted survey instrument the other. Rolled sheets, mounted field equipment and a view of the coast outside should explain where the two desk prints came from.
+
+Build all six groups below as part of the miniature. In the fixed opening shot, show the first five in overlapping foreground, middle-distance and background layers. Give each a recognisable silhouette. Use the last group to furnish the reverse side seen during the orbit. Place the dominant subject and the largest piece in each group before adding material effects. Have every group in place on the first fully rendered frame. Keep the named fittings, stock and loose objects physically present when seen from the side. If the build budget gets tight, simplify repeated meshes and instance stock while retaining the different silhouettes and occupied surfaces.
+
+- **Near cabinet end.** Place a low trolley carrying two map tubes, a brass tube cap on a tether, a rack of folded field boards, a worn stool with a foot rail, and a wide folio resting on edge. Open one tube enough to show its rolled paper end. Tilt the folio against the trolley and keep the desk sightline clear over it.
+- **Cartographer&#x27;s desk.** Include a divider compass resting in a groove, a flat triangular scale, a brass magnifier, a wax-pencil tray, and a pair of acetate overlays with registration crosses. Align the crosses on a shelf off the prints. Keep the two aerial sheets, their weights and the travel of the stereoscope as the open central working area.
+- **Survey instrument station.** Model a tripod-mounted theodolite, a jointed levelling staff stored upright, a wooden instrument case with felt cutouts, a leather field notebook, and a folded canvas instrument hood. Set the tripod against the brighter side wall with two feet visible. Show the matching empty shape in the open fitted case beneath it.
+- **Plan-storage wall.** Build a bank of flat-file drawers, a map rack with wooden hanging strips, a deep pigeonhole of rolled plans, a coastline relief panel, and a shelf of bound tide tables. Leave one drawer partly pulled out with a folded plan at its lip. Give the relief panel a coastline resembling the geometry visible on the two prints.
+- **Window onto the survey coast.** Show a strip of harbour parapet, a small white signal post, two pitched roofs, a curving shore road, and a distant low headland. Reuse recognisable shapes from the procedural survey terrain for this narrow window view. Give the roofs and parapet depth and restrain their contrast behind the desk.
+- **Office return.** Include a paper guillotine with its arm secured, a drying rack for prints, a wall rail of bulldog clips, a wastebasket of rolled offcuts, and a coat peg carrying a field satchel. Stage these as the next step after printing. Let the orbit reveal the spaces between the drying slots and the flat backs of the prints.
+
+**Evidence of use.** Pin a contact sheet showing the same coastal survey strip beside the drying rack. Match the shapes of two roof ridges and a bend of road across window, prints and map. If open harbour water is visible outside, build it as one fixed connected surface sealed to its quay. The printed water remains ink on paper. Ground any supporting figures or parked equipment at their actual contact points. Keep additional activity within the original closed loop.
+
+## Fixed camera and composition
+
+Stage a coastal survey office around an old optical stereoscope and two overlapping aerial survey prints. Look diagonally over a drawer cabinet toward a seated cartographer, with enough tabletop showing to recognise a shoreline, a row of roofs and a road that appear on both prints.
+
+Use a 36° elevated long-lens view across the desk. Leave both print borders visible and angle the instrument frame away from the gap between the two drawings. Frame the cutaway as one complete miniature. Give exposed floors and walls thickness. Keep the narrow surround outside the built scene. Compose for 16:9 and preserve the full shot when the window is resized.
+
+Use a broad survey table with shallow map drawers underneath, the stereoscope at its centre and a long straightedge set aside. Arrange two separate prints under low brass weights. Both must show a recognisable bend in the coast, a road junction and a pair of roofs. Angle the rear cabinet and cartographer so their silhouettes leave both white paper margins open.
+
+Use a long-lens perspective with roughly 20–27° vertical field of view. Move the camera back until the entire miniature fits. Keep the specified downward viewing angle independent of the lens angle. Compose the full 16:9 picture first. On a narrow screen reserve the missing aspect space outside the populated 16:9 composition. Keep the same sightline, contact points and cut edges visible.
+
+Fit the populated footprint close to the opening frame, roughly 82–90% of its limiting dimension at 16:9, with a narrow border outside the set. Hold the prescribed camera angle and the subject’s apparent size. Bring adjacent scenery inward, step down tall foreground props, or place the next bay through a real opening if all the stock initially forces a wider lens. Reserve clear space for the specified action, sightline and paths. Group the perimeter stock at multiple heights. Give storage racks side panels, intermediate shelves and occupied lower levels. Keep daylight strong enough to distinguish their contents. Use instanced meshes and varied profiles for repeated stock while preserving the six distinct groups.
+
+## Geometry, supports and surroundings
+
+Generate one small terrain and building layout in code and render it from two slightly offset overhead positions into the survey photographs. Add paper margins, register marks and faint grain in paper coordinates. Make the stereoscope&#x27;s lenses, folding feet and adjustable carriage real geometry with visible clearance above the prints.
+
+Generate the stereo pair with parallel camera axes and a small lateral baseline. Reuse identical terrain, roof heights and illumination in both procedural renders.
+
+Construct the survey relief with raised roofs, a sloping field and a cut shoreline. Render the pair once under the same light from two parallel, slightly separated perspective cameras. Use matched intrinsics and register the ground plane in the two prints so a chimney and its ground-level footprint exhibit different disparity.
+
+## Materials and surface detail
+
+Keep paper grain and register marks fixed to each sheet. Let brass dial rims catch a thin reflection and softly scuff the steel rail in the region reached by the carriage. Give the stereoscope lenses thickness and put a narrow rim shadow on the housing. Shelf drawer pulls should project beyond the fronts.
+
+Create all printed markings on a local procedural surface, at enough resolution for the nearest allowed camera distance. Keep ink, paper grain and the surrounding material in separate channels. Use mipmaps or analytic filtering to preserve line weights at steep viewing angles. Offset raised edges and thickness physically so the sheet or printed face can cast a narrow contact shadow. Where an object sits over a marking, let actual visibility and shadow govern the result. Inspect the stationary ink while moving the camera to catch texture swimming or raster crawl. Give the printed content a border of its own paper colour in the texture atlas and generate mip levels to protect that border. Use separate edge geometry only where its thickness affects silhouette or shadow.
+
+## Daylight and reflections
+
+Set the room in bright northerly daylight with a warmer band of direct sun grazing the drawer pulls. Keep the prints matte and evenly lit for reading. The two eyepieces should carry small matching reflections of the window grid, and the burnished carriage should catch a longer one.
+
+Use even north-window illumination over both drawings, with a separate narrow sunlight strip on the pulls. Choose an overhead-photo light direction that makes roofs readable within the prints. Bake the survey lighting into the prints and let the real corner weights cast shadows from the room window.
+
+Work in linear light. Give the sun a finite angular size and use the stated openings, roof or outdoor sky to shape the daylight. Where direct sun is specified, let shadow edges sharpen near their caster and widen with distance. Use restrained contact darkening only at real joins. Match the generated outside world in reflections to the direction and colour of the actual daylight. Lock exposure and white balance for the full loop and orbit, then tone-map once for display.
+
+## Motion, contacts and timing
+
+Over 12 seconds the cartographer slides the stereoscope along its short guide rail, pauses above the corresponding roofs and returns it to its first position. Pin both prints under corner weights. Solve one arm to the carriage grip and leave the other hand beside the stationary ruler.
+
+Slide the viewing carriage 5–7 cm along a rigid guide, centre it over the corresponding roofs at the 12 s cycle&#x27;s dwell, then return. Keep the moving instrument feet or pads in their guide paths just above the prints. Move the grip with the wrist and keep the four paper corners directly under their weights.
+
+Use a light chimney and dark road junction as a stereo pair within the stereo pair. Align the road junction first and inspect the residual sideways offset of the raised chimney to verify genuine relief in the generated survey prints.
+
+Define the guide as a line in the stationary frame, with a physical upper and lower limit. Derive the moving assembly from one scalar coordinate along that line. Evaluate the grip, fittings, cable ends and cast shadows after applying that transform. Compute maximum travel using the nearest actual moving surface, then check the full swept volume against its surroundings. Use continuous position and speed through approach and departure and leave a few legible frames at a specified dwell. Inspect the back of the mechanism, where a bracket offset can reveal hidden drift.
+
+Use a single deterministic elapsed-time source. Evaluate the action with u = (elapsed modulo 12) / 12. Bind transforms, deformation, material phase and event timing to that value. Evaluate each pose directly or replay a precomputed periodic solution. Pausing or throttling the tab must not introduce integration drift. At the wrap, match both pose and velocity, including child transforms and shader normals. An endpoint reached at nonzero speed continues into the next frame without an extra hold.
+
+## Three frames to design around
+
+- 0 s — the two prints overlap on the table and the carriage sits at the near rail mark.
+- 6 s — the eyepieces are over the corresponding roofs and all paper corners remain weighted.
+- 12 s — the carriage feet return to their original shadows with the same small roof disparity.
+
+## Camera, cinematic mode and controls
+
+On the far orbit quarter reveal the thickness of the printed sheets and instrument feet. The opening angle should show enough roof detail on both pieces of paper to compare parallax even when neither eyepiece is directly under the camera.
+
+A deliberate drag or scroll enters manual inspection. Orbit about the same subject and clamp zoom before the near plane cuts the foreground. Return to a steady view on release. **Space** pauses or resumes scene and cinematic time together. **R / Reset View** restores time zero, the opening lens, the saved pose and fixed-camera playback. Treat a wall that obscures the back view as a removable cutaway. Fade the obstructing panel while keeping its daylight occlusion stable. Retain the subject geometry, supporting props and their shadows through the fade.
+
+## Rendered checks
+
+**Opening-frame check.** At thumbnail size see the stereo desk, survey tripod and flat-file wall. At normal size recognise the same roof pair in the window and the aerial prints. The cartographer&#x27;s hands and both photograph borders should remain readable against this fuller room.
+
+Capture the fixed opening frame with the interface faded, before using zoom or Cinematic. At a 480 × 270 thumbnail, identify the subject and the two supporting shapes named in the check above. At 1280 × 720 verify that at least three specified objects from each of the first five groups can be picked out in that same shot. During the orbit, check all five items in each of the six groups, their contact with the set, and their clearance from the animated subject. If an area reads as bare flooring, a blank wall or a closed box when its furnishings should be visible, re-stage the pieces, open the shelving or improve the daylight, then render and inspect the fixed shot again.
+
+The recognisable roof cluster should have the small viewpoint offset expected between the two prints. The paper must stay flat as the instrument passes over it, and the four small support shadows should move together without drifting through the paper.
+
+Pick one roof ridge, chimney base and road intersection on each print. Inspect the scene closely to confirm viewpoint disparity changes with height while lighting and geography match. During the carriage dwell verify the roof features remain registered to the paper and four support shadows follow the instrument.
+
+You must test the actual rendered HTML in **local headed Chromium**, using browser MCP or Playwright with a visible browser. Open the file directly from disk. Disable network access before reload and watch for page errors, missing resources, shader compile failures and WebGL errors. Wait for a painted frame. Inspect the composition at 1280 × 720 and at a portrait size such as 390 × 844. Verify the original shot stays still while the subject moves, all important shapes fit, and a foreground control never obscures the action after fading.
+
+Inspect the three reference states above and watch a complete 12 s action cycle. Compare fixed-camera renders at 0 and 12 s under identical conditions, then inspect one frame on either side of the seam to catch a repeated frame, velocity jump or flickering surface. A paused test clock may expose exact times to the browser tools. After the first click, check event logs against the visible actions and make sure a second click does not start a duplicate soundtrack. Correct visible failures and repeat the affected check. Claim only checks actually observed.
+
+## Single-file HTML delivery
+
+Draw everything in code, including reflections, environment, textures, markings, geometry, light and sound. You may use any rendering library or native browser graphics API, with the complete runtime, shaders, styles and dependencies embedded in the delivered HTML. Generate all visual and audio assets at runtime from code. Exclude CDNs, URL imports, network fetches, downloaded fonts and prebuilt images, HDRIs, models or recordings, including base64 copies. Keep procedurally generated detail repeatable with a fixed seed. Render at antialiased display resolution with a full-window canvas. Keep materials continuous on resize and exclude pixelation, dithering filters, watermarks and postprocessing that obscures the miniature.
+
+DO NOT TOUCH OR LOOK AT ANY FILES OUTSIDE THIS WORKSPACE OR IN ANY OTHER DSH WORKSPACES. DO NOT READ OR COPY CODE FROM ANY OTHER WORKSPACES.</pre>
+    </div>
+  </section>
+
+  <footer>
+    <div class="gal-f1">&copy; 2026 Eamon McKiernan &mdash; <a href="../../gallery">model testing gallery</a></div>
+    <div class="gal-f2">Sources and prompts: <a href="https://github.com/EamonMcKiernan05/Local-LLM-Testing" target="_blank" rel="noopener">github.com/EamonMcKiernan05/Local-LLM-Testing</a>. No tracking.</div>
+  </footer>
+
+</div>
+<script>
+document.querySelectorAll('[data-run]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var art = btn.closest('.gal-res');
+    var box = art.querySelector('.gal-run');
+    var fr = box.querySelector('iframe');
+    if (box.hidden) {
+      fr.src = fr.getAttribute('data-src');
+      box.hidden = false;
+      btn.textContent = 'stop';
+      btn.classList.add('on');
+    } else {
+      fr.src = 'about:blank';
+      box.hidden = true;
+      btn.textContent = 'run in this page';
+      btn.classList.remove('on');
+    }
+  });
+});
+function galCopyFallback(text, done){
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+  if (ok) done();
+}
+document.querySelectorAll('[data-copy]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var box = btn.closest('.gal-promptbox');
+    var pre = box ? box.querySelector('.gal-prompt') : null;
+    if (!pre) return;
+    var text = pre.textContent;
+    var label = btn.textContent;
+    function done(){
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function(){ btn.textContent = label; btn.classList.remove('done'); }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ galCopyFallback(text, done); });
+    } else {
+      galCopyFallback(text, done);
+    }
+  });
+});
+</script>
+<script>
+(function(){
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var bar = document.getElementById('progbar');
+  function fmt(n){ return n.toLocaleString('en-GB'); }
+  function animateCount(el){
+    var target = parseFloat(el.dataset.count);
+    if (isNaN(target)) return;
+    if (reduce) { el.textContent = fmt(target); return; }
+    var dur = 1200, t0 = null;
+    function tick(t){
+      if (t0 === null) t0 = t;
+      var p = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 4);
+      el.textContent = fmt(Math.round(e * target));
+      if (p < 1) requestAnimationFrame(tick); else el.textContent = fmt(target);
+    }
+    requestAnimationFrame(tick);
+  }
+  var nums = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
+  var revs = Array.prototype.slice.call(document.querySelectorAll('.rev'));
+  if (reduce || !('IntersectionObserver' in window)) {
+    revs.forEach(function(el){ el.classList.add('in'); });
+    nums.forEach(animateCount);
+  } else {
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+    revs.forEach(function(el){ io.observe(el); });
+    var cio = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { animateCount(e.target); cio.unobserve(e.target); } });
+    }, { threshold: 0.5 });
+    nums.forEach(function(n){ cio.observe(n); });
+  }
+  var ticking = false;
+  var fx = document.querySelector('.fx-bg');
+  var gh1 = document.querySelector('.gal-h1');
+  function frame(){
+    ticking = false;
+    var doc = document.documentElement;
+    var sy = window.pageYOffset;
+    var max = doc.scrollHeight - window.innerHeight;
+    if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, sy / max) : 0) + ')';
+    if (!reduce) {
+      if (fx) fx.style.backgroundPositionY = (-sy * 0.32).toFixed(1) + 'px';
+      if (gh1) gh1.style.transform = 'translate3d(0,' + (-Math.min(sy, window.innerHeight) * 0.16).toFixed(1) + 'px,0)';
+    }
+  }
+  window.addEventListener('scroll', function(){ if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, { passive: true });
+  window.addEventListener('resize', frame);
+  frame();
+})();
+</script></main>
+</body>
+</html>
