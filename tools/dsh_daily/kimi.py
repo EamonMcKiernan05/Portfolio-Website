@@ -41,6 +41,7 @@ MODEL_MAP = {
     "Kimi K3.2 Flash": "Kimi K3.2 Flash",
     "Kimi K3.2 Flash - Kimi Code": "Kimi K3.2 Flash",
     "Kimi K3.2 Flash (new)": "Kimi K3.2 Flash",
+    "Kimi K3.2 Flash (fixed prompts)": "Kimi K3.2 Flash",
 }
 
 
